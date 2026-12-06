@@ -216,6 +216,34 @@ public sealed class AacPlaybackTests
         Assert.That(failure!.Message, Does.Contain("HE-AAC").And.Contain("Choose VLC"));
     }
 
+    private static List<byte[]> HeFrames(string name)
+    {
+        byte[] data = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he-synthetic", name + ".aac"));
+        List<byte[]> frames = [];
+        AdtsFrameReader reader = new();
+        data.CopyTo(reader.GetWriteBuffer());
+        reader.Advance(data.Length);
+        reader.Complete();
+        while (reader.TryRead(out _, out _)) frames.Add(reader.LastFrame.ToArray());
+        return frames;
+    }
+
+    [TestCase("implicit_24k_mono", 1)]
+    [TestCase("implicit_24k_mono", 4)]
+    [TestCase("implicit_late_24k_mono", 4)]
+    public void Source_HeAacInDecodeMode_PlaysAtTwiceTheCoreRate(string name, int blocksPerFrame)
+    {
+        // Prime pushes 3 frames × 4 raw blocks × 2048 samples, also into a resampler created while the stream was still LC.
+        List<byte[]> frames = HeFrames(name);
+        byte[] data = Concat(blocksPerFrame == 1 ? frames : AacTestData.Regroup(frames, blocksPerFrame, false));
+
+        using AacPcmSource source = AacPcmSource.TryOpen(new MemoryStream(data), 48000, null, AacContainer.Adts, SbrHandling.Decode)!;
+        (long played, float peak) = Drain(source);
+
+        Assert.That(peak, Is.GreaterThan(0.01f));
+        Assert.That(played, Is.InRange((frames.Count - 2) * 2048L, frames.Count * 2048L));
+    }
+
     [Test]
     public void Source_SeekIsRefusedForStreamsThatAreNotLocalFilesAndReadsContinue()
     {

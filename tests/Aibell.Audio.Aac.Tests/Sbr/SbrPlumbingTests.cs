@@ -393,3 +393,78 @@ public sealed class SbrPlumbingTests
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1024));
     }
 }
+
+/// <summary>S2 MP4 path: the packet-zero probe (P9), explicit SBR, the output format and pre-roll.</summary>
+[TestFixture]
+public sealed class Mp4SbrTests
+{
+    private static MemoryStream File(string name) => new(System.IO.File.ReadAllBytes(HeSyntheticFixtures.FixturePath(name)));
+
+    private static float[] ReadAll(Mp4AacDecoder decoder)
+    {
+        List<float> samples = [];
+        float[] buffer = new float[1000 * decoder.Channels];
+        int frames;
+        while ((frames = decoder.Read(buffer, 1000)) > 0) samples.AddRange(buffer.AsSpan(0, frames * decoder.Channels).ToArray());
+        return [.. samples];
+    }
+
+    [Test]
+    public void ImplicitMp4_DefaultStillRefuses()
+    {
+        Assert.That(() => Mp4AacDecoder.Open(File("implicit_24k_mono.m4a")), Throws.TypeOf<NotSupportedException>());
+    }
+
+    [Test]
+    public void ImplicitMp4_SbrInPacketZero_DecodesAtTwiceTheRate()
+    {
+        using Mp4AacDecoder core = Mp4AacDecoder.Open(File("implicit_24k_mono.m4a"), SbrHandling.CoreOnly);
+        using Mp4AacDecoder he = Mp4AacDecoder.Open(File("implicit_24k_mono.m4a"), SbrHandling.Decode);
+
+        Assert.That((core.SampleRate, core.Channels), Is.EqualTo((24000, 1)));
+        Assert.That((he.SampleRate, he.Channels, he.TotalFrames), Is.EqualTo((48000, 2, 2 * core.TotalFrames)));
+        float[] samples = ReadAll(he);
+        Assert.That(samples, Has.Length.EqualTo(he.TotalFrames * 2));
+        for (int n = 0; n < samples.Length; n += 2) Assert.That(samples[n], Is.EqualTo(samples[n + 1]), "dual mono");
+        Assert.That(samples.Any(v => v != 0), Is.True);
+    }
+
+    [Test]
+    public void ImplicitMp4_SbrFirstInPacketOne_StaysLc()
+    {
+        // Errata D4 for raw/ASC: packet 0 decides; later SBR payloads are ignored.
+        using Mp4AacDecoder he = Mp4AacDecoder.Open(File("implicit_late_24k_mono.m4a"), SbrHandling.Decode);
+
+        Assert.That((he.SampleRate, he.Channels), Is.EqualTo((24000, 1)));
+        Assert.That(ReadAll(he), Has.Length.EqualTo(he.TotalFrames));
+    }
+
+    [Test]
+    public void ExplicitTail_DecodesUpsampleOnly()
+    {
+        byte[] data = System.IO.File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-mp4", "stereo_44k.m4a"));
+        int at = data.AsSpan().IndexOf(new byte[] { 0x05, 0x80, 0x80, 0x80, 0x05, 0x12, 0x10, 0x56, 0xe5, 0x00 });
+        Assert.That(at, Is.GreaterThan(0));
+        data[at + 9] = 0x88; // sbrPresentFlag 1, extension index 1 (88200 Hz)
+        using Mp4AacDecoder lc = Mp4AacDecoder.Open(new MemoryStream(System.IO.File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-mp4", "stereo_44k.m4a"))));
+        using Mp4AacDecoder he = Mp4AacDecoder.Open(new MemoryStream(data), SbrHandling.Decode);
+
+        Assert.That((he.SampleRate, he.Channels, he.TotalFrames), Is.EqualTo((88200, 2, 2 * lc.TotalFrames)));
+        Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(data)), Throws.TypeOf<NotSupportedException>().With.Message.Contain("HE-AAC"));
+    }
+
+    [Test]
+    public void Seek_WithTwoPacketsOfPreroll_IsExact()
+    {
+        using Mp4AacDecoder he = Mp4AacDecoder.Open(File("implicit_24k_mono.m4a"), SbrHandling.Decode);
+        float[] all = ReadAll(he);
+        long target = 5 * 2048 + 777;
+
+        Assert.That(he.Seek(target), Is.True);
+        float[] after = new float[2 * 3000];
+        int read = he.Read(after, 3000);
+
+        Assert.That(read, Is.GreaterThan(0));
+        Assert.That(after.AsSpan(0, read * 2).ToArray(), Is.EqualTo(all.AsSpan((int)target * 2, read * 2).ToArray()));
+    }
+}

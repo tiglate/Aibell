@@ -22,8 +22,9 @@ internal sealed class AacPcmSource : IPcmSource
     private readonly TransportStreamDemuxer? demuxer;
     private readonly byte[] chunk = new byte[TransportChunk];
     private readonly byte[] elementary = new byte[TransportChunk + 188];
-    private readonly float[] frame = new float[2 * AacDecoder.FrameLength];
-    private readonly float[] converted = new float[2 * AacDecoder.FrameLength * 8];
+    // Stereo mix of one block: up to 2048 samples per channel with dual-rate SBR.
+    private const int MaxBlockLength = 2 * AacDecoder.FrameLength;
+    private readonly float[] frame = new float[2 * MaxBlockLength];
     private int elementaryOffset;
     private int elementaryLength;
     private long lastSegment;
@@ -40,8 +41,9 @@ internal sealed class AacPcmSource : IPcmSource
     private bool primed;
     private bool disposed;
 
-    private AacPcmSource(Stream stream, bool transport, Func<long>? segmentCounter, uint outputRate)
+    private AacPcmSource(Stream stream, bool transport, Func<long>? segmentCounter, uint outputRate, SbrHandling sbrHandling)
     {
+        decoder.SbrHandling = sbrHandling;
         this.stream = stream;
         this.transport = transport;
         this.segmentCounter = segmentCounter;
@@ -54,7 +56,8 @@ internal sealed class AacPcmSource : IPcmSource
     /// Opens a source on <paramref name="stream"/> (which it then owns) after decoding the first frames, so HE-AAC and other refusals
     /// surface as <see cref="NotSupportedException"/> before playback starts. Returns null (leaving the stream open) when the data is not AAC.
     /// </summary>
-    public static AacPcmSource? TryOpen(Stream stream, uint outputRate, Func<long>? segmentCounter = null, AacContainer? knownContainer = null)
+    public static AacPcmSource? TryOpen(Stream stream, uint outputRate, Func<long>? segmentCounter = null, AacContainer? knownContainer = null,
+        SbrHandling sbrHandling = SbrHandling.Reject)
     {
         AacContainer container;
         if (knownContainer is { } known) container = known;
@@ -76,7 +79,7 @@ internal sealed class AacPcmSource : IPcmSource
             throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play this MP4 audio."));
         if (container is not (AacContainer.Adts or AacContainer.MpegTs)) return null;
 
-        AacPcmSource source = new(stream, container == AacContainer.MpegTs, segmentCounter, outputRate);
+        AacPcmSource source = new(stream, container == AacContainer.MpegTs, segmentCounter, outputRate, sbrHandling);
         try
         {
             source.Prime();
@@ -178,7 +181,7 @@ internal sealed class AacPcmSource : IPcmSource
     private void Output(in AdtsHeader header)
     {
         if (discardFrames > 0) discardFrames--;
-        else Deliver(decoder.SampleRate == 0 ? header.SampleRate : decoder.SampleRate);
+        else Deliver(decoder.SampleRate == 0 ? header.SampleRate : decoder.OutputSampleRate);
     }
 
     // The CRC rules were implemented from ISO/IEC 13818-7 without a reference stream to confirm them, so a failing CRC only discards a frame once
@@ -192,9 +195,11 @@ internal sealed class AacPcmSource : IPcmSource
 
     private void Deliver(int inputRate)
     {
-        if (resampler is null || resampler.InputRate != inputRate) resampler = new StereoResampler(inputRate, outputRate, (PrimeFrames + 1) * 4 * AacDecoder.FrameLength);
-        decoder.MixToStereo(frame);
-        resampler.Push(frame, AacDecoder.FrameLength);
+        // Capacity for the largest block whatever the current format, so a resampler created while LC survives later 2048-sample SBR blocks:
+        // Prime can push 3 frames of up to 4 raw blocks each.
+        if (resampler is null || resampler.InputRate != inputRate) resampler = new StereoResampler(inputRate, outputRate, (PrimeFrames + 1) * 4 * MaxBlockLength);
+        int length = decoder.MixToStereo(frame);
+        resampler.Push(frame, length);
     }
 
     private void FeedMore()
@@ -297,8 +302,8 @@ internal sealed class AacPcmSource : IPcmSource
             {
                 return false;
             }
-            // Landing mid-frame: the reader resynchronizes and the first frame found only rebuilds the overlap.
-            ResetAfterSeek(1);
+            // Landing mid-frame: the reader resynchronizes and the first frame found only rebuilds the overlap (two with SBR, Errata L1).
+            ResetAfterSeek(decoder.SbrActive ? 2 : 1);
             return true;
         }
         return false;

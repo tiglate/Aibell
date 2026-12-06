@@ -28,6 +28,8 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     private readonly Stream stream;
     private readonly Mp4AacTrack track;
     private readonly AacDecoder decoder = new();
+    private readonly AacOutputFormat format;
+    private readonly int scale;
     private readonly int[] order;
     private readonly byte[] packet;
     private readonly float[] block;
@@ -37,43 +39,90 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     private int failures;
     private long position;
 
-    private Mp4AacDecoder(Stream stream, Mp4AacTrack track)
+    private Mp4AacDecoder(Stream stream, Mp4AacTrack track, SbrHandling handling, AacOutputFormat format)
     {
         this.stream = stream;
         this.track = track;
-        order = WaveOrder[track.Config.ChannelConfiguration];
+        this.format = format;
+        decoder.SbrHandling = handling;
+        decoder.Configure(track.Config);
+        if (handling == SbrHandling.Decode) decoder.ConfigureOutput(format);
+        // Output samples per core sample: the track's timeline is counted in 1024-sample core blocks. The SBR delay d and the exact two-track
+        // mapping of plan §4.4 land in S2b.
+        scale = format.OutputFrameLength / AacDecoder.FrameLength;
+        // A mono core with SBR and PS not explicitly off outputs two channels (D15).
+        order = format.OutputChannels == 2 && track.Config.ChannelConfiguration == 1 ? [0, 1] : WaveOrder[track.Config.ChannelConfiguration];
         packet = new byte[Math.Max(1, track.Sizes.Length == 0 ? 1 : track.Sizes.Max())];
-        block = new float[AacDecoder.FrameLength * order.Length];
+        block = new float[format.OutputFrameLength * order.Length];
     }
 
-    public int SampleRate => track.Config.SampleRate;
+    public int SampleRate => format.OutputRate;
 
     public int Channels => order.Length;
 
-    public long TotalFrames => track.FrameCount;
+    public long TotalFrames => track.FrameCount * scale;
+
+    private int PacketLength => AacDecoder.FrameLength * scale;
 
     /// <summary>
     /// Reads the movie box of the file from <paramref name="stream"/> (seekable, positioned at its start). Throws <see cref="InvalidDataException"/> or
     /// <see cref="NotSupportedException"/> (also for MP4 files without AAC, fragmented files and HE-AAC).
     /// </summary>
-    public static Mp4AacDecoder Open(Stream stream)
+    public static Mp4AacDecoder Open(Stream stream) => Open(stream, SbrHandling.Reject);
+
+    /// <summary>
+    /// <see cref="Open(Stream)"/> with a chosen SBR handling. With <see cref="SbrHandling.Decode"/> an implicit configuration is settled by a
+    /// transactional packet-zero probe (P9): the first packet whose core decodes decides, on a throwaway decoder, and later SBR payloads are
+    /// ignored for this track (Errata D4).
+    /// </summary>
+    internal static Mp4AacDecoder Open(Stream stream, SbrHandling handling)
     {
         if (!stream.CanSeek) throw new NotSupportedException("MP4 decoding needs a seekable stream.");
         Mp4AacTrack track = Mp4AacTrack.Read(stream);
-        if (track.Config.Sbr == true) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
-        Mp4AacDecoder decoder = new(stream, track);
+        AudioSpecificConfig config = track.Config;
+        if (config.Sbr == true && handling != SbrHandling.Decode) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
+        AacOutputFormat format = AacOutputFormat.Core(config.SampleRate, config.Channels);
+        if (handling == SbrHandling.Decode)
+        {
+            bool sbrSeen = config.Sbr is null && ProbeImplicitSbr(stream, track);
+            format = AacOutputFormat.Resolve(config.SampleRate, config, sbrSeen, config.Channels, config.ChannelConfiguration == 1);
+            if (format.Mode == SbrOutputMode.Downsampled) throw new NotSupportedException("Equal-rate (downsampled) HE-AAC is not supported yet.");
+        }
+        Mp4AacDecoder decoder = new(stream, track, handling, format);
         decoder.Start();
         return decoder;
+    }
+
+    private static bool ProbeImplicitSbr(Stream stream, Mp4AacTrack track)
+    {
+        AacDecoder probe = new() { SbrHandling = SbrHandling.CoreOnly };
+        AudioSpecificConfig config = track.Config;
+        byte[] buffer = new byte[Math.Max(1, track.Sizes.Length == 0 ? 1 : track.Sizes.Max())];
+        for (int index = 0; index < Math.Min(track.PacketCount, MaxConsecutiveFailures); index++)
+        {
+            try
+            {
+                stream.Seek(track.Offsets[index], SeekOrigin.Begin);
+                stream.ReadExactly(buffer.AsSpan(0, track.Sizes[index]));
+                probe.Decode(config.CoreObjectType, config.SamplingIndex, config.ChannelConfiguration, buffer.AsSpan(0, track.Sizes[index]));
+                return probe.LastBlockHadEligibleFill;
+            }
+            catch (Exception exception) when (exception is AacException or EndOfStreamException)
+            {
+                // A packet whose core fails does not decide (P9); try the next one.
+            }
+        }
+        return false;
     }
 
     public int Read(Span<float> destination, int frames)
     {
         int channels = Channels;
         int produced = 0;
-        while (produced < frames && position < track.FrameCount)
+        while (produced < frames && position < TotalFrames)
         {
             if (blockPosition >= blockLength && !LoadNextPacket()) break;
-            int take = (int)Math.Min(Math.Min(frames - produced, blockLength - blockPosition), track.FrameCount - position);
+            int take = (int)Math.Min(Math.Min(frames - produced, blockLength - blockPosition), TotalFrames - position);
             block.AsSpan(blockPosition * channels, take * channels).CopyTo(destination[(produced * channels)..]);
             blockPosition += take;
             produced += take;
@@ -84,24 +133,22 @@ public sealed class Mp4AacDecoder : IAudioDecoder
 
     public bool Seek(long frame)
     {
-        if (frame < 0 || frame > track.FrameCount) return false;
+        if (frame < 0 || frame > TotalFrames) return false;
         blockPosition = blockLength = 0;
         position = frame;
-        if (frame == track.FrameCount) return true;
-        long timeline = frame + track.StartFrame;
-        int index = (int)(timeline / AacDecoder.FrameLength);
+        if (frame == TotalFrames) return true;
+        long timeline = frame + track.StartFrame * scale;
+        int index = (int)(timeline / PacketLength);
         if (index >= track.PacketCount) return false;
         // The filterbank overlaps consecutive blocks: the one before the target is decoded (and dropped) so the target block comes out whole.
         decoder.Reset();
         failures = 0;
-        if (index > 0)
-        {
-            nextPacket = index - 1;
-            LoadNextPacket();
-        }
+        // One packet of pre-roll for AAC-LC, two when SBR is active (Errata L1).
+        int preroll = Math.Min(index, format.SbrActive ? 2 : 1);
+        for (nextPacket = index - preroll; nextPacket < index;) LoadNextPacket();
         nextPacket = index;
         if (!LoadNextPacket()) return false;
-        blockPosition = (int)(timeline - (long)index * AacDecoder.FrameLength);
+        blockPosition = (int)(timeline - (long)index * PacketLength);
         return true;
     }
 
@@ -139,15 +186,17 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         catch (Exception exception) when (exception is AacException or EndOfStreamException)
         {
             if (++failures >= MaxConsecutiveFailures) throw new InvalidDataException("The AAC stream is damaged.", exception);
-            decoder.Conceal(channels);
+            decoder.Conceal(track.Config.Channels);
         }
+        int length = PacketLength;
+        if (decoder.OutputFrameLength != length) throw new InvalidDataException("The AAC stream does not match its configuration.");
         for (int c = 0; c < channels; c++)
         {
             ReadOnlySpan<float> source = decoder.GetChannel(order[c]);
-            for (int n = 0; n < AacDecoder.FrameLength; n++) block[n * channels + c] = source[n];
+            for (int n = 0; n < length; n++) block[n * channels + c] = source[n];
         }
         blockPosition = 0;
-        blockLength = AacDecoder.FrameLength;
+        blockLength = length;
         return true;
     }
 }

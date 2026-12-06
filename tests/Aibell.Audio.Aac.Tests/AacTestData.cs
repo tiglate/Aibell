@@ -56,7 +56,7 @@ internal static class AacTestData
     /// </summary>
     internal static List<byte[]> Regroup(List<byte[]> frames, int perFrame, bool crc)
     {
-        AacDecoder decoder = new();
+        AacDecoder decoder = new() { SbrHandling = SbrHandling.CoreOnly };
         List<byte[]> result = [];
         for (int first = 0; first < frames.Count; first += perFrame)
         {

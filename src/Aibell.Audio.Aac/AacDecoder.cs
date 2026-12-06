@@ -411,6 +411,12 @@ public sealed class AacDecoder
             Array.Clear(output[c]);
             filterbanks[c].Reset();
         }
+        // A fixed SBR format (explicit ASC or the MP4 probe) is committed even when the very first block is concealed.
+        if (!sbrActive && SbrHandling == SbrHandling.Decode && fixedFormat is { SbrActive: true } format)
+        {
+            Activate(format, Math.Max(decodedChannels, roles.Length));
+            firstCommitDone = true;
+        }
         // With SBR active the concealed frame keeps the committed format: silence goes through the QMF banks, so their tails drain (P4).
         if (sbrActive)
         {

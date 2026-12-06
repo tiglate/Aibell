@@ -93,7 +93,7 @@ public static class AacStreamInspector
         }
 
         AdtsFrameReader reader = new();
-        AacDecoder decoder = new() { RejectSbr = false };
+        AacDecoder decoder = new() { SbrHandling = SbrHandling.CoreOnly };
         int decoded = 0;
         AdtsHeader first = default;
         string? problem = null;

@@ -61,7 +61,7 @@ public sealed class InspectorTests
         AacDecoder strict = new();
         Assert.Throws<AacUnsupportedException>(() => strict.Decode(header, frame.AsSpan(7)));
         Assert.That(strict.SbrSignaled, Is.True);
-        AacDecoder lenient = new() { RejectSbr = false };
+        AacDecoder lenient = new() { SbrHandling = SbrHandling.CoreOnly };
         Assert.That(lenient.Decode(header, frame.AsSpan(7)), Is.EqualTo(1024));
         // A plain fill element is fine.
         byte[] plain = AacTestData.FillFrame(0);

@@ -9,6 +9,7 @@ Living design record for the managed HE-AAC decoder in `src/Aibell.Audio.Aac`. T
 | Slice | State | Notes |
 |---|---|---|
 | S0 `feat/sbr-asc-signaling` | Done | `AudioSpecificConfig.Parse(data, bitLength)` reads the leading AOT 5/29 form and the 0x2B7/0x548 tail (Errata D1 search from the end of GASpecificConfig, P44), refuses extension rates other than Fc/2Fc (P40), reserved or zero extension rates (P41, damaged), tail AOT 22 (P46) and incomplete matched tails (P47, damaged). 0x548 is read only after a positive SBR extension (P45). MP4 passes 8 × the DecoderSpecificInfo size. `Mp4AacDecoder.Open` still refuses explicit SBR; an explicit tail whose extension AOT is not 5 now plays as AAC-LC instead of being refused. |
+| S2 `feat/sbr-output-plumbing` | Done (scope below) | `AacOutputFormat.Resolve`; `SbrHandling` replaces `RejectSbr` (default `Reject`, so nothing changes for users); staged fills, owner model and fill counters; commit rule with `ActivationPolicy` (raw/ASC first-frame lock, ADTS per-frame trial); an sfIndex/chCfg change clears the latch at the next committed block; `SbrProcessor` upsample-only for every channel (dual mono for a mono core); MP4 packet-zero probe and two-packet pre-roll; `AacPcmSource` capacity and rate; `ElementEnds` hook; `SbrInjector`, `OracleHarness` (concurrent ffmpeg processes), `tests/fixtures/aac-he-synthetic` with sidecars; LC PCM pinned by hash (`LcBaselineTests`). **Moved out of S2**, each to the slice that first has the needed parser or state: header parsing and "usable header" outcomes, `SbrHeaders`, table-derivation failures, `AwaitingHeader`, HF restore after fallback, D10 df=1 history and the E′/Q′-from-N−1 case → S3-S5; `SbrStreamWriter` with the pinned header → S3; the silent-HF oracle, per-band HF energy check and scale-site |W|² test through the processor → S5; LFE/dependent-CCE owner PCM tests → S7; the 7,350 Hz core (P43) → S3; `FormatVersion` consumer contract, P6 pre-commit silence, AU-granular ADTS seek, the MP4 two-track mapping with d = 962 trim → S2b. Until S2b, MP4 HE timing is the packet count × 2048 without the 962-sample trim. |
 | S1 `feat/sbr-tables-qmf` | Done | `scripts/generate-sbr-tables.py` writes `Sbr/SbrTables.g.cs` (Tables 4.A.79-4.A.89, 4.A.91; counts, prefix-free, Kraft = 1, window energy 64 and noise power checked). `SbrConstants`, `SbrCodebooks`, `QmfAnalysis32`, `QmfSynthesis64` (not wired). **Departure from the plan's fast form:** the banks do not use `ComplexFft`; the modulation steps are precomputed float kernels applied as SIMD (`Vector<float>`) matrix products with register accumulators. Analysis is a 64×32 complex kernel. Synthesis uses cos θ(127−n) = −cos θ(n), sin θ(127−n) = sin θ(n) to halve the work to two 64×64 products. The histories are mirrored rings, so the shifts copy nothing. They are exact to float rounding (≤ 1e-5 of rms against the double reference, Figures 4.42/4.43) and allocate nothing. Measured on the development machine (AVX2, Release): 198 ns per analysis slot and 430 ns per synthesis slot, about 1.7 ms of CPU per second of 44.1 kHz stereo output. The analysis→synthesis delay is 578 output samples (pinned by test). |
 
 ## Core (AAC-LC) notes
@@ -83,8 +84,19 @@ The default (−1) applies the coupling-channel gain as cc_scale^−gain; +1 wou
 
 ## Measured delays
 
-To be filled by S1/S2/S9 (§6.3 delay budget): bank pair 578/289, scheduling offset 384/192, Table 1.27 alignment 962/481, and the end-to-end offsets measured against the fdkaac fixtures.
+- Dual rate, bank pair alone (analysis → synthesis with X = W): **578** output samples (S1, `QmfTests.UpsampleOnly_RoundTrip_IsTheIdealUpsampleDelayed578`).
+- Dual rate, decoder path (X from X_Low at slot l + 2, adding 6 slots = 384): **962**, Table 1.27 (S2, `SbrPlumbingTests.UpsampleOnly_DelayIs962OutputSamples`).
+- Against ffmpeg's `aac` on the same ADTS stream: lag **0** (both raw outputs carry the 962), output exactly frames × 2048 (S2, `OracleTests`).
+- Downsampled (289/192/481) and the end-to-end offsets against fdkaac fixtures: S9 and S5.
 
 ## Tolerance calibration
 
-To be filled by the first measurements in S2/S5 (§6.3): per-fixture thresholds recorded in `gates.json`, with the reference decoder, rate, layout and documented delay for each calibration pair.
+First measurements (S2, `OracleTests`, ffmpeg 6.1.1 as a black box, lag 0 in every pair):
+
+| Pair | Stream | SNR | Gate |
+|---|---|---|---|
+| ours vs `aac` (LC) | rate_24000_mono, ms_22k_stereo | 136.1, 135.9 dB | > 120 dB |
+| `aac_fixed` vs `aac` (LC) | same | 86.7, 84.2 dB | > 80 dB |
+| ours vs `aac`, upsample-only HE (headerless SBR) | implicit_24k_mono (48 kHz, dual mono), implicit_22k_stereo (44.1 kHz) | 131.9, 131.7/132.1 dB | > 120 dB |
+
+The fixed-point decoder is about 50 dB further from the float one than we are, so it is used for rate, channels and length only (plan §6.3). HF-path gates (S5) will be recorded here.

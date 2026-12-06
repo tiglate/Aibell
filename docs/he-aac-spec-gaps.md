@@ -1,5 +1,7 @@
 # HE-AAC: behaviours not settled by ISO/IEC 14496-3:2009 or the errata
 
+> **Status (answered).** Questions G1-G31 are answered in `HE-AAC-Behavior-and-SBR-Plan-Review.md` (user-supplied, kept outside the repo; a prose behaviour description with no code), cited as "Review Gn". The answers are folded into [he-aac-sbr-plan.md](he-aac-sbr-plan.md): §1.3 maps every question to its plan handling, and §1.4 lists the resulting Aibell policy choices, pending user confirmation. Corrections to this document from the review pass: in G20 the discriminator values are wrong. Coarse IID index 5 is **14 dB** (Table 8.25) and fine index 5 is **10 dB** (Table 8.26), not 16 dB and 8 dB. G28 is answered by Review G1/G28 (the dual-rate fixture is consistent at T = 22050, P excludes d, and the −1 AU roll distance is separate from d). G29's ffmpeg measurements are kept as regression inputs labelled "ffmpeg behaviour, not Aibell's target" (Review G29). The text below is unchanged.
+
 ## Purpose
 
 This document lists the decoder behaviours that the Aibell clean-room HE-AAC (SBR/PS) decoder needs but that neither ISO/IEC 14496-3:2009 nor the user-supplied "HE-AAC Technical Errata and Implementation Notes" settles. It is the input for a companion behaviour document written in the same style as the errata, that is, as observable outcomes of the examined decoder. Every question is behavioural: given this input, what PCM, rate, channel count, sample count or state does the decoder produce? None of them asks how any implementation is coded.

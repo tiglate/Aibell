@@ -46,7 +46,10 @@ public sealed class AacDecoder
     private readonly CrcRange[] crcRanges = new CrcRange[64];
     private int crcRangeCount;
     private bool crcUnknown;
-    private uint noiseSeed = 0x2545f491;
+    private const uint InitialNoiseSeed = 0x2545f491;
+    private uint noiseSeed = InitialNoiseSeed;
+    private uint blockNoiseSeed;
+    private bool formatCommitted;
     private int samplingIndex = -1;
     private int channelConfiguration = -1;
     private int objectType = 2;
@@ -108,8 +111,21 @@ public sealed class AacDecoder
     /// <summary>The output rate: the core rate, or twice it with dual-rate SBR.</summary>
     public int OutputSampleRate => sbrActive ? sbr!.Format.OutputRate : SampleRate;
 
-    /// <summary>A number that changes whenever the committed format changes (activation or reconfiguration), for players (P2).</summary>
+    /// <summary>
+    /// A number that changes whenever the published <see cref="Format"/> changes (SBR activation, a new core rate or channel count, a
+    /// reconfiguration), at a block boundary, for players (P2). 0 before the first block.
+    /// </summary>
     public int FormatVersion { get; private set; }
+
+    private AacOutputFormat publishedFormat;
+
+    private void PublishFormat()
+    {
+        AacOutputFormat format = Format;
+        if (format == publishedFormat) return;
+        publishedFormat = format;
+        FormatVersion++;
+    }
 
     /// <summary>How implicit SBR may switch on: at the first committed block only (raw/ASC, Errata D4) or at any block (ADTS/TS, P1).</summary>
     internal ActivationPolicy ActivationPolicy
@@ -142,6 +158,9 @@ public sealed class AacDecoder
 
     /// <summary>The quantized spectrum of the first channel stream of the last element, for tests.</summary>
     internal ReadOnlySpan<int> FirstQuantized => chans[0].Quantized;
+
+    /// <summary>True once a block has decoded: from then on a failed block is concealed at the committed format (P4); before, it publishes nothing (P6).</summary>
+    public bool FormatCommitted => formatCommitted;
 
     /// <summary>The decoded samples of an output channel after <see cref="Decode"/>: <see cref="OutputFrameLength"/> floats in ±1.</summary>
     public ReadOnlySpan<float> GetChannel(int channel) => sbrActive ? sbr!.Output(channel) : output[channel];
@@ -181,7 +200,8 @@ public sealed class AacDecoder
         crcValid = null;
         if ((uint)blockIndex >= (uint)header.RawBlocks) throw new ArgumentOutOfRangeException(nameof(blockIndex));
         if (frame.Length < header.FrameLength || offset < header.HeaderLength || offset >= header.FrameLength) throw new AacException("The ADTS frame holds fewer raw data blocks than it announces.");
-        int samples = Decode(header.ObjectType, header.SamplingIndex, header.ChannelConfiguration, frame[offset..header.FrameLength]);
+        ReadOnlySpan<byte> payload = frame[offset..header.FrameLength];
+        DecodeUncommitted(header.ObjectType, header.SamplingIndex, header.ChannelConfiguration, payload);
         int used = LastBlockBytes;
         if (header.HasCrc && CrcRangesKnown)
         {
@@ -198,20 +218,56 @@ public sealed class AacDecoder
         }
         if (header.HasCrc && header.RawBlocks > 1) used += 2;
         offset += used;
-        if (blockIndex + 1 < header.RawBlocks && offset >= header.FrameLength) throw new AacException("The ADTS frame holds fewer raw data blocks than it announces.");
-        return samples;
+        if (blockIndex + 1 < header.RawBlocks && offset >= header.FrameLength)
+        {
+            DiscardFailedBlock();
+            throw new AacException("The ADTS frame holds fewer raw data blocks than it announces.");
+        }
+        // P17: the CRC verdict is known before the commit, so a mismatch the player trusts commits nothing (no SBR state, no format) and the
+        // player conceals the AU at the committed format (P4) or, before any format, publishes nothing (P6).
+        if (crcValid == false)
+        {
+            Statistics.AdtsCrcMismatches++;
+            if (HonourCrcMismatch)
+            {
+                Statistics.AdtsCrcSilencedBlocks++;
+                DiscardFailedBlock();
+                throw new AacCrcException("The frame failed its CRC.");
+            }
+        }
+        else if (header.HasCrc && crcValid is null) Statistics.AdtsCrcUnverifiable++;
+        CommitBlock(payload);
+        return OutputFrameLength;
     }
+
+    /// <summary>
+    /// Whether <see cref="DecodeBlock"/> rejects a block whose ADTS CRC verifiably mismatches (throwing <see cref="AacCrcException"/>). Players
+    /// set it once some block of the stream has passed its CRC, so a stream whose CRCs we would misread is never silenced (P17).
+    /// </summary>
+    public bool HonourCrcMismatch { get; set; }
 
     /// <summary>Decodes one raw_data_block() with the given stream parameters.</summary>
     public int Decode(int audioObjectType, int sfIndex, int channelConfig, ReadOnlySpan<byte> payload)
+    {
+        DecodeUncommitted(audioObjectType, sfIndex, channelConfig, payload);
+        CommitBlock(payload);
+        return OutputFrameLength;
+    }
+
+    // The core of a block, up to (not including) the commit: elements parsed, channels reconstructed, fills staged.
+    private void DecodeUncommitted(int audioObjectType, int sfIndex, int channelConfig, ReadOnlySpan<byte> payload)
     {
         if (audioObjectType is not (1 or 2)) throw new AacUnsupportedException("Only AAC LC (and Main without prediction) streams are supported.");
         if (sfIndex is < 0 or > 11) throw new AacUnsupportedException("This sampling rate is not supported.");
         if (channelConfig is < 0 or > 7) throw new AacUnsupportedException("This channel configuration is not supported.");
         if (sfIndex != samplingIndex || channelConfig != channelConfiguration)
         {
-            // P8: the SBR side of a reconfiguration is applied at the next committing block.
-            if (samplingIndex >= 0) reconfigurePending = true;
+            // P8: the SBR side of a reconfiguration is applied at the next committing block; the new epoch starts cold, like a fresh decoder.
+            if (samplingIndex >= 0)
+            {
+                reconfigurePending = true;
+                noiseSeed = InitialNoiseSeed;
+            }
             samplingIndex = sfIndex;
             channelConfiguration = channelConfig;
             foreach (Filterbank bank in filterbanks) bank.Reset();
@@ -229,22 +285,32 @@ public sealed class AacDecoder
         couplingCount = 0;
         Array.Fill(sceChannel, -1);
         Array.Fill(cpeChannel, -1);
+        blockNoiseSeed = noiseSeed;
         try
         {
             DecodeElements(payload, channelConfig);
         }
-        catch (Exception) when (DiscardStagedFills())
+        catch (Exception) when (DiscardFailedBlock())
         {
-            throw; // never reached: the filter only counts the fills a failed block discards
+            throw; // never reached: the filter only rolls back what a failed block touched
         }
-        CommitSbr(payload);
-        return OutputFrameLength;
     }
 
-    private bool DiscardStagedFills()
+    private void CommitBlock(ReadOnlySpan<byte> payload)
+    {
+        CommitSbr(payload);
+        formatCommitted = true;
+        PublishFormat();
+    }
+
+    // A failed block leaves the decoder as if it had never been read (P3/P4): its fills are discarded, the noise generator is rewound, and
+    // before the first good block it counts as a pre-commit failure (P6).
+    private bool DiscardFailedBlock()
     {
         Statistics.SbrFailedBlockFills += stagedCount;
         stagedCount = 0;
+        noiseSeed = blockNoiseSeed;
+        if (!formatCommitted) Statistics.PrecommitFailedBlocks++;
         return false;
     }
 
@@ -335,7 +401,6 @@ public sealed class AacDecoder
             if (firstCommitDone && fixedFormat is null)
             {
                 Statistics.Reconfigurations++;
-                if (sbrActive) FormatVersion++;
                 sbrActive = false;
                 sbr = null;
                 firstCommitDone = false;
@@ -376,7 +441,6 @@ public sealed class AacDecoder
         sbr = new SbrProcessor(format, coreChannels);
         sbrActive = true;
         Statistics.SbrActivations++;
-        FormatVersion++;
     }
 
     /// <summary>Reads bs_header_flag, the first bit of sbr_extension_data after the CRC of type 14 (Table 4.62 p517).</summary>
@@ -405,6 +469,7 @@ public sealed class AacDecoder
     /// <summary>Silences the output for a frame that could not be decoded, keeping the stream's timing.</summary>
     public void Conceal(int channels)
     {
+        Statistics.ConcealedFrames++;
         decodedChannels = Math.Clamp(channels, 1, MaxChannels);
         for (int c = 0; c < decodedChannels; c++)
         {
@@ -427,6 +492,7 @@ public sealed class AacDecoder
             }
             sbr.Process(output);
         }
+        if (samplingIndex >= 0) PublishFormat();
     }
 
     /// <summary>Mixes the last decoded frame to interleaved stereo (mono is duplicated, surround is folded down); returns frames written.</summary>

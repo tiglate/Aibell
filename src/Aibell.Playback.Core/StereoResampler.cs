@@ -18,6 +18,8 @@ internal sealed class StereoResampler
     private float[] buffer;
     private int count;
     private double position;
+    // After Finish: the end of the valid input in buffer frames; outputs stop there instead of waiting for input that will never come.
+    private int end = -1;
 
     public StereoResampler(int inputRate, int outputRate, int maximumPush)
     {
@@ -58,17 +60,36 @@ internal sealed class StereoResampler
     /// <summary>Input frames that can still be pushed before the buffer is full.</summary>
     public int Room => buffer.Length / Channels - count;
 
+    /// <summary>True once <see cref="Finish"/> was called: no more input is accepted.</summary>
+    public bool Finished => end >= 0;
+
+    /// <summary>
+    /// Marks the end of the input, so the last pushed frames can be pulled: their kernels are completed with zeros, and output stops at the last
+    /// input frame's time (no filter tail is added). Used at the end of a stream and when a format change hands over to a new converter (P2, P15).
+    /// </summary>
+    public void Finish()
+    {
+        if (Finished) return;
+        end = count;
+        if (Passthrough) return;
+        int pad = Math.Min(halfWidth + 1, Room);
+        Array.Clear(buffer, count * Channels, pad * Channels);
+        count += pad;
+    }
+
     /// <summary>Forgets buffered audio; the next input is treated as the start of a new stream.</summary>
     public void Reset()
     {
         // Zeros stand in for the audio before the start so the first samples have a full kernel.
         Array.Clear(buffer);
+        end = -1;
         count = Passthrough ? 0 : halfWidth;
         position = count;
     }
 
     public void Push(ReadOnlySpan<float> stereo, int frames)
     {
+        if (Finished) throw new InvalidOperationException("The resampler input has ended.");
         if (frames > Room) throw new InvalidOperationException("The resampler input is full.");
         stereo[..(frames * Channels)].CopyTo(buffer.AsSpan(count * Channels));
         count += frames;
@@ -87,7 +108,8 @@ internal sealed class StereoResampler
             return produced;
         }
         int taps = 2 * halfWidth;
-        while (produced < maxFrames && (int)position + halfWidth < count)
+        int limit = Finished ? end : int.MaxValue;
+        while (produced < maxFrames && (int)position + halfWidth < count && position < limit)
         {
             int first = (int)position - halfWidth + 1;
             double fraction = position - (int)position;
@@ -115,6 +137,7 @@ internal sealed class StereoResampler
             Buffer.BlockCopy(buffer, drop * Channels * sizeof(float), buffer, 0, (count - drop) * Channels * sizeof(float));
             count -= drop;
             position -= drop;
+            if (Finished) end -= drop;
         }
         return produced;
     }

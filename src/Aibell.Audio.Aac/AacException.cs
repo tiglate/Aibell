@@ -9,3 +9,11 @@ public class AacException(string message) : Exception(message)
 public sealed class AacUnsupportedException(string message) : AacException(message)
 {
 }
+
+/// <summary>
+/// The block decoded but failed a trusted ADTS CRC (<see cref="AacDecoder.HonourCrcMismatch"/>): nothing from it was committed, and the next raw
+/// data block of the frame can still be decoded (its position is known), so a player conceals this AU only (P17, P18).
+/// </summary>
+public sealed class AacCrcException(string message) : AacException(message)
+{
+}

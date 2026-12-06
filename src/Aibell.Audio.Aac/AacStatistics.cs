@@ -64,6 +64,21 @@ public sealed class AacStatistics
     /// <summary>Frames where parametric stereo ran (always 0 until the PS phase; Errata B.1).</summary>
     public long PsFrames { get; internal set; }
 
+    /// <summary>Frames the player concealed with <see cref="AacDecoder.Conceal"/> after a damaged block (P4).</summary>
+    public long ConcealedFrames { get; internal set; }
+
+    /// <summary>Blocks that failed before any block decoded, so no format was committed and no PCM was published for them (P6).</summary>
+    public long PrecommitFailedBlocks { get; internal set; }
+
+    /// <summary>Protected ADTS blocks whose CRC verifiably mismatched, honoured or not (P17).</summary>
+    public long AdtsCrcMismatches { get; internal set; }
+
+    /// <summary>Protected ADTS blocks rejected for a CRC mismatch the player trusted (<see cref="AacDecoder.HonourCrcMismatch"/>).</summary>
+    public long AdtsCrcSilencedBlocks { get; internal set; }
+
+    /// <summary>Protected ADTS blocks whose CRC could not be checked (the protected extent of some element was not parsed).</summary>
+    public long AdtsCrcUnverifiable { get; internal set; }
+
     private readonly long[] ignoredFills = new long[Enum.GetValues<SbrIgnoreReason>().Length];
 
     /// <summary>SBR fills ignored for <paramref name="reason"/>.</summary>

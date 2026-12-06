@@ -50,8 +50,10 @@ internal sealed class IcsInfo
             SwbOffset = ScaleFactorBandTables.Long[IndexFor(samplingIndex)];
             if (reader.ReadFlag())
             {
-                // predictor_data_present: main-profile prediction or long-term prediction, neither of which radio uses.
-                throw new AacUnsupportedException(objectType == 1 ? "AAC Main profile prediction is not supported." : "AAC long-term prediction is not supported.");
+                // predictor_data_present: AAC Main prediction is a configuration we do not support; in AAC-LC the flag is forbidden (ISO/IEC
+                // 14496-3 4.6.4), so it marks a damaged block that the player conceals rather than a stream it refuses (P5).
+                if (objectType == 1) throw new AacUnsupportedException("AAC Main profile prediction is not supported.");
+                throw new AacException("The predictor_data_present flag is set in an AAC-LC stream, where it is forbidden.");
             }
         }
         NumSwb = SwbOffset.Length - 1;

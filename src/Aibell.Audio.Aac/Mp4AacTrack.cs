@@ -282,7 +282,8 @@ internal sealed class Mp4AacTrack
         if (objectType is not (0x40 or 0x66 or 0x67 or 0x68)) throw new NotSupportedException("The MP4 audio is not AAC.");
         position += 13;
         if (!ReadDescriptor(data, ref position, out tag, out int length) || tag != 0x05) throw new InvalidDataException("The 'esds' box has no decoder configuration.");
-        return AudioSpecificConfig.Parse(data.Slice(position, length));
+        // MP4 gives the ASC length in bytes only: every byte counts as available bits (ISO 14496-3 1.6.3.10, bits_to_decode()).
+        return AudioSpecificConfig.Parse(data.Slice(position, length), length * 8);
     }
 
     private static int[] ReadSizes(byte[] movie, Box box, long fileLength)

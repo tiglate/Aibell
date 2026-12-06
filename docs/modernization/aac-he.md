@@ -4,6 +4,12 @@ Living design record for the managed HE-AAC decoder in `src/Aibell.Audio.Aac`. T
 
 **Sources (clean room).** ISO/IEC 14496-3:2009, the user-supplied *HE-AAC technical errata and implementation notes*, the user's behaviour review and policy-decision record (prose only, kept outside the repo), and black-box tools. No decoder source is read. Any external tool may be run regardless of its licence, as long as nothing from it is included in this repository (user, 2026-12-06).
 
+## Implementation status
+
+| Slice | State | Notes |
+|---|---|---|
+| S0 `feat/sbr-asc-signaling` | Done | `AudioSpecificConfig.Parse(data, bitLength)` reads the leading AOT 5/29 form and the 0x2B7/0x548 tail (Errata D1 search from the end of GASpecificConfig, P44), refuses extension rates other than Fc/2Fc (P40), reserved or zero extension rates (P41, damaged), tail AOT 22 (P46) and incomplete matched tails (P47, damaged). 0x548 is read only after a positive SBR extension (P45). MP4 passes 8 × the DecoderSpecificInfo size. `Mp4AacDecoder.Open` still refuses explicit SBR; an explicit tail whose extension AOT is not 5 now plays as AAC-LC instead of being refused. |
+
 ## Core (AAC-LC) notes
 
 ### Coupling gain sign (`AacDecoder.CouplingExponentSign`)

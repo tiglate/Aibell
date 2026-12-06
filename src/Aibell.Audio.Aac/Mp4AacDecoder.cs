@@ -60,6 +60,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     {
         if (!stream.CanSeek) throw new NotSupportedException("MP4 decoding needs a seekable stream.");
         Mp4AacTrack track = Mp4AacTrack.Read(stream);
+        if (track.Config.Sbr == true) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
         Mp4AacDecoder decoder = new(stream, track);
         decoder.Start();
         return decoder;
@@ -128,7 +129,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
             if (stream.Position != track.Offsets[index]) stream.Seek(track.Offsets[index], SeekOrigin.Begin);
             stream.ReadExactly(packet.AsSpan(0, size));
             AudioSpecificConfig config = track.Config;
-            decoder.Decode(config.ObjectType, config.SamplingIndex, config.ChannelConfiguration, packet.AsSpan(0, size));
+            decoder.Decode(config.CoreObjectType, config.SamplingIndex, config.ChannelConfiguration, packet.AsSpan(0, size));
             failures = 0;
         }
         catch (AacUnsupportedException exception)

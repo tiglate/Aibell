@@ -36,7 +36,7 @@ public sealed class AacDecoder
     /// <summary>
     /// -1 (the default) applies the coupling gain as cc_scale^-gain, as FFmpeg does; +1 would apply it as the ISO/IEC 14496-3 and 13818-7 texts
     /// literally write it, cc_scale^gain. FFmpeg's decoder was corrected to this direction "to attain conformance" with the MPEG conformance
-    /// streams (its 2008 commit), so the written text is taken to be the one that is wrong; see aac-decoder.md.
+    /// streams (its 2008 commit), so the written text is taken to be the one that is wrong; see docs/modernization/aac-he.md.
     /// </summary>
     internal int CouplingExponentSign { get; set; } = -1;
     private readonly bool[] msUsed = new bool[8 * ChannelStream.BandStride];

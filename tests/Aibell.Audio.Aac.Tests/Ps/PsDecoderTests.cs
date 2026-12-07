@@ -5,7 +5,7 @@ namespace Aibell.Audio.Aac.Tests;
 
 /// <summary>
 /// PS1 through the decoder: ps_data in the SBR extension budget (Errata C2), duplicates, eligibility (P25), the stage behind the outer SBR
-/// payload (P51), seek clearing (P7), and output that stays dual mono until PS2.
+/// payload (P51), seek clearing (P7), and the stereo rendering of PS2 (P49, P50).
 /// </summary>
 [TestFixture]
 public sealed class PsDecoderTests
@@ -103,6 +103,20 @@ public sealed class PsDecoderTests
     }
 
     [Test]
+    public void P49_P50_ARejectionBypassesPs_UntilANewHeaderRestartsIt()
+    {
+        // Frames 0-1 pan right (IID index 5), frame 2 is rejected, frame 3 is headerless (stays inactive), frame 4 brings a header back.
+        P.Data decreasing = Valid(5) with { FrameClass = 1, NumEnvIdx = 1, Borders = [9, 4], Iid = [P.Row(10), P.Row(10)] };
+        // Compared after the first 1024 output samples: the banks keep running (P49), so the stereo tail of the last PS frame rings into the
+        // first ~600 samples of the next one.
+        List<bool> stereo = [];
+        Decode(Inject(Mono, i => [Payload(i is 0 or 4, [i == 2 ? decreasing : Valid(5, header: i is 0 or 4)])]).Take(6),
+            (_, d) => stereo.Add(!d.GetChannel(0)[1024..].SequenceEqual(d.GetChannel(1)[1024..])));
+
+        Assert.That(stereo, Is.EqualTo(new[] { true, true, false, false, true, true }), "P50: dual mono while inactive; P49: restart on a header");
+    }
+
+    [Test]
     public void P51_AnOuterSbrFailure_DiscardsTheStagedPsData()
     {
         AacDecoder decoder = Decode(Inject(Mono, i => [Payload(i == 0, [Valid(i + 1)], outerFailure: i == 1)]).Take(2));
@@ -137,19 +151,21 @@ public sealed class PsDecoderTests
     }
 
     [Test]
-    public void PS1_OutputStaysDualMono_WithPsActive()
+    public void PS2_ActivePsRendersTwoDistinctChannels()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", "pan_44k_ps.aac");
         AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
-        int frames = 0;
+        int frames = 0, distinct = 0;
         foreach (byte[] frame in HeStreams.Split(File.ReadAllBytes(path)))
         {
             Assert.That(AdtsHeader.TryParse(frame, out AdtsHeader header), Is.True);
             int offset = header.HeaderLength;
             decoder.DecodeBlock(frame, header, 0, ref offset, out _);
-            Assert.That(decoder.GetChannel(1).ToArray(), Is.EqualTo(decoder.GetChannel(0).ToArray()), $"frame {frames}");
+            if (!decoder.GetChannel(1).SequenceEqual(decoder.GetChannel(0))) distinct++;
             frames++;
         }
+
+        Assert.That(distinct, Is.GreaterThan(frames / 2), "PS2: the panned source renders as stereo, not dual mono");
 
         Assert.That((decoder.OutputChannels, decoder.SbrState!.Ps!.Active, decoder.Statistics.PsDataFrames), Is.EqualTo((2, true, (long)frames)));
         Assert.That(decoder.Statistics.PsGridChanges + decoder.Statistics.PsInvalidFrames(PsInvalidReason.ModeChangeTimeCoded), Is.Zero);

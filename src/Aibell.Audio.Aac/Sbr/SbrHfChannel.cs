@@ -193,6 +193,9 @@ internal sealed class SbrHfChannel
         previousEndedOnAttack = grid.LA == grid.NumEnvelopes;
     }
 
+    /// <summary>The highest band X carries this frame, over the overlap and current assemblies (kx + M; 32 on the fallback path), for PS (8.A.3).</summary>
+    public int HighBand => Math.Max(currentKx + currentM, overlap > 0 ? overlapKx + overlapM : 0);
+
     /// <summary>
     /// X(k, l) for output slot <paramref name="l"/> (p721): the previous Y′ over the overlap l &lt; lTemp with the previous crossover and width
     /// (Errata C9), then X_Low below the current crossover, Y inside [kx, kx+M) and zero above.

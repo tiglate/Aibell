@@ -202,6 +202,34 @@ public sealed class OracleTests
         }
     }
 
+    /// <summary>
+    /// PS2a gate: parametric stereo (IID/ICC, no phase) from a panned mono-core fixture, against ffmpeg's float decoder per channel at lag 0,
+    /// plus the left/right energy balance. ffmpeg is a black box here; its PS output is a reference, not a specification.
+    /// </summary>
+    [TestCase("pan_44k_ps")]
+    public async Task ParametricStereo_AgainstFfmpeg(string name)
+    {
+        OracleHarness.RequireFfmpeg();
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", name + ".aac");
+        (OracleHarness.Pcm ours, OracleHarness.Pcm floating, OracleHarness.Pcm fixedPoint) = await RunAsync(path, SbrHandling.Decode);
+
+        Assert.That((ours.Rate, ours.Channels, ours.Frames), Is.EqualTo((floating.Rate, floating.Channels, floating.Frames)));
+        for (int c = 0; c < 2; c++)
+        {
+            Report(name + " aac_fixed vs aac", fixedPoint, floating, c, 2048, out _, out double spread);
+            Report(name, ours, floating, c, 2048, out int lag, out double snr);
+            Assert.That(lag, Is.Zero);
+            Assert.That(snr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, spread - 6))));
+        }
+        double Balance(OracleHarness.Pcm pcm)
+        {
+            double left = pcm.Channel(0).Skip(2048).Sum(x => (double)x * x), right = pcm.Channel(1).Skip(2048).Sum(x => (double)x * x);
+            return 10 * Math.Log10(left / right);
+        }
+        TestContext.Out.WriteLine($"ORACLE {name} L/R balance ours {Balance(ours):F2} dB, ffmpeg {Balance(floating):F2} dB");
+        Assert.That(Balance(ours), Is.EqualTo(Balance(floating)).Within(0.5));
+    }
+
     private static OracleHarness.Pcm DecodeMp4(string path)
     {
         using Mp4AacDecoder decoder = Mp4AacDecoder.Open(File.OpenRead(path), SbrHandling.Decode);

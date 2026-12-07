@@ -171,7 +171,7 @@ internal sealed class SbrProcessor
             report.PsReplayed = !Ps.Fresh;
             report.PsPhase = frame.EnableIpdOpd;
             report.PsGrid34 = frame.StereoBands == 34;
-            report.PsRb = frame.EnableIcc && frame.IccMode >= 3;
+            report.PsRb = frame.IccMode >= 3; // as the renderer picks the procedure: icc_mode stays installed while ICC is disabled
             RenderStereo();
         }
         else

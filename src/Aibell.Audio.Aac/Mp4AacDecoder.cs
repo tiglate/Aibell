@@ -1,7 +1,7 @@
 namespace Aibell.Audio.Aac;
 
 /// <summary>
-/// Decodes AAC-LC (and Main without prediction) and HE-AAC (SBR; parametric stereo not yet applied) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
+/// Decodes AAC-LC (and Main without prediction) and HE-AAC (SBR, with parametric stereo for HE-AAC v2) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
 /// order at the stream's own rate. The presented interval comes from the container (<see cref="Mp4Presentation"/>): a single media edit, else
 /// a balanced iTunSMPB record, else the whole media; with HE-AAC the SBR delay (962 samples) is added once, so the encoder delay at the start
 /// and the padding at the end are not played, and <see cref="TotalFrames"/> is the length that remains. Seeking decodes the block before the target to rebuild the filterbank overlap, so it is

@@ -47,6 +47,18 @@ public sealed class InspectorTests
     }
 
     [Test]
+    public void Inspect_LabelsParametricStereoAsHeAacV2()
+    {
+        AacStreamInfo v2 = AacStreamInspector.Inspect(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", "pan_44k_ps.aac")));
+        Assert.That((v2.Sbr, v2.Ps, v2.Channels, v2.OutputChannels, v2.IsDecodable), Is.EqualTo(((bool?)true, true, 1, 2, true)));
+        Assert.That(v2.ToString(), Does.Contain("HE-AAC v2"));
+
+        AacStreamInfo v1 = AacStreamInspector.Inspect(HeStreams.Join(HeStreams.He("rate_24000_mono")));
+        Assert.That((v1.Sbr, v1.Ps), Is.EqualTo(((bool?)true, false)));
+        Assert.That(v1.ToString(), Does.Contain("(HE-AAC)").And.Not.Contain("v2"));
+    }
+
+    [Test]
     public void Inspect_HeStreamWithADamagedCore_IsNotDecodable()
     {
         List<byte[]> he = HeStreams.He("rate_24000_mono");

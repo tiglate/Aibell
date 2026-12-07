@@ -10,8 +10,9 @@ public enum AacContainer
 }
 
 /// <summary>What <see cref="AacStreamInspector.Inspect"/> found out about a stretch of stream.</summary>
+/// <param name="Ps">Parametric stereo (HE-AAC v2) was seen in the inspected frames: ps_data in the SBR payload of a mono core.</param>
 public sealed record AacStreamInfo(
-    AacContainer Container, string Codec, int ObjectType, int SampleRate, int Channels, bool? Sbr, string? Problem)
+    AacContainer Container, string Codec, int ObjectType, int SampleRate, int Channels, bool? Sbr, string? Problem, bool Ps = false)
 {
     /// <summary>True when the stream is AAC-LC (or Main), with or without SBR (HE-AAC), that <see cref="AacDecoder"/> can decode.</summary>
     public bool IsDecodable => Container is AacContainer.Adts or AacContainer.MpegTs && Sbr is not null && Problem is null && Codec == "AAC";
@@ -19,14 +20,15 @@ public sealed record AacStreamInfo(
     /// <summary>The PCM rate the decoder plays: twice the core rate with implicit SBR (ADTS and MPEG-TS are always implicit), else the core rate.</summary>
     public int OutputSampleRate => Sbr == true ? 2 * SampleRate : SampleRate;
 
-    /// <summary>The PCM channels the decoder plays: a mono SBR core is output as two channels (parametric stereo may follow, D15).</summary>
+    /// <summary>The PCM channels the decoder plays: a mono SBR core is output as two channels (rendered as parametric stereo when the stream
+    /// carries it, else the same signal twice; Errata D15).</summary>
     public int OutputChannels => Sbr == true && Channels == 1 ? 2 : Channels;
 
     public override string ToString()
     {
         if (Container == AacContainer.Unknown) return "unknown";
         string profile = Codec == "AAC" ? ObjectType switch { 1 => "Main", 2 => "LC", 3 => "SSR", 4 => "LTP", _ => "?" } : "";
-        string kind = Codec == "AAC" ? "AAC-" + profile + (Sbr == true ? " + SBR (HE-AAC)" : "") : Codec;
+        string kind = Codec == "AAC" ? "AAC-" + profile + (Sbr == true ? Ps ? " + SBR + PS (HE-AAC v2)" : " + SBR (HE-AAC)" : "") : Codec;
         string layout = SampleRate <= 0 ? "" : Sbr == true
             ? string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $" core {SampleRate / 1000.0:0.###} kHz {Channels} ch → {OutputSampleRate / 1000.0:0.###} kHz {OutputChannels} ch")
@@ -88,7 +90,8 @@ public static class AacStreamInspector
 
     /// <summary>
     /// Sniffs <paramref name="data"/> (the start of a stream or one HLS segment) and decodes its first frames to find the profile and
-    /// whether SBR (HE-AAC) is in use. SBR hides inside ordinary-looking LC frames, so it is looked for in the frames' fill elements.
+    /// whether SBR (HE-AAC) and parametric stereo (HE-AAC v2) are in use. Both hide inside ordinary-looking LC frames, so the frames are decoded
+    /// with SBR and their fill elements looked at.
     /// </summary>
     public static AacStreamInfo Inspect(ReadOnlySpan<byte> data)
     {
@@ -102,7 +105,7 @@ public static class AacStreamInspector
         }
 
         AdtsFrameReader reader = new();
-        AacDecoder decoder = new() { SbrHandling = SbrHandling.CoreOnly };
+        AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
         int decoded = 0;
         AdtsHeader first = default;
         string? problem = null;
@@ -172,7 +175,10 @@ public static class AacStreamInspector
         }
         if (decoded == 0) return new AacStreamInfo(container, codec, 0, 0, 0, null, "no AAC frames found");
         bool sbr = decoder.SbrSignaled;
+        // An id-2 payload counts whether or not it activated PS yet: a header may come only every few frames.
+        AacStatistics statistics = decoder.Statistics;
+        bool ps = sbr && (statistics.PsDataFrames > 0 || statistics.PsHeaderlessBeforeActivation > 0);
         // A core that fails to decode makes an HE stream undecodable as much as an LC one.
-        return new AacStreamInfo(container, codec, first.ObjectType, first.SampleRate, first.ChannelConfiguration, sbr, problem);
+        return new AacStreamInfo(container, codec, first.ObjectType, first.SampleRate, first.ChannelConfiguration, sbr, problem, ps);
     }
 }

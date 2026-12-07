@@ -26,6 +26,12 @@ internal sealed class SbrFrequencyTables
     public readonly int[] PatchNumSubbands = new int[MaxPatches];
     public readonly int[] PatchStartSubband = new int[MaxPatches];
     public readonly int[] PatchBorders = new int[MaxPatches + 1];
+
+    /// <summary>For high band k, the low band i with fTableLow(i) ≤ fTableHigh(k) &lt; fTableLow(i+1): a high-res row predicted from a low-res one.</summary>
+    public readonly int[] LowIndexOfHigh = new int[MaxBands];
+
+    /// <summary>For low band k, the high band i with fTableHigh(i) = fTableLow(k): a low-res row predicted from a high-res one (p710, Errata C7).</summary>
+    public readonly int[] HighIndexOfLow = new int[MaxBands];
     private readonly int[] scratch0 = new int[MaxBands + 1];
     private readonly int[] scratch1 = new int[MaxBands + 1];
     private readonly int[] stopDk = new int[13];
@@ -152,7 +158,25 @@ internal sealed class SbrFrequencyTables
         SbrInvalidReason patches = BuildPatches(fs);
         if (patches != SbrInvalidReason.None) return failure == SbrInvalidReason.None ? patches : failure;
         BuildLimiter(header.LimiterBands);
+        BuildIndexMaps();
         return failure;
+    }
+
+    // The two resolution maps of the time-direction delta decoding (p710), precomputed with the tables (Errata C7).
+    private void BuildIndexMaps()
+    {
+        int i = 0;
+        for (int k = 0; k < NHigh; k++)
+        {
+            while (i + 1 < NLow && Low[i + 1] <= High[k]) i++;
+            LowIndexOfHigh[k] = i;
+        }
+        int h = 0;
+        for (int k = 0; k < NLow; k++)
+        {
+            while (h < NHigh && High[h] < Low[k]) h++;
+            HighIndexOfLow[k] = h;
+        }
     }
 
     // Fig 4.39 (p703): bs_freq_scale = 0.
@@ -376,6 +400,8 @@ internal sealed class SbrFrequencyTables
         other.PatchNumSubbands.CopyTo(PatchNumSubbands, 0);
         other.PatchStartSubband.CopyTo(PatchStartSubband, 0);
         other.PatchBorders.CopyTo(PatchBorders, 0);
+        other.LowIndexOfHigh.CopyTo(LowIndexOfHigh, 0);
+        other.HighIndexOfLow.CopyTo(HighIndexOfLow, 0);
         (SampleRate, K0, K2, NMaster, NHigh, NLow, NQ) = (other.SampleRate, other.K0, other.K2, other.NMaster, other.NHigh, other.NLow, other.NQ);
         (Kx, M, NumPatches, NL, LimiterBands, Failure) = (other.Kx, other.M, other.NumPatches, other.NL, other.LimiterBands, other.Failure);
     }

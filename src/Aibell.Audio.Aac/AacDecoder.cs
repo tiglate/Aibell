@@ -309,6 +309,8 @@ public sealed class AacDecoder
     {
         Statistics.SbrFailedBlockFills += stagedCount;
         stagedCount = 0;
+        // The failed AU's SBR data is lost: the next frame cannot predict across it (P28).
+        if (sbr is not null) Statistics.SbrHistoryClears += sbr.InvalidateHistory();
         noiseSeed = blockNoiseSeed;
         if (!formatCommitted) Statistics.PrecommitFailedBlocks++;
         return false;
@@ -429,7 +431,9 @@ public sealed class AacDecoder
         if (!sbrActive) return;
         if (sbr!.CoreChannels != coreChannels) throw new AacException("The SBR channel count changed without a reconfiguration.");
         for (int i = 0; i < stagedCount && !headerFlagSeen; i++) headerFlagSeen = PeekHeaderFlag(payload, staged[i]);
-        for (int i = 0; i < stagedCount; i++) ReadSbrHeader(payload, staged[i]);
+        sbr.BeginFrame();
+        for (int i = 0; i < stagedCount; i++) ReadSbrPayload(payload, staged[i]);
+        Statistics.SbrHistoryClears += sbr.EndFrame();
         sbr.Process(output);
         Statistics.SbrFrames++;
         Statistics.SbrUpsampleOnlyFrames++;
@@ -445,14 +449,17 @@ public sealed class AacDecoder
     }
 
     /// <summary>
-    /// The header part of one committed SBR payload (Table 4.62, p517): the type-14 CRC as a diagnostic (Errata D6), bs_header_flag and
-    /// sbr_header(), which resets and rebuilds the element's tables, rebuilds only the limiter, or leaves them (p700, Errata C3). The reader is
-    /// bounded by the fill, so a truncated or random payload never escapes. sbr_data() is S4.
+    /// One committed SBR payload (Table 4.62, p517): the type-14 CRC as a diagnostic (Errata D6), bs_header_flag and sbr_header(), which
+    /// resets and rebuilds the element's tables, rebuilds only the limiter, or leaves them (p700, Errata C3), then sbr_data(). The reader is
+    /// bounded by the fill, so a truncated or random payload never escapes. The first accepted payload of an element wins (P20); a rejected
+    /// one leaves the committed data untouched and the element's rows untrusted (P28, P31).
     /// </summary>
-    private void ReadSbrHeader(ReadOnlySpan<byte> payload, in StagedFill fill)
+    private void ReadSbrPayload(ReadOnlySpan<byte> payload, in StagedFill fill)
     {
         // Independent-coupling SBR is S7.
         if (fill.Owner is not (OwnerKind.Single or OwnerKind.Pair)) return;
+        SbrElement element = sbr!.Element(fill.OwnerSlot);
+        if (element.Accepted) return;
         BitReader reader = new(payload, fill.BitStart, fill.BitEnd, soft: true);
         if (fill.Type == 14)
         {
@@ -460,37 +467,71 @@ public sealed class AacDecoder
             if (!reader.Overrun && SbrCrc10.Compute(payload, fill.BitStart + 10, fill.BitEnd) != stored) Statistics.SbrCrcErrors++;
         }
         bool headerFlag = reader.ReadFlag();
-        SbrElement element = sbr!.Element(fill.OwnerSlot);
         if (reader.Overrun)
         {
             Statistics.Invalid(SbrInvalidReason.Truncated);
             return;
         }
-        if (!headerFlag)
+        if (headerFlag && !ReadSbrHeader(ref reader, element)) return;
+        if (!element.HeaderSeen)
         {
-            if (!element.HeaderSeen) Statistics.Invalid(SbrInvalidReason.AwaitingHeader);
+            Statistics.Invalid(SbrInvalidReason.AwaitingHeader);
             return;
         }
+        bool pair = fill.Owner == OwnerKind.Pair;
+        SbrDataInfo info = default;
+        SbrInvalidReason reason = SbrDataReader.Read(ref reader, element.Tables, element.Header.AmpRes, pair, element.Work, ref info);
+        if (reason == SbrInvalidReason.None) reason = SbrDataReader.Decode(element.Work, element.Channels, pair ? 2 : 1, element.Tables, ref info);
+        if (reason != SbrInvalidReason.None)
+        {
+            Statistics.Invalid(reason);
+            if (element.InvalidateRows()) Statistics.SbrHistoryClears++;
+            return;
+        }
+        element.Commit(pair ? 2 : 1, info.Coupling);
+        Statistics.SbrDataFrames++;
+        Statistics.PsIgnoredPayloads += info.PsPayloads;
+        if (info.IsoDeparture) Statistics.SbrIsoRangeDepartures++;
+        if (element.Channels[0].AddHarmonicFlag || (pair && element.Channels[1].AddHarmonicFlag)) Statistics.SbrSinusoidFrames++;
+        if (info.BitsLeft >= 8) Statistics.SbrLooseEnds++;
+        if (info.Coupling) Statistics.SbrCoupledFrames++;
+        for (int c = 0; c < (pair ? 2 : 1); c++)
+        {
+            SbrChannel channel = element.Channels[c];
+            Statistics.SbrGridClasses[(int)channel.Grid.FrameClass]++;
+            if (channel.DfEnv[0] != 0 || channel.DfNoise[0] != 0) Statistics.SbrCrossFrameDeltas++;
+        }
+    }
+
+    /// <summary>sbr_header() and its table update; false when the element cannot take data this frame (truncated or invalid header).</summary>
+    private bool ReadSbrHeader(ref BitReader reader, SbrElement element)
+    {
         SbrHeader header = SbrHeader.Read(ref reader);
         if (reader.Overrun)
         {
             // A header cut short is damaged data: the element falls back until the next usable header (D10).
             element.HeaderSeen = false;
+            if (element.InvalidateRows()) Statistics.SbrHistoryClears++;
             Statistics.Invalid(SbrInvalidReason.Truncated);
-            return;
+            return false;
         }
         Statistics.SbrHeaders++;
         if (!element.HeaderSeen || header.ResetFieldsDiffer(element.Header))
         {
             // A first or restoring header is a reset whatever its fields (Review G8), as is a change of a reset field.
             element.Header = header;
-            SbrInvalidReason failure = element.Staging.TryBuild(sbr.GridRate, header);
+            SbrInvalidReason failure = element.Staging.TryBuild(sbr!.GridRate, header);
             if (failure != SbrInvalidReason.None)
             {
                 element.HeaderSeen = false;
+                if (element.InvalidateRows()) Statistics.SbrHistoryClears++;
                 Statistics.Invalid(failure);
-                return;
+                return false;
             }
+            // P30: a reset keeps the index rows when the band counts stay; a count change leaves nothing to predict from.
+            SbrFrequencyTables old = element.Tables;
+            SbrFrequencyTables next = element.Staging;
+            if ((old.NHigh != next.NHigh || old.NLow != next.NLow || old.NQ != next.NQ) && element.InvalidateRows()) Statistics.SbrHistoryClears++;
             element.Tables.CopyFrom(element.Staging);
             element.HeaderSeen = true;
             Statistics.SbrResets++;
@@ -505,6 +546,7 @@ public sealed class AacDecoder
             }
             element.Header = header;
         }
+        return true;
     }
 
     /// <summary>Reads bs_header_flag, the first bit of sbr_extension_data after the CRC of type 14 (Table 4.62 p517).</summary>
@@ -534,6 +576,7 @@ public sealed class AacDecoder
     public void Conceal(int channels)
     {
         Statistics.ConcealedFrames++;
+        if (sbr is not null) Statistics.SbrHistoryClears += sbr.InvalidateHistory();
         decodedChannels = Math.Clamp(channels, 1, MaxChannels);
         for (int c = 0; c < decodedChannels; c++)
         {
@@ -1258,21 +1301,17 @@ public sealed class AacDecoder
             case OwnerKind.Lfe: Statistics.Ignore(SbrIgnoreReason.LfeOwner); return;
             case OwnerKind.DependentCoupling: Statistics.Ignore(SbrIgnoreReason.DependentCceOwner); return;
         }
-        for (int i = 0; i < stagedCount; i++)
-        {
-            if (staged[i].OwnerSlot == lastOwnerSlot)
-            {
-                Statistics.SbrDuplicateFills++;
-                return;
-            }
-        }
+        bool duplicate = false;
+        for (int i = 0; i < stagedCount && !duplicate; i++) duplicate = staged[i].OwnerSlot == lastOwnerSlot;
         if (stagedCount == MaxStagedFills)
         {
             Statistics.Ignore(SbrIgnoreReason.StageOverflow);
             return;
         }
+        // P20: duplicates are staged too, in order; the commit uses the first that is accepted.
         staged[stagedCount++] = new StagedFill(lastOwner, lastOwnerSlot, type, typeStart + 4, typeStart + 8 * count);
-        Statistics.SbrFillsAssociated++;
+        if (duplicate) Statistics.SbrDuplicateFills++;
+        else Statistics.SbrFillsAssociated++;
     }
 
     private static float[] BuildGains()

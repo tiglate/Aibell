@@ -133,11 +133,45 @@ internal sealed class SbrProcessor
             synthesis[c].Reset();
             Array.Clear(outputs[c]);
         }
-        // P7: the configuration (last header, tables) is kept, but HF waits for the next usable header, which is treated as a reset (D2).
+        // P7: the configuration (last header, tables) is kept, but HF waits for the next usable header, which is treated as a reset (D2);
+        // the predictor rows go too (P28).
         foreach (SbrElement? element in elements)
         {
-            if (element is not null) element.HeaderSeen = false;
+            if (element is null) continue;
+            element.HeaderSeen = false;
+            element.InvalidateRows();
         }
+    }
+
+    /// <summary>A block was lost or concealed: no element's last rows can predict the next frame (P28). Returns how many elements lost trusted rows.</summary>
+    public int InvalidateHistory()
+    {
+        int cleared = 0;
+        foreach (SbrElement? element in elements)
+        {
+            if (element is not null && element.InvalidateRows()) cleared++;
+        }
+        return cleared;
+    }
+
+    /// <summary>Starts a block: no element has accepted SBR data yet.</summary>
+    public void BeginFrame()
+    {
+        foreach (SbrElement? element in elements)
+        {
+            if (element is not null) element.Accepted = false;
+        }
+    }
+
+    /// <summary>Ends a block: an element without accepted data this block has no trusted rows for the next one. Returns how many lost them.</summary>
+    public int EndFrame()
+    {
+        int cleared = 0;
+        foreach (SbrElement? element in elements)
+        {
+            if (element is not null && !element.Accepted && element.InvalidateRows()) cleared++;
+        }
+        return cleared;
     }
 
     /// <summary>Zeroes the last frame's output without touching any state (a block rejected after it was decoded).</summary>
@@ -161,4 +195,46 @@ internal sealed class SbrElement
     public readonly SbrFrequencyTables Tables = new();
 
     public readonly SbrFrequencyTables Staging = new();
+
+    /// <summary>The committed channels: this frame's accepted data and the predictor base of the next frame.</summary>
+    public SbrChannel[] Channels = [new(), new()];
+
+    /// <summary>The working channels a payload is parsed and decoded into; swapped with <see cref="Channels"/> on acceptance (P31).</summary>
+    public SbrChannel[] Work = [new(), new()];
+
+    /// <summary>The committed frame was coupled (channel 1 holds balance indices).</summary>
+    public bool Coupling;
+
+    /// <summary>A payload of this element was accepted in the current block (P20: later duplicates are skipped).</summary>
+    public bool Accepted;
+
+    /// <summary>Commits the working channels: they become the committed frame and the trusted predictor rows.</summary>
+    public void Commit(int channels, bool coupling)
+    {
+        for (int c = 0; c < channels; c++)
+        {
+            SbrChannel previous = Channels[c];
+            SbrChannel next = Work[c];
+            Array.Copy(previous.InvfMode, next.PreviousInvfMode, next.PreviousInvfMode.Length);
+            next.EnvelopeRowValid = true;
+            next.NoiseRowValid = true;
+            Channels[c] = next;
+            Work[c] = previous;
+        }
+        Coupling = coupling;
+        Accepted = true;
+    }
+
+    /// <summary>Marks every channel's rows untrusted; true when some were trusted.</summary>
+    public bool InvalidateRows()
+    {
+        bool any = false;
+        foreach (SbrChannel channel in Channels)
+        {
+            any |= channel.EnvelopeRowValid || channel.NoiseRowValid;
+            channel.EnvelopeRowValid = false;
+            channel.NoiseRowValid = false;
+        }
+        return any;
+    }
 }

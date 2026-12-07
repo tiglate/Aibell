@@ -28,4 +28,12 @@ internal static class SbrCodebooks
 
     /// <summary>Decodes one value of <paramref name="book"/>: the table index minus the book's LAV.</summary>
     public static int Decode(int book, ref BitReader reader) => Decoders[book].Decode(ref reader) - SbrConstants.CodebookLav[book];
+
+    /// <summary>Decodes one value of <paramref name="book"/> without throwing; false for a pattern that is no codeword.</summary>
+    public static bool TryDecode(int book, ref BitReader reader, out int value)
+    {
+        bool ok = Decoders[book].TryDecode(ref reader, out int symbol);
+        value = symbol - SbrConstants.CodebookLav[book];
+        return ok;
+    }
 }

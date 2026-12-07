@@ -3,7 +3,7 @@ namespace Aibell.Audio.Aac.Tests;
 /// <summary>
 /// S3 at decoder level (docs/he-aac-sbr-plan.md §5 S3): sbr_header() parsing, the reset/limiter-only rules of p700 with the Errata C3
 /// defaults, the diagnostic type-14 CRC (Errata D6), named failures for invalid, truncated and random payloads, and the PCM still being the
-/// upsampled core while S4 is missing.
+/// upsampled core until S5. Every payload carries a valid, flat sbr_data() for the tables in effect.
 /// </summary>
 [TestFixture]
 public sealed class SbrHeaderStateTests
@@ -31,17 +31,26 @@ public sealed class SbrHeaderStateTests
 
     private static SbrHeader Base => SbrStreamWriter.Header(start: 5, stop: 9);
 
+    /// <summary>A fill with <paramref name="header"/> (or none) and flat sbr_data() for the tables <paramref name="active"/> gives.</summary>
+    private static SbrInjector.Element Payload(SbrHeader? header, SbrHeader active, int gridRate = 44100, bool pair = false, bool crc = false,
+        bool flipCrc = false, bool extra1 = true, bool extra2 = true)
+    {
+        SbrFrequencyTables tables = SbrStreamWriter.Tables(gridRate, active);
+        (int, int)[] data = SbrStreamWriter.Data(tables, active.AmpRes, SbrStreamWriter.Flat(tables), pair ? SbrStreamWriter.Flat(tables) : null);
+        return SbrStreamWriter.Fill(header, data, crc, flipCrc, extra1: extra1, extra2: extra2);
+    }
+
     [Test]
     public void RepeatedIdenticalHeaders_ResetOnce_AndThePcmIsStillTheUpsampledCore()
     {
-        List<byte[]> frames = WithFills(Mono, _ => SbrStreamWriter.Fill(Base));
+        List<byte[]> frames = WithFills(Mono, _ => Payload(Base, Base));
 
         (AacDecoder decoder, List<float[][]> pcm) = Decode(frames);
         (_, List<float[][]> plain) = Decode(HeStreams.He(Mono));
 
         AacStatistics s = decoder.Statistics;
         Assert.That((s.SbrHeaders, s.SbrResets, s.SbrLimiterRebuilds, s.SbrCrcErrors), Is.EqualTo(((long)frames.Count, 1L, 0L, 0L)));
-        Assert.That(s.SbrInvalidFrames(SbrInvalidReason.AwaitingHeader), Is.Zero);
+        Assert.That((s.SbrInvalidFrames(SbrInvalidReason.AwaitingHeader), s.SbrDataFrames), Is.EqualTo((0L, (long)frames.Count)));
         Assert.That(pcm, Has.Count.EqualTo(plain.Count));
         for (int i = 0; i < pcm.Count; i++) Assert.That(pcm[i], Is.EqualTo(plain[i]), $"block {i}");
     }
@@ -49,7 +58,7 @@ public sealed class SbrHeaderStateTests
     [Test]
     public void FramesBeforeTheFirstHeader_AreCountedAsAwaitingHeader()
     {
-        List<byte[]> frames = WithFills(Mono, i => SbrStreamWriter.Fill(i < 3 ? null : Base));
+        List<byte[]> frames = WithFills(Mono, i => Payload(i < 3 ? null : Base, Base));
 
         AacStatistics s = Decode(frames).Decoder.Statistics;
 
@@ -60,11 +69,11 @@ public sealed class SbrHeaderStateTests
     [Test]
     public void HeaderlessFramesAfterAHeader_KeepIt()
     {
-        List<byte[]> frames = WithFills(Mono, i => SbrStreamWriter.Fill(i == 0 ? Base : null));
+        List<byte[]> frames = WithFills(Mono, i => Payload(i == 0 ? Base : null, Base));
 
         AacStatistics s = Decode(frames).Decoder.Statistics;
 
-        Assert.That((s.SbrHeaders, s.SbrResets, s.SbrInvalidFrames(SbrInvalidReason.AwaitingHeader)), Is.EqualTo((1L, 1L, 0L)));
+        Assert.That((s.SbrHeaders, s.SbrResets, s.SbrInvalidFrames(SbrInvalidReason.AwaitingHeader), s.SbrDataFrames), Is.EqualTo((1L, 1L, 0L, (long)frames.Count)));
     }
 
     private static readonly (string Field, Func<SbrHeader, SbrHeader> Change, bool Reset, bool Limiter)[] Changes =
@@ -89,7 +98,7 @@ public sealed class SbrHeaderStateTests
     {
         (_, Func<SbrHeader, SbrHeader> change, bool reset, bool limiter) = Changes.Single(c => c.Field == field);
         SbrHeader changed = change(Base);
-        List<byte[]> frames = WithFills(Mono, i => SbrStreamWriter.Fill(i < 2 ? Base : changed));
+        List<byte[]> frames = WithFills(Mono, i => Payload(i < 2 ? Base : changed, i < 2 ? Base : changed));
 
         AacStatistics s = Decode(frames).Decoder.Statistics;
 
@@ -102,7 +111,7 @@ public sealed class SbrHeaderStateTests
     {
         // Errata C3: extra_1 = 0 means freq_scale 2, alter 1, noise 2 — a change from freq_scale 1, so a reset; extra_2 = 0 means limiter 2.
         SbrHeader custom = Base with { FreqScale = 1, LimiterBands = 3 };
-        List<byte[]> frames = WithFills(Mono, i => SbrStreamWriter.Fill(custom, extra1: i < 2, extra2: i < 4));
+        List<byte[]> frames = WithFills(Mono, i => Payload(custom, i < 2 ? custom : Base, extra1: i < 2, extra2: i < 4));
 
         AacStatistics s = Decode(frames).Decoder.Statistics;
 
@@ -113,8 +122,8 @@ public sealed class SbrHeaderStateTests
     [Test]
     public void Crc_IsCheckedAndCountedButNeverRejectsTheFrame()
     {
-        List<byte[]> good = WithFills(Mono, _ => SbrStreamWriter.Fill(Base, crc: true));
-        List<byte[]> bad = WithFills(Mono, i => SbrStreamWriter.Fill(Base, crc: true, flipCrc: i % 2 == 1));
+        List<byte[]> good = WithFills(Mono, _ => Payload(Base, Base, crc: true));
+        List<byte[]> bad = WithFills(Mono, i => Payload(Base, Base, crc: true, flipCrc: i % 2 == 1));
 
         AacStatistics sg = Decode(good).Decoder.Statistics;
         (AacDecoder decoder, List<float[][]> pcm) = Decode(bad);
@@ -131,7 +140,7 @@ public sealed class SbrHeaderStateTests
     {
         // The highest start with the lowest stop and the highest crossover fails a named requirement of 4.6.18.3.
         SbrHeader invalid = SbrStreamWriter.Header(start: 15, stop: 0, xover: 7);
-        List<byte[]> frames = WithFills(Mono, i => SbrStreamWriter.Fill(i switch { 0 => Base, 1 => invalid, 2 or 3 => null, _ => Base }));
+        List<byte[]> frames = WithFills(Mono, i => Payload(i switch { 0 => Base, 1 => invalid, 2 or 3 => null, _ => Base }, Base));
 
         AacStatistics s = Decode(frames).Decoder.Statistics;
 
@@ -147,7 +156,7 @@ public sealed class SbrHeaderStateTests
     {
         // One byte of fill holds the type nibble and four payload bits: the flag and three bits of the 1-bit amp_res + 4-bit start.
         SbrInjector.Element truncated = SbrInjector.Fill(13, [(1, 1), (0, 3)], 1);
-        List<byte[]> frames = WithFills(Mono, i => i == 1 ? truncated : SbrStreamWriter.Fill(i == 0 ? Base : null));
+        List<byte[]> frames = WithFills(Mono, i => i == 1 ? truncated : Payload(i == 0 ? Base : null, Base));
 
         AacStatistics s = Decode(frames).Decoder.Statistics;
 
@@ -180,7 +189,7 @@ public sealed class SbrHeaderStateTests
     {
         // A 16 kHz core runs the SBR grid at 32 kHz: the Errata Table 7 header (start 0, stop 10, freq_scale 0, alter 0) gives six patches.
         SbrHeader six = SbrStreamWriter.Header(start: 0, stop: 10, xover: 0, freqScale: 0, alterScale: 0);
-        List<byte[]> frames = WithFills("rate_16000_mono", _ => SbrStreamWriter.Fill(six));
+        List<byte[]> frames = WithFills("rate_16000_mono", _ => Payload(six, six, gridRate: 32000));
 
         (AacDecoder decoder, List<float[][]> pcm) = Decode(frames);
 
@@ -191,10 +200,10 @@ public sealed class SbrHeaderStateTests
     [Test]
     public void StereoPairs_ReadOneHeaderPerElement()
     {
-        List<byte[]> frames = WithFills("ms_22k_stereo", _ => SbrStreamWriter.Fill(Base));
+        List<byte[]> frames = WithFills("ms_22k_stereo", _ => Payload(Base, Base, pair: true));
 
         AacStatistics s = Decode(frames).Decoder.Statistics;
 
-        Assert.That((s.SbrHeaders, s.SbrResets), Is.EqualTo(((long)frames.Count, 1L)));
+        Assert.That((s.SbrHeaders, s.SbrResets, s.SbrDataFrames), Is.EqualTo(((long)frames.Count, 1L, (long)frames.Count)));
     }
 }

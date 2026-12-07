@@ -49,7 +49,7 @@ public sealed class AacStatistics
     /// <summary>Staged SBR fills discarded because their block failed to decode (P3).</summary>
     public long SbrFailedBlockFills { get; internal set; }
 
-    /// <summary>Further SBR fills for an owner that already had one in the same block (P20).</summary>
+    /// <summary>Further SBR fills for an owner that already had one in the same block; all are staged and the first accepted one is used (P20).</summary>
     public long SbrDuplicateFills { get; internal set; }
 
     /// <summary>Times implicit or explicit SBR was switched on.</summary>
@@ -105,6 +105,33 @@ public sealed class AacStatistics
 
     /// <summary>Usable headers whose patch construction needed six patches (accepted, Errata D9; ISO p713 allows five).</summary>
     public long SbrSixPatchHeaders { get; internal set; }
+
+    /// <summary>SBR element frames whose sbr_data() parsed, decoded and passed every check.</summary>
+    public long SbrDataFrames { get; internal set; }
+
+    /// <summary>Accepted element frames holding a value outside the 2009 ranges (coupled noise balance outside [0, 24], noise start 31; Errata D10).</summary>
+    public long SbrIsoRangeDepartures { get; internal set; }
+
+    /// <summary>Accepted element frames with bs_add_harmonic_flag set on some channel.</summary>
+    public long SbrSinusoidFrames { get; internal set; }
+
+    /// <summary>Times an element's previous envelope and noise rows stopped being a trusted base for time deltas (loss, rejection, band-count change; P28).</summary>
+    public long SbrHistoryClears { get; internal set; }
+
+    /// <summary>PS extension payloads (bs_extension_id 2) skipped whole until the PS phase (Errata C1).</summary>
+    public long PsIgnoredPayloads { get; internal set; }
+
+    /// <summary>Accepted SBR payloads that left 8 or more unread bits in their fill (a syntax-closure diagnostic; Errata C2).</summary>
+    internal long SbrLooseEnds { get; set; }
+
+    /// <summary>Accepted channel frames per bs_frame_class (FIXFIX, FIXVAR, VARFIX, VARVAR): fixture-coverage diagnostics.</summary>
+    internal long[] SbrGridClasses { get; } = new long[4];
+
+    /// <summary>Accepted CPE frames with bs_coupling set (diagnostic).</summary>
+    internal long SbrCoupledFrames { get; set; }
+
+    /// <summary>Accepted channel frames whose first envelope or noise floor predicted from the previous frame (diagnostic).</summary>
+    internal long SbrCrossFrameDeltas { get; set; }
 
     private readonly long[] invalidFrames = new long[Enum.GetValues<SbrInvalidReason>().Length];
 
@@ -199,6 +226,24 @@ public enum SbrInvalidReason
     /// <summary>No usable header yet for the element (start, seek, or after a failed header; D2).</summary>
     AwaitingHeader,
 
-    /// <summary>The SBR payload ended inside the header.</summary>
-    Truncated
+    /// <summary>The SBR payload ended inside the header or the data, or its extension ran past the fill.</summary>
+    Truncated,
+
+    /// <summary>sbr_grid() out of range: FIXFIX with 8 envelopes, VARVAR with more than 5, borders not increasing, or bs_pointer > L_E + 1 (Errata C6).</summary>
+    InvalidGrid,
+
+    /// <summary>The middle noise border falls on the first or last envelope border, a zero-length noise floor (P39).</summary>
+    DegenerateNoiseFloor,
+
+    /// <summary>A bit pattern that is no codeword of its SBR Huffman book.</summary>
+    InvalidCodeword,
+
+    /// <summary>A time-direction delta at the first envelope or noise floor without a trusted previous row (P28, P30).</summary>
+    NoDeltaHistory,
+
+    /// <summary>A noise floor index reached by a delta outside [0, 30] (Errata D10).</summary>
+    RangeCheck,
+
+    /// <summary>An envelope index reached by a delta outside [0, 127]; ISO would decode it (Errata D10 compatibility rule).</summary>
+    EnvelopeRange
 }

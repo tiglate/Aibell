@@ -125,7 +125,7 @@ public sealed class PsDecoderTests
 
         Assert.That(stereo, Is.EqualTo(new[] { true, true, true, true }), "omission keeps PS active and rendering");
         Assert.That((decoder.Statistics.PsDataFrames, decoder.SbrState!.Ps!.Active), Is.EqualTo((2L, true)));
-        Assert.That((decoder.Statistics.PsFrames, decoder.Statistics.PsReplayedFrames), Is.EqualTo((4L, 2L)));
+        Assert.That((decoder.Statistics.PsFrames, decoder.Statistics.PsAbsentFrames), Is.EqualTo((4L, 2L)));
     }
 
     [Test]
@@ -137,9 +137,10 @@ public sealed class PsDecoderTests
         AacDecoder decoder = Decode(Inject(Mono, i => [Payload(i == 0, i is 3 or 4 ? [] : [Frame(i)])]).Take(6));
         AacStatistics s = decoder.Statistics;
 
-        Assert.That((s.PsFrames, s.PsReplayedFrames, s.PsIpdOpdFrames, s.PsGrid34Frames, s.PsRbFrames, s.PsHeldPhaseFrames),
+        Assert.That((s.PsFrames, s.PsAbsentFrames, s.PsIpdOpdFrames, s.PsGrid34Frames, s.PsRbFrames, s.PsHeldPhaseFrames),
             Is.EqualTo((6L, 2L, 6L, 4L, 4L, 1L)));
-        Assert.That((s.PsGridChanges, decoder.SbrState!.Stereo!.GridChanges), Is.EqualTo((1L, 1)), "20 to 34, then two replays: one reset");
+        Assert.That((s.PsGridChanges, decoder.SbrState!.Stereo!.GridChanges, s.PsOmittedAfterGridChange), Is.EqualTo((1L, 1, 2L)),
+            "20 to 34, then two replays of the changing frame: one reset");
     }
 
     [Test]

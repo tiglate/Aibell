@@ -15,7 +15,10 @@ internal struct SbrHfReport
     public bool PsRendered;
 
     /// <summary>Rendered without new ps_data: the installed frame was replayed (Errata D15).</summary>
-    public bool PsReplayed;
+    public bool PsAbsent;
+
+    /// <summary>Rendered without new ps_data while the installed frame carries a grid change (whose reset is not repeated, P52).</summary>
+    public bool PsAbsentAfterGridChange;
 
     /// <summary>Rendered with IPD/OPD phase cues.</summary>
     public bool PsPhase;

@@ -168,7 +168,8 @@ internal sealed class SbrProcessor
         {
             PsFrame frame = Ps.Committed;
             report.PsRendered = true;
-            report.PsReplayed = !Ps.Fresh;
+            report.PsAbsent = !Ps.Fresh;
+            report.PsAbsentAfterGridChange = !Ps.Fresh && frame.GridChanged;
             report.PsPhase = frame.EnableIpdOpd;
             report.PsGrid34 = frame.StereoBands == 34;
             report.PsRb = frame.IccMode >= 3; // as the renderer picks the procedure: icc_mode stays installed while ICC is disabled

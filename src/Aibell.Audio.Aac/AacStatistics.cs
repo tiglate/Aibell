@@ -71,7 +71,10 @@ public sealed class AacStatistics
     public long PsFrames { get; internal set; }
 
     /// <summary>PS frames rendered without new ps_data, replaying the installed frame (Errata D15).</summary>
-    public long PsReplayedFrames { get; internal set; }
+    public long PsAbsentFrames { get; internal set; }
+
+    /// <summary>Of <see cref="PsAbsentFrames"/>, those replaying a frame that changed the grid: the grid reset is not repeated (P52).</summary>
+    public long PsOmittedAfterGridChange { get; internal set; }
 
     /// <summary>PS frames rendered with IPD/OPD phase cues (8.6.4.6.3).</summary>
     public long PsIpdOpdFrames { get; internal set; }

@@ -113,6 +113,74 @@ public sealed class PsPhaseTests
     }
 
     [Test]
+    public void ErrataC13_TheSyntheticTailStepsTheSmoother()
+    {
+        // VAR borders [10]: the list gets a synthetic envelope at slot 31 with the same indices, so two endpoints are evaluated: 53.13°, 80.54°.
+        PsFrame f = Frame(0, 2);
+        f.FrameClass = 1;
+        f.Borders[0] = 10;
+        f.Borders[1] = 31;
+        f.Envelopes = 2;
+        f.SyntheticTail = true;
+        Array.Copy(f.Opd[0], f.Opd[1], PsFrame.MaxPhase);
+        PsStereo stereo = new();
+        Run(stereo, f);
+        Assert.That(stereo.PhaseEndpoints, Is.EqualTo(2));
+        Assert.That(stereo.Phi1[0] / Degree, Is.EqualTo(80.537678).Within(0.01));
+    }
+
+    [Test]
+    public void TableC8_47_TheGridChangeMapsTheComplexCoefficients()
+    {
+        // A unit DC signal in QMF band 3 (stereo band 8 on the 20 grid, 11-14 on the 34 grid: inside the phase range, not conjugated), ρ = 1 and
+        // the same cues everywhere, so l = H11·s. OPD 2 gives 53.13° on the 20 grid; the 34-band frame restarts the smoother to the same angle,
+        // so if the mapped start keeps the imaginary part the output holds steady.
+        float[] Left(PsStereo stereo, PsFrame frame, out float[] imaginary)
+        {
+            float[] xRe = new float[64 * PsHybrid.InputStride], xIm = new float[64 * PsHybrid.InputStride];
+            xRe.AsSpan(3 * PsHybrid.InputStride, PsHybrid.InputStride).Fill(1f);
+            float[] lRe = new float[64 * PsFrame.Slots], lIm = new float[64 * PsFrame.Slots], rRe = new float[64 * PsFrame.Slots], rIm = new float[64 * PsFrame.Slots];
+            stereo.Process(xRe, xIm, frame, 64, lRe, lIm, rRe, rIm);
+            imaginary = lIm.AsSpan(3 * PsFrame.Slots, PsFrame.Slots).ToArray();
+            return lRe.AsSpan(3 * PsFrame.Slots, PsFrame.Slots).ToArray();
+        }
+        PsStereo changed = new();
+        Left(changed, Frame(0, 2, iid: 3), out _);
+        float[] re = Left(changed, Frame(0, 2, iidMode: 2, iid: 3), out float[] im);
+        Assert.That(changed.GridChanges, Is.EqualTo(1));
+        Assert.That(im[0], Is.Not.Zero, "the phase reaches the output");
+        for (int n = 0; n < PsFrame.Slots; n++)
+        {
+            Assert.That((re[n], im[n]), Is.EqualTo((re[0], im[0])).Within(1e-6), $"slot {n}: the mapped start equals the new endpoint");
+        }
+        Assert.That(Math.Atan2(im[0], re[0]) / Degree, Is.EqualTo(53.130102).Within(0.01), "the restarted smoother's angle (ρ = 1: H11 = c1·e^(jφ1))");
+    }
+
+    [Test]
+    public void ErrataD15_AReplayStartsFromTheLastEndpoint_WhateverTheEarlierCounts()
+    {
+        // Three envelopes with different IID, then one, then that one replayed: the replay interpolates from the one-envelope frame's own
+        // endpoint, so with IID only (no smoothing) it is exactly steady. ffmpeg starts it from the endpoint indexed by the count two frames
+        // back (here a stale one; measured, not adopted).
+        PsFrame three = Frame(0, 0, phase: false);
+        three.NumEnv = three.Envelopes = 3;
+        (three.Borders[0], three.Borders[1], three.Borders[2]) = (9, 20, 31);
+        for (int e = 0; e < 3; e++) Array.Fill(three.Iid[e], -5 + 4 * e, 0, three.IidCount);
+        PsFrame one = Frame(0, 0, phase: false, iid: -2);
+        PsStereo stereo = new();
+        Run(stereo, three);
+        Run(stereo, one);
+        double[] end = [.. Enumerable.Range(0, 4).Select(i => stereo.H(i, 15))];
+        float[] xRe = new float[64 * PsHybrid.InputStride], xIm = new float[64 * PsHybrid.InputStride];
+        xRe.AsSpan(10 * PsHybrid.InputStride, PsFrame.Slots).Fill(1f);
+        float[] lRe = new float[64 * PsFrame.Slots], lIm = new float[64 * PsFrame.Slots], rRe = new float[64 * PsFrame.Slots], rIm = new float[64 * PsFrame.Slots];
+        stereo.Process(xRe, xIm, one, 64, lRe, lIm, rRe, rIm);
+        float[] left = lRe.AsSpan(10 * PsFrame.Slots, PsFrame.Slots).ToArray();
+        Assert.That(left, Is.All.EqualTo(left[^1]).Within(1e-6), "steady from slot 0");
+        for (int i = 0; i < 4; i++) Assert.That(stereo.H(i, 15), Is.EqualTo(end[i]).Within(1e-12), $"h{i} unchanged");
+    }
+
+    [Test]
     public void PhaseRotation_KeepsTheMatrixMagnitudes()
     {
         PsStereo with = new(), without = new();

@@ -234,7 +234,8 @@ public sealed class OracleTests
     /// <summary>
     /// PS2 route 1: random but valid ps_data() (Review §PS readiness) on an LC mono core, decoded by us and by ffmpeg's float decoder as a black
     /// box. Reaches what the fdkaac fixtures never set: IPD/OPD, the 34-band grid, Rb, variable borders, held frames, explicit phase off, grid
-    /// changes and omitted ps_data (Errata D15; the replayed frame keeps the envelope count of the frame before it, where ffmpeg departs from
+    /// changes (20, 34, 20, 34 every two frames; IID/ICC only, as ffmpeg departs from Table 8.47 with phase, see
+    /// <see cref="GridChangeWithPhase_AgainstFfmpegAndFaad"/>) and omitted ps_data (Errata D15; the replayed frame keeps the envelope count of the frame before it, where ffmpeg departs from
     /// the replay, see <see cref="PsSynthetic"/>). Per channel at lag 0, against the spread-relative bars of §6.3.
     /// </summary>
     [TestCase("phase20", new[] { 1 }, new[] { 1 }, true, false, false, false, 21)]
@@ -246,15 +247,15 @@ public sealed class OracleTests
     [TestCase("variable", new[] { 1 }, new[] { 1 }, true, true, false, false, 27)]
     [TestCase("held", new[] { 1 }, new[] { 4 }, true, false, true, false, 28)]
     [TestCase("phaseOff", new[] { 1 }, new[] { 1 }, true, false, false, true, 29)]
-    [TestCase("gridChanges", new[] { 1, 2, 0, 5, 3 }, new[] { 0, 4, 2, 1 }, true, true, true, false, 30)]
+    [TestCase("gridChanges", new[] { 1, 2, 4, 5 }, new[] { 0, 5, 3, 1 }, false, true, true, false, 30, false, 2)]
     [TestCase("omitted", new[] { 1 }, new[] { 1 }, true, true, false, false, 31, true)]
     [TestCase("omitted34", new[] { 2, 1 }, new[] { 2, 4 }, true, false, true, false, 32, true)]
     public async Task SyntheticPs_AgainstFfmpeg(string name, int[] iidModes, int[] iccModes, bool phase, bool variable, bool held, bool phaseOff,
-        int seed, bool omit = false)
+        int seed, bool omit = false, int modePeriod = 8)
     {
         OracleHarness.RequireFfmpeg();
         List<byte[]> frames = PsSynthetic.Build("rate_22050_mono",
-            new PsSynthetic.Scenario(iidModes, iccModes, phase, variable, held, phaseOff, QuietLowPhase: true, Omit: omit), seed);
+            new PsSynthetic.Scenario(iidModes, iccModes, phase, variable, held, phaseOff, QuietLowPhase: true, Omit: omit, ModePeriod: modePeriod), seed);
         string path = Path.Combine(Path.GetTempPath(), $"aibell-synthetic-ps-{name}-{seed}-{Environment.ProcessId}.aac");
         await File.WriteAllBytesAsync(path, [.. frames.SelectMany(f => f)]);
         try
@@ -405,6 +406,53 @@ public sealed class OracleTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// A grid change with IPD/OPD (Table 8.47): the smoother history resets to 0 with the decorrelator. 20 to 34: ffmpeg keeps its history across
+    /// the change (measured: 39 and 57 dB in the two frames after it), then matches from the third frame on. 34 to 20: ffmpeg stays about 15 dB
+    /// off for good (some phase state from the 34-band grid persists; not adopted), while faad converges to ours at its 16-bit ceiling, checked on
+    /// a core repeated four times, in the second copy (each restart perturbs both references).
+    /// </summary>
+    [Test]
+    public async Task GridChangeWithPhase_AgainstFfmpegAndFaad()
+    {
+        OracleHarness.RequireFfmpeg();
+        OracleHarness.RequireFaad();
+        int[] parameters = [10, 20, 34];
+        PsWriter.Data Make(int mode)
+        {
+            // Phase only above the low positions (ffmpeg departs there, see LowPhasePositions_AgainstFaad).
+            int[] ipd = mode == 1 ? [0, 0, 0, 0, 3, 5, 2, 6, 1, 0, 0] : [0, 0, 0, 0, 3, 5, 2, 6, 1, 4, 0, 7, 2, 3, 1, 5, 6];
+            int[] opd = [.. ipd.Select(v => v * 3 % 8)];
+            return new PsWriter.Data(1, Header: true, EnableIid: true, IidMode: mode, EnableIcc: true, IccMode: mode, EnableExt: true,
+                Iid: [PsWriter.Row(parameters[mode], 2)], Icc: [PsWriter.Row(parameters[mode], 1)],
+                Phase: new PsWriter.Phase([false], [PsSynthetic.Deltas(ipd, 8)], [false], [PsSynthetic.Deltas(opd, 8)]));
+        }
+        byte[] core = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac", "rate_22050_mono.aac"));
+        foreach ((int from, int to, byte[] source) in new[] { (1, 2, core), (2, 1, (byte[])[.. core, .. core, .. core, .. core]) })
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"aibell-ps-grid-phase-{Environment.ProcessId}-{from}{to}.aac");
+            await File.WriteAllBytesAsync(path, [.. SbrInjector.BeforeEnd(source, i => [PsDecoderTests.Payload(i == 0, [Make(i < 3 ? from : to)])]).SelectMany(f => f)]);
+            try
+            {
+                OracleHarness.Pcm ours = DecodeOurs(path, SbrHandling.Decode);
+                OracleHarness.Pcm reference = from == 1 ? await OracleHarness.DecodeAsync(path, "aac") : await OracleHarness.DecodeFaadAsync(path);
+                for (int c = 0; c < 2; c++)
+                {
+                    // 20 to 34: ffmpeg from frame 5 (lag 0); 34 to 20: faad (one frame late) over frames 10-13.
+                    double snr = from == 1
+                        ? OracleHarness.SnrDb(reference.Channel(c), ours.Channel(c), 0, 5 * 2048, 7 * 2048)
+                        : OracleHarness.SnrDb(reference.Channel(c), ours.Channel(c), 2048, 10 * 2048, 14 * 2048);
+                    TestContext.Out.WriteLine($"ORACLE ps grid {from}->{to} with phase ch{c}: {(from == 1 ? "ffmpeg" : "faad")} snr {snr:F1} dB");
+                    Assert.That(snr, Is.GreaterThanOrEqualTo(from == 1 ? 100 : 80));
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
         }
     }
 

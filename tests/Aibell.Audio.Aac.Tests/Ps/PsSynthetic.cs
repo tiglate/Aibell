@@ -9,7 +9,7 @@ namespace Aibell.Audio.Aac.Tests;
 /// </summary>
 internal static class PsSynthetic
 {
-    internal sealed record Scenario(int[] IidModes, int[] IccModes, bool Phase, bool Variable, bool Held, bool PhaseOff, bool QuietLowPhase = false, bool Omit = false);
+    internal sealed record Scenario(int[] IidModes, int[] IccModes, bool Phase, bool Variable, bool Held, bool PhaseOff, bool QuietLowPhase = false, bool Omit = false, int ModePeriod = 8);
 
     internal static List<byte[]> Build(string core, Scenario scenario, int seed)
     {
@@ -75,9 +75,9 @@ internal static class PsSynthetic
 
     private static P.Data Frame(Random random, Scenario s, int index, P.Data? previous)
     {
-        // Modes change every 8 frames; a header is sent with every frame (headers carry the modes, and repeating one changes nothing).
-        int iidMode = s.IidModes[index / 8 % s.IidModes.Length];
-        int iccMode = s.IccModes[index / 8 % s.IccModes.Length];
+        // Modes change every ModePeriod frames; a header is sent with every frame (headers carry the modes, and repeating one changes nothing).
+        int iidMode = s.IidModes[index / s.ModePeriod % s.IidModes.Length];
+        int iccMode = s.IccModes[index / s.ModePeriod % s.IccModes.Length];
         int[] parameters = [10, 20, 34, 10, 20, 34];
         int[] phases = [5, 11, 17, 5, 11, 17];
         bool fine = iidMode >= 3;

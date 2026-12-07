@@ -434,14 +434,18 @@ public sealed class AacDecoder
         sbr.BeginFrame();
         for (int i = 0; i < stagedCount; i++) ReadSbrPayload(payload, staged[i]);
         Statistics.SbrHistoryClears += sbr.EndFrame();
-        SbrHfReport report = sbr.Process(output);
+        RecordSbr(sbr.Process(output));
+        if (!headerFlagSeen) Statistics.SbrFramesBeforeFirstHeader++;
+    }
+
+    private void RecordSbr(in SbrHfReport report)
+    {
         Statistics.SbrFrames++;
         if (report.HfChannels == 0) Statistics.SbrUpsampleOnlyFrames++;
         Statistics.SbrHfChannelFrames += report.HfChannels;
         Statistics.SbrBorderMismatches += report.BorderMismatches;
         Statistics.SbrUncoveredHfFrames += report.UncoveredFrames;
         Statistics.SbrUncoveredHfSlots += report.UncoveredSlots;
-        if (!headerFlagSeen) Statistics.SbrFramesBeforeFirstHeader++;
     }
 
     private void Activate(AacOutputFormat format, int coreChannels)
@@ -605,7 +609,9 @@ public sealed class AacDecoder
                 for (int c = decodedChannels; c < sbr.CoreChannels; c++) Array.Clear(output[c]);
                 decodedChannels = sbr.CoreChannels;
             }
-            sbr.Process(output);
+            // No element has data in a concealed frame: every channel takes the fallback path (D11 b), so HF state freezes.
+            sbr.BeginFrame();
+            RecordSbr(sbr.Process(output));
         }
         if (samplingIndex >= 0) PublishFormat();
     }

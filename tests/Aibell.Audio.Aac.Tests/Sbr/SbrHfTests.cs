@@ -455,4 +455,47 @@ public sealed class SbrHfTests
         for (int l = 4; l < 32; l++) Assert.That(composed[0][l].Re[32..], Is.All.Zero, $"slot {l}");
         Assert.That(composed[1].SelectMany(x => x.Re[32..]), Is.All.Zero, "the second fallback frame has no HF");
     }
+
+    [Test]
+    public void ConcealedFrame_RunsNoHf_AndFreezesTheHfState()
+    {
+        // D11(b): a concealed frame is zero core → X_Low below 32 → synthesis. The last frame's committed data must not be replayed on it.
+        AacDecoder decoder = Run(Frames(2, i => Fill(i == 0 ? Base : null, Flat(invf: Invf(3)))));
+        SbrHfChannel hf = Hf(decoder);
+        (int, int, double) before = (hf.IndexNoise, hf.IndexSine, hf.Bandwidth[0]);
+        long hfFrames = decoder.Statistics.SbrHfChannelFrames;
+
+        decoder.Conceal(1);
+
+        Assert.That(decoder.Statistics.SbrHfChannelFrames, Is.EqualTo(hfFrames));
+        Assert.That((hf.IndexNoise, hf.IndexSine, hf.Bandwidth[0]), Is.EqualTo(before));
+    }
+
+    [Test]
+    public void ErrataC5_Table7PatchMap_IsByDestination()
+    {
+        // FsSBR 32000, start 0, stop 10, xover 0, linear, alter 0, noise_bands 2: six patches; destinations 50..54 take sources 4..8 and
+        // 10..49 take 2 + ((k − 10) mod 8). The bandwidth of 50..54 comes from the destination's noise band, 4 (sources 4..8 lie in none).
+        SbrFrequencyTables tables = SbrStreamWriter.Tables(32000, SbrStreamWriter.Header(start: 0, stop: 10, freqScale: 0, alterScale: 0));
+
+        Assert.That((tables.Kx, tables.M, tables.NQ), Is.EqualTo((10, 45, 5)));
+        Assert.That(tables.Noise[..6], Is.EqualTo(new[] { 10, 18, 26, 34, 44, 55 }));
+        for (int k = 10; k < 50; k++) Assert.That(tables.SourceOf[k], Is.EqualTo(2 + (k - 10) % 8), $"k {k}");
+        for (int k = 50; k < 55; k++) Assert.That((tables.SourceOf[k], tables.NoiseBandOf[k]), Is.EqualTo((k - 46, 4)), $"k {k}");
+    }
+
+    [Test]
+    public void ErrataC5_DiscardedPatchBins_HaveNoSourceButKeepTheirBands()
+    {
+        // §5.3 header (48000, start 4, stop 14, linear, alter 0): patch [2,12) → [12,22); the 2-bin patch for 22..23 is discarded.
+        SbrFrequencyTables tables = SbrStreamWriter.Tables(48000, SbrStreamWriter.Header(start: 4, stop: 14, freqScale: 0, alterScale: 0));
+
+        Assert.That((tables.Kx, tables.M, tables.NumPatches), Is.EqualTo((12, 12, 1)));
+        for (int k = 12; k < 22; k++) Assert.That(tables.SourceOf[k], Is.EqualTo(k - 10), $"k {k}");
+        Assert.That(tables.SourceOf[22..24], Is.EqualTo(new[] { -1, -1 }));
+        int topLimiter = tables.NL - 1, topNoise = tables.NQ - 1;
+        Assert.That(tables.Limiter[tables.NL], Is.EqualTo(24));
+        Assert.That(tables.LimiterBandOf[22..24], Is.EqualTo(new[] { topLimiter, topLimiter }));
+        Assert.That(tables.NoiseBandOf[22..24], Is.EqualTo(new[] { topNoise, topNoise }));
+    }
 }

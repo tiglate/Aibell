@@ -30,9 +30,6 @@ internal sealed class SbrHfChannel
     private const int History = 4;
     private const int MaxSequence = History + Slots;
 
-    /// <summary>S6 turns the five-tap smoother on; until then h_SL = 0 whatever bs_smoothing_mode says (plan S5).</summary>
-    internal static bool SmoothingSupported;
-
     private float[] highRe = new float[Slots * Bands];
     private float[] highIm = new float[Slots * Bands];
     private float[] yRe = new float[Slots * Bands];
@@ -332,7 +329,8 @@ internal sealed class SbrHfChannel
         SbrGrid grid = data.Grid;
         int kx = tables.Kx, m = tables.M, le = grid.NumEnvelopes, la = grid.LA;
         int laPrevious = previousEndedOnAttack ? 0 : -1;
-        int hsl = SmoothingSupported && header.SmoothingMode == 0 ? History : 0;
+        // h_SL = 4 when bs_smoothing_mode = 0 (p731, Errata C12); the history is kept either way (P36).
+        int hsl = header.SmoothingMode == 0 ? History : 0;
         double limGain = SbrConstants.LimiterGain[header.LimiterGains];
         // The reset flag restarts the noise sequence (p732); indexSine is never cleared.
         if (reset) indexNoise = 0;
@@ -485,10 +483,16 @@ internal sealed class SbrHfChannel
         }
     }
 
+    /// <summary>Σ_{j=0}^{4} temp(column − j)·h_Smooth(j) at <paramref name="at"/> = column·64 + m (p731): j = 0 is the newest column.</summary>
+    internal static double Smooth(double[] temp, int at)
+    {
+        double[] h = SbrConstants.SmoothingFilter;
+        return temp[at] * h[0] + temp[at - Bands] * h[1] + temp[at - 2 * Bands] * h[2] + temp[at - 3 * Bands] * h[3] + temp[at - 4 * Bands] * h[4];
+    }
+
     // G_Filt, Q_Filt, noise and sinusoids into Y for the slots of envelope l (p731-732, Errata C12).
     private void Assemble(int kx, int m, int l, int start, int stop, int first, bool attack, int hsl)
     {
-        double[] smooth = SbrConstants.SmoothingFilter;
         double[] noiseRe = SbrTables.NoiseRe, noiseIm = SbrTables.NoiseIm;
         bool filter = hsl != 0 && !attack;
         double sign = ((kx & 1) == 0) ? 1 : -1;
@@ -508,12 +512,8 @@ internal sealed class SbrHfChannel
                 double g, q;
                 if (filter)
                 {
-                    g = q = 0;
-                    for (int t = 0; t <= History; t++)
-                    {
-                        g += gTemp[at - t * Bands + j] * smooth[t];
-                        q += qTemp[at - t * Bands + j] * smooth[t];
-                    }
+                    g = Smooth(gTemp, at + j);
+                    q = Smooth(qTemp, at + j);
                 }
                 else
                 {

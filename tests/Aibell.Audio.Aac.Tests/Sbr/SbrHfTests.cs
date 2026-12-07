@@ -245,12 +245,17 @@ public sealed class SbrHfTests
         int i = 0;
         foreach (byte[] frame in frames)
         {
-            Assert.That(AdtsHeader.TryParse(frame, out AdtsHeader header), Is.True);
-            int offset = header.HeaderLength;
-            decoder.DecodeBlock(frame, header, 0, ref offset, out _);
+            Step(decoder, frame);
             after?.Invoke(i++, decoder);
         }
         return decoder;
+    }
+
+    private static void Step(AacDecoder decoder, byte[] frame)
+    {
+        if (!AdtsHeader.TryParse(frame, out AdtsHeader header)) Assert.Fail("not an ADTS frame");
+        int offset = header.HeaderLength;
+        decoder.DecodeBlock(frame, header, 0, ref offset, out _);
     }
 
     private static SbrFrequencyTables Tables(SbrHeader? header = null) => SbrStreamWriter.Tables(GridRate, header ?? Base);
@@ -363,19 +368,18 @@ public sealed class SbrHfTests
     public void ChirpPositionsLeavingTheNoiseGrid_AreCleared()
     {
         // P37 (Decision): a position leaving the active noise grid is cleared, so a returning one starts from Off/zero.
-        SbrHeader three = SbrStreamWriter.Header(start: 5, stop: 9, noiseBands: 3);
-        SbrHeader one = SbrStreamWriter.Header(start: 5, stop: 9, noiseBands: 1);
-        int nq3 = Tables(three).NQ, nq1 = Tables(one).NQ;
-        Assume.That((nq3, nq1), Is.EqualTo((3, 1)), "headers giving NQ 3 and 1");
-        List<double> last = [];
+        SbrHeader wide = SbrStreamWriter.Header(start: 5, stop: 9, noiseBands: 3);
+        SbrHeader narrow = SbrStreamWriter.Header(start: 5, stop: 9, noiseBands: 1);
+        Assert.That((Tables(wide).NQ, Tables(narrow).NQ), Is.EqualTo((5, 2)), "headers giving NQ 5 and 2");
+        List<double> position2 = [];
         Run(Frames(3, i => i switch
         {
-            0 => Fill(three, Flat(three, invf: [3, 3, 3])),
-            1 => Fill(one, Flat(one, invf: [3])),
-            _ => Fill(three, Flat(three, invf: [1, 1, 1]))
-        }), (_, d) => last.Add(Hf(d).Bandwidth[2]));
+            0 => Fill(wide, Flat(wide, invf: Invf(3, wide))),
+            1 => Fill(narrow, Flat(narrow, invf: Invf(3, narrow))),
+            _ => Fill(wide, Flat(wide, invf: Invf(1, wide)))
+        }), (_, d) => position2.Add(Hf(d).Bandwidth[2]));
 
-        Assert.That(last, Is.EqualTo(new[] { 0.90625 * 0.98, 0, 0.54375 }).Within(1e-12));
+        Assert.That(position2, Is.EqualTo(new[] { 0.90625 * 0.98, 0, 0.54375 }).Within(1e-12));
     }
 
     [Test]
@@ -497,5 +501,65 @@ public sealed class SbrHfTests
         Assert.That(tables.Limiter[tables.NL], Is.EqualTo(24));
         Assert.That(tables.LimiterBandOf[22..24], Is.EqualTo(new[] { topLimiter, topLimiter }));
         Assert.That(tables.NoiseBandOf[22..24], Is.EqualTo(new[] { topNoise, topNoise }));
+    }
+
+    [Test]
+    public void HeDecode_IsFarFasterThanRealTime_AndAllocatesNothingPerFrame()
+    {
+        // R7: the HF stage keeps every buffer per channel; a steady HE stream allocates nothing and decodes in a small fraction of real time.
+        List<byte[]> frames = HeStreams.Split(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", "noise_44k_mono.aac")));
+        AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
+        void Pass()
+        {
+            foreach (byte[] frame in frames) Step(decoder, frame);
+        }
+        Pass();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Pass();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        const int Rounds = 10;
+        for (int round = 0; round < Rounds; round++) Pass();
+        double ratio = watch.Elapsed.TotalSeconds / (Rounds * frames.Count * 2048.0 / 44100);
+        TestContext.Out.WriteLine($"HE mono decode: {ratio:P2} of real time, {allocated} bytes allocated per pass");
+
+        Assert.That(allocated, Is.LessThan(1024));
+        Assert.That(ratio, Is.LessThan(0.1));
+    }
+
+    [Test]
+    public void SmoothingFilter_StepResponse()
+    {
+        // G_Filt(i) = Σ_j G_Temp(i − j + 4)·h(j), j = 0 newest (weight 1/3): a step from 0 to 1 rises 1/3, 0.635, 0.853, 0.968, 1.
+        double[] temp = new double[9 * 64];
+        for (int c = 4; c < 9; c++) temp[c * 64] = 1;
+        double[] response = [.. Enumerable.Range(4, 5).Select(c => SbrHfChannel.Smooth(temp, c * 64))];
+        double[] h = SbrConstants.SmoothingFilter;
+
+        Assert.That(response, Is.EqualTo(new[] { h[0], h[0] + h[1], h[0] + h[1] + h[2], h[0] + h[1] + h[2] + h[3], h.Sum() }).Within(1e-15));
+        Assert.That(h.Sum(), Is.EqualTo(1).Within(1e-13));
+    }
+
+    [Test]
+    public void SeekThenHeaderlessPayload_StaysUpsampleOnly_UntilAHeader()
+    {
+        // P7, Review G8: Reset() forgets the header; a headerless payload is parsed but not applied, and the next header refills the smoothing
+        // history from envelope 0.
+        SbrHeader smoothing = Base with { SmoothingMode = 0 };
+        AacDecoder decoder = Run(Frames(2, _ => Fill(smoothing, Flat(smoothing))));
+        decoder.Reset();
+        List<byte[]> more = Frames(4, i => Fill(i < 2 ? null : smoothing, Flat(smoothing)));
+        long hf = decoder.Statistics.SbrHfChannelFrames;
+        foreach (byte[] frame in more.Take(2)) Step(decoder, frame);
+        Assert.That((decoder.Statistics.SbrHfChannelFrames, decoder.Statistics.SbrInvalidFrames(SbrInvalidReason.AwaitingHeader)), Is.EqualTo((hf, 2L)));
+
+        Step(decoder, more[2]);
+        SbrHfChannel state = Hf(decoder);
+        int m = decoder.SbrState!.Element(0).Tables.M;
+        Assert.That(decoder.Statistics.SbrHfChannelFrames, Is.EqualTo(hf + 1));
+        for (int i = 0; i < m; i++)
+        {
+            for (int c = 1; c < 4; c++) Assert.That(state.HistoryAt(c, i), Is.EqualTo(state.HistoryAt(0, i)), $"m {i}");
+        }
     }
 }

@@ -126,8 +126,9 @@ public sealed class SbrRobustnessTests
         }
     }
 
-    // The first header (in a fixed scan order) whose tables fail at the 44.1 kHz grid. TooManyPatches cannot happen at this grid (its
-    // goalSb leaves room for at most five patches), so the class stands for any table-derivation failure of a header that parses.
+    // The first header (in a fixed scan order) whose tables fail at the 44.1 kHz grid. TooManyPatches was not found among the scanned
+    // headers at this grid (start, stop and freq_scale varied, the rest fixed), so the class stands for any table-derivation failure of a
+    // header that parses.
     private static (SbrHeader Header, SbrInvalidReason Reason) FailingHeader()
     {
         for (int start = 0; start < 16; start++)

@@ -35,7 +35,9 @@ stored in the repository, and the tests are skipped when ffmpeg is absent. No GP
 
 `scripts/g31-corpus.sh` encodes a throwaway corpus (not committed) and runs the env-gated `G31CorpusTests` over it: 96 fdkaac HE-AAC ADTS
 streams of 10 s (pink noise, a sweep, clicks and a mixed tone/noise signal; 32, 44.1 and 48 kHz; mono and stereo; 24, 32, 48 and 64 kbit/s),
-19,648 AUs. Native encoder transitions only; artificial splices were not measured.
+19,648 AUs. Native encoder transitions only; artificial splices were not measured. The per-stream cadence figures (header count, HF
+return mean and maximum) changed only with the sample rate and signal: bitrate and channel count did not move them, so they rest on about
+12 distinct configurations, not 96.
 
 | Metric | Result |
 |---|---|

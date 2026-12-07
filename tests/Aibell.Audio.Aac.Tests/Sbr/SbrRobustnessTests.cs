@@ -284,4 +284,149 @@ public sealed class SbrRobustnessTests
         Assert.That(allocated, Is.LessThan(1024));
         Assert.That(ratio, Is.LessThan(0.1));
     }
+
+    // --- Codec-level and transport-level faults on fdkaac HE streams (Review G2) ---
+
+    private static List<(AdtsHeader Header, byte[] Frame)> HeFrames(string name)
+    {
+        byte[] data = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", name + ".aac"));
+        AdtsFrameReader reader = new();
+        data.CopyTo(reader.GetWriteBuffer());
+        reader.Advance(data.Length);
+        reader.Complete();
+        List<(AdtsHeader, byte[])> frames = [];
+        while (reader.TryRead(out AdtsHeader header, out _)) frames.Add((header, reader.LastFrame.ToArray()));
+        return frames;
+    }
+
+    private static int DecodeFrame(AacDecoder decoder, in AdtsHeader header, byte[] frame) =>
+        decoder.Decode(header, frame.AsSpan(header.HeaderLength, frame.Length - header.HeaderLength));
+
+    private static void AssertFinite(AacDecoder decoder, string what)
+    {
+        for (int c = 0; c < decoder.OutputChannels; c++)
+        {
+            foreach (float x in decoder.GetChannel(c)[..decoder.OutputFrameLength])
+            {
+                if (!float.IsFinite(x)) Assert.Fail($"{what}: channel {c} is not finite");
+            }
+        }
+    }
+
+    [TestCase("clicks_44k_mono")]
+    [TestCase("clicks_44k_stereo_coupled")]
+    [TestCase("noise_44k_stereo")]
+    [TestCase("noise_44k_ps")]
+    public void CodecLevel_ABadAuIsIsolated_AndTheNextGoodAuDecodesWhole(string name)
+    {
+        // Each fault in isolation: the AUs before it decode clean, the bad AU either throws AacException (0 samples) or decodes, and the next
+        // known good AU gives exactly OutputFrameLength finite samples. Faults: truncation, bit flips, random bytes (never an id 7 forgery).
+        List<(AdtsHeader Header, byte[] Frame)> frames = HeFrames(name);
+        Random random = new(name.GetHashCode(StringComparison.Ordinal) & 0x7fff);
+        int faults = 0, rejected = 0;
+        for (int trial = 0; trial < 60; trial++)
+        {
+            int k = random.Next(2, frames.Count - 1);
+            AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
+            for (int i = Math.Max(0, k - 3); i < k; i++) DecodeFrame(decoder, frames[i].Header, frames[i].Frame);
+            (AdtsHeader header, byte[] good) = frames[k];
+            byte[] payload = good[header.HeaderLength..];
+            payload = (trial % 3) switch
+            {
+                0 => payload[..random.Next(payload.Length)],
+                1 => Flip(payload, random),
+                _ => RandomBytes(payload.Length, random),
+            };
+            faults++;
+            try
+            {
+                int samples = decoder.Decode(header, payload);
+                Assert.That(samples, Is.EqualTo(decoder.OutputFrameLength));
+                AssertFinite(decoder, $"damaged AU {k}");
+            }
+            catch (AacException)
+            {
+                rejected++;
+            }
+            (AdtsHeader nextHeader, byte[] next) = frames[k + 1];
+            Assert.That(DecodeFrame(decoder, nextHeader, next), Is.EqualTo(decoder.OutputFrameLength), $"trial {trial}: AU {k + 1} after the fault");
+            Assert.That(decoder.OutputFrameLength, Is.EqualTo(2048));
+            AssertFinite(decoder, $"AU {k + 1}");
+        }
+        TestContext.Out.WriteLine($"{name}: {faults} faults, {rejected} rejected with AacException");
+    }
+
+    private static byte[] Flip(byte[] payload, Random random)
+    {
+        byte[] damaged = (byte[])payload.Clone();
+        for (int flips = random.Next(1, 6); flips > 0; flips--) damaged[random.Next(damaged.Length)] ^= (byte)(1 << random.Next(8));
+        return damaged;
+    }
+
+    private static byte[] RandomBytes(int length, Random random)
+    {
+        byte[] bytes = new byte[length];
+        random.NextBytes(bytes);
+        bytes[0] &= 0x3f; // keep the first element id below 7
+        return bytes;
+    }
+
+    [TestCase("clicks_44k_stereo_coupled")]
+    [TestCase("sweep_48k_mono")]
+    public void TransportLevel_EveryRecoveredGoodFrameDecodes_AndLossIsReported(string name)
+    {
+        // An ADTS byte stream with bit flips, a cut and a frame_length that swallows the next frame: the reader resynchronises; every frame
+        // it recovers that is byte-identical to an original decodes, the others are rejected or decoded, and the skipped bytes are counted.
+        List<(AdtsHeader Header, byte[] Frame)> frames = HeFrames(name);
+        HashSet<string> originals = [.. frames.Select(f => Convert.ToBase64String(f.Frame))];
+        Random random = new(11);
+        List<byte> stream = [];
+        for (int i = 0; i < frames.Count; i++)
+        {
+            byte[] frame = frames[i].Frame;
+            if (i % 9 == 4) frame = [.. frame[..frames[i].Header.HeaderLength], .. Flip(frame[frames[i].Header.HeaderLength..], random)];
+            else if (i % 9 == 6) frame = frame[..(frame.Length / 2)];
+            else if (i % 9 == 8)
+            {
+                // frame_length (13 bits at bit 30) grown by the next frame's size: this frame swallows the next one.
+                frame = (byte[])frame.Clone();
+                int length = Math.Min(8191, frame.Length + (i + 1 < frames.Count ? frames[i + 1].Frame.Length : 0));
+                frame[3] = (byte)(frame[3] & 0xfc | length >> 11);
+                frame[4] = (byte)(length >> 3);
+                frame[5] = (byte)(frame[5] & 0x1f | (length & 7) << 5);
+            }
+            stream.AddRange(frame);
+        }
+        byte[] bytes = [.. stream];
+        AdtsFrameReader reader = new();
+        bytes.CopyTo(reader.GetWriteBuffer());
+        reader.Advance(bytes.Length);
+        reader.Complete();
+        AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
+        int recovered = 0, good = 0;
+        while (reader.TryRead(out AdtsHeader header, out ReadOnlySpan<byte> payload))
+        {
+            recovered++;
+            bool original = originals.Contains(Convert.ToBase64String(reader.LastFrame));
+            if (original)
+            {
+                good++;
+                Assert.That(decoder.Decode(header, payload), Is.EqualTo(decoder.OutputFrameLength), $"recovered good frame at byte {reader.LastFrameOffset}");
+            }
+            else
+            {
+                try
+                {
+                    decoder.Decode(header, payload);
+                }
+                catch (AacException)
+                {
+                }
+            }
+            AssertFinite(decoder, $"frame at byte {reader.LastFrameOffset}");
+        }
+        TestContext.Out.WriteLine($"{name}: {frames.Count} frames written, {recovered} recovered ({good} intact), {reader.SkippedBytes} bytes skipped");
+        Assert.That(good, Is.Positive, "no resync loss count is gated, only that intact frames come through");
+        Assert.That(reader.SkippedBytes, Is.GreaterThan(0), "the swallowed and cut frames are reported as skipped bytes");
+    }
 }

@@ -43,6 +43,51 @@ internal static partial class OracleHarness
         if (!FfmpegAvailable.Value) Assert.Ignore("ffmpeg is not installed; the oracle comparison is skipped.");
     }
 
+    private static readonly Lazy<bool> FaadAvailable = new(() =>
+    {
+        try
+        {
+            using Process process = Process.Start(new ProcessStartInfo("gst-inspect-1.0", "faad") { RedirectStandardOutput = true, RedirectStandardError = true })!;
+            process.StandardOutput.ReadToEnd();
+            process.WaitForExit(10000);
+            return process.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    });
+
+    /// <summary>A second, independent reference for the cases where ffmpeg departs from the text: faad through GStreamer, as a black box.</summary>
+    internal static void RequireFaad()
+    {
+        if (!FaadAvailable.Value) Assert.Ignore("GStreamer's faad element is not installed; the second-reference comparison is skipped.");
+    }
+
+    /// <summary>
+    /// Decodes an ADTS file with faad (16-bit output, so about 90 dB is its ceiling) to interleaved stereo float. Its output starts one AAC frame
+    /// later than ffmpeg's; callers align by lag.
+    /// </summary>
+    internal static async Task<Pcm> DecodeFaadAsync(string path, CancellationToken cancellation = default)
+    {
+        ProcessStartInfo info = new("gst-launch-1.0") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in new[]
+                 {
+                     "-q", "filesrc", $"location={path}", "!", "aacparse", "!", "faad", "!", "audioconvert", "!",
+                     "audio/x-raw,format=F32LE,layout=interleaved,channels=2", "!", "fdsink", "fd=1"
+                 })
+        {
+            info.ArgumentList.Add(argument);
+        }
+        using Process process = Process.Start(info) ?? throw new InvalidOperationException("gst-launch-1.0 did not start.");
+        using MemoryStream output = new();
+        Task copy = process.StandardOutput.BaseStream.CopyToAsync(output, cancellation);
+        Task<string> errors = process.StandardError.ReadToEndAsync(cancellation);
+        await Task.WhenAll(copy, errors, process.WaitForExitAsync(cancellation)).ConfigureAwait(false);
+        if (process.ExitCode != 0) throw new InvalidOperationException($"faad failed: {errors.Result}");
+        return new Pcm(0, 2, MemoryMarshal.Cast<byte, float>(output.ToArray()).ToArray());
+    }
+
     [GeneratedRegex(@"Output #0.*?Audio: pcm_f32le[^,]*, (\d+) Hz, (mono|stereo|(\d+) channels)", RegexOptions.Singleline)]
     private static partial Regex OutputFormat();
 

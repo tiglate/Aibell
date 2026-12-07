@@ -16,7 +16,7 @@ public sealed class PsDecoderTests
 
     private static P.Data Valid(int first, bool header = true) => new(1, Header: header, EnableIid: true, Iid: [P.Row(10, first)]);
 
-    private static List<byte[]> Inject(string name, Func<int, SbrInjector.Element[]> fills) =>
+    internal static List<byte[]> Inject(string name, Func<int, SbrInjector.Element[]> fills) =>
         SbrInjector.BeforeEnd(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac", name + ".aac")), fills);
 
     private static AacDecoder Decode(IEnumerable<byte[]> frames, Action<int, AacDecoder>? after = null)
@@ -35,7 +35,7 @@ public sealed class PsDecoderTests
 
     /// <summary>An SCE (or CPE) SBR payload with a valid FIXFIX envelope and the given id-2 payloads; <paramref name="envelopeStart"/> 127 with a
     /// +1 delta fails the outer range check after the extension was read.</summary>
-    private static SbrInjector.Element Payload(bool header, P.Data[] ps, bool pair = false, bool outerFailure = false)
+    internal static SbrInjector.Element Payload(bool header, P.Data[] ps, bool pair = false, bool outerFailure = false)
     {
         SbrFrequencyTables tables = W.Tables(44100, Base);
         int[] envelope = [outerFailure ? 127 : 40, outerFailure ? 1 : 0, .. new int[tables.NLow - 2]];

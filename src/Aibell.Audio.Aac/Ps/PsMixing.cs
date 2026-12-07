@@ -52,6 +52,35 @@ internal static class PsMixing
         for (int b = 0; b < 34; b++) destination[b] = (from[To34[b].A] + from[To34[b].B]) / 2;
     }
 
+    /// <summary>
+    /// Expands <paramref name="count"/> coded phase indices (5, 11 or 17, Table 8.24) onto the phase positions of the stereo grid (11 for 20 bands,
+    /// 17 for 34): as the IID mapping restricted to the phase range (8.6.4.6.1), positions without a coded source carry 0 (Review G21).
+    /// </summary>
+    public static void MapPhases(ReadOnlySpan<int> source, int count, int stereoBands, Span<int> destination)
+    {
+        if (count == 17)
+        {
+            source[..17].CopyTo(destination);
+            return;
+        }
+        Span<int> twenty = stackalloc int[20];
+        for (int b = 0; b < 20; b++) twenty[b] = count == 5 ? b < 10 ? source[b / 2] : 0 : b < count ? source[b] : 0;
+        if (stereoBands == 34)
+        {
+            for (int b = 0; b < 17; b++) destination[b] = (twenty[To34[b].A] + twenty[To34[b].B]) / 2;
+        }
+        else twenty[..11].CopyTo(destination);
+    }
+
+    // Table 8.31: index·π/4, as unit phasors.
+    private static readonly double[] PhaseCos = [.. Enumerable.Range(0, 8).Select(i => Math.Cos(i * Math.PI / 4))];
+    private static readonly double[] PhaseSin = [.. Enumerable.Range(0, 8).Select(i => Math.Sin(i * Math.PI / 4))];
+
+    /// <summary>∠{¼·e^(jφ(e−1)) + ½·e^(jφ(e)) + e^(jφ(e+1))} on Table 8.31 indices (8.6.4.6.3.2, Errata D16).</summary>
+    public static double Smooth(int older, int old, int current) => Math.Atan2(
+        0.25 * PhaseSin[older] + 0.5 * PhaseSin[old] + PhaseSin[current],
+        0.25 * PhaseCos[older] + 0.5 * PhaseCos[old] + PhaseCos[current]);
+
     /// <summary>Table 8.45 on coefficients (grid change 20 → 34, Table 8.47): h substituted for idx.</summary>
     public static double Map20To34(ReadOnlySpan<double> h, int b) => (h[To34[b].A] + h[To34[b].B]) / 2;
 

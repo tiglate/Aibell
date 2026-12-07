@@ -231,6 +231,175 @@ public sealed class OracleTests
         Assert.That(Balance(ours), Is.EqualTo(Balance(floating)).Within(0.5));
     }
 
+    /// <summary>
+    /// PS2 route 1: random but valid ps_data() (Review §PS readiness) on an LC mono core, decoded by us and by ffmpeg's float decoder as a black
+    /// box. Reaches what the fdkaac fixtures never set: IPD/OPD, the 34-band grid, Rb, variable borders, held frames, explicit phase off and
+    /// grid changes. Per channel at lag 0, against the spread-relative bars of §6.3.
+    /// </summary>
+    [TestCase("phase20", new[] { 1 }, new[] { 1 }, true, false, false, false, 21)]
+    [TestCase("grid34", new[] { 2 }, new[] { 2 }, false, false, false, false, 22)]
+    [TestCase("phase34", new[] { 2 }, new[] { 2 }, true, false, false, false, 23)]
+    [TestCase("rb20fine", new[] { 4 }, new[] { 4 }, true, false, false, false, 24)]
+    [TestCase("rb34fine", new[] { 5 }, new[] { 5 }, true, false, false, false, 25)]
+    [TestCase("phase10", new[] { 0 }, new[] { 3 }, true, false, false, false, 26)]
+    [TestCase("variable", new[] { 1 }, new[] { 1 }, true, true, false, false, 27)]
+    [TestCase("held", new[] { 1 }, new[] { 4 }, true, false, true, false, 28)]
+    [TestCase("phaseOff", new[] { 1 }, new[] { 1 }, true, false, false, true, 29)]
+    [TestCase("gridChanges", new[] { 1, 2, 0, 5, 3 }, new[] { 0, 4, 2, 1 }, true, true, true, false, 30)]
+    public async Task SyntheticPs_AgainstFfmpeg(string name, int[] iidModes, int[] iccModes, bool phase, bool variable, bool held, bool phaseOff,
+        int seed)
+    {
+        OracleHarness.RequireFfmpeg();
+        List<byte[]> frames = PsSynthetic.Build("rate_22050_mono",
+            new PsSynthetic.Scenario(iidModes, iccModes, phase, variable, held, phaseOff, QuietLowPhase: true), seed);
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-synthetic-ps-{name}-{seed}-{Environment.ProcessId}.aac");
+        await File.WriteAllBytesAsync(path, [.. frames.SelectMany(f => f)]);
+        try
+        {
+            (OracleHarness.Pcm ours, OracleHarness.Pcm floating, OracleHarness.Pcm fixedPoint) = await RunAsync(path, SbrHandling.Decode);
+            Assert.That((ours.Rate, ours.Channels, ours.Frames), Is.EqualTo((floating.Rate, floating.Channels, floating.Frames)));
+            for (int c = 0; c < 2; c++)
+            {
+                Report($"ps {name} aac_fixed vs aac", fixedPoint, floating, c, 2048, out _, out double spread);
+                Report($"ps {name}", ours, floating, c, 2048, out int lag, out double snr);
+                Assert.That(lag, Is.Zero);
+                Assert.That(snr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, spread - 6))));
+            }
+            Assert.That(ours.Channel(0), Is.Not.EqualTo(ours.Channel(1)), "stereo");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>Writes probe streams and our decode of them for external black-box comparison (PS_PROBE_DIR).</summary>
+    /// <summary>
+    /// Explicit phase off for one frame between phase frames (P55): the smoother pauses (the frame after matches the uninterrupted history), the
+    /// off frame mixes with real coefficients from its first slot, and the imaginary endpoint is held for the next phase frame (measured in
+    /// ffmpeg and faad alike). Constant cues at position 2 only, so ffmpeg's low-position departure plays no part.
+    /// </summary>
+    [TestCase(0, 2)]
+    [TestCase(2, 0)]
+    [TestCase(3, 5)]
+    public async Task ExplicitPhaseOff_AgainstFfmpeg(int ipd, int opd)
+    {
+        OracleHarness.RequireFfmpeg();
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-ps-off-{Environment.ProcessId}-{ipd}{opd}.aac");
+        await File.WriteAllBytesAsync(path, [.. PsSynthetic.Build("rate_22050_mono", i => PhaseAt(2, ipd, opd, enabled: i != 3)).SelectMany(f => f)]);
+        try
+        {
+            (OracleHarness.Pcm ours, OracleHarness.Pcm floating, _) = await RunAsync(path, SbrHandling.Decode);
+            for (int c = 0; c < 2; c++)
+            {
+                Report($"ps explicit off ipd {ipd} opd {opd}", ours, floating, c, 2048, out int lag, out double snr);
+                Assert.That(lag, Is.Zero);
+                Assert.That(snr, Is.GreaterThanOrEqualTo(100));
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// Explicit phase off with a different envelope count than its neighbours: the next phase frame starts its imaginary parts from the last
+    /// phase endpoint, as faad does (ffmpeg starts from a value kept per envelope index instead, 0 when no phase frame used that index; measured,
+    /// not adopted). faad from the fourth frame on: 83-93 dB here (16-bit output, and its decorrelator rounding with ICC on), against about
+    /// 40 dB for the per-index start, so the bar sits at 75 dB.
+    /// </summary>
+    [TestCase(3, 1)]
+    [TestCase(1, 3)]
+    [TestCase(3, 3)]
+    [TestCase(2, 1)]
+    public async Task ExplicitPhaseOff_EnvelopeCounts_AgainstFaad(int offEnvIdx, int onEnvIdx)
+    {
+        OracleHarness.RequireFaad();
+        PsWriter.Data Make(int envIdx, bool enabled)
+        {
+            int n = PsWriter.NumEnv(0, envIdx);
+            int[] phase = [0, 0, 2, 6, 0, 0, 0, 0, 0, 0, 0];
+            return new PsWriter.Data(envIdx, Header: true, EnableIid: true, IidMode: 1, EnableIcc: true, IccMode: 1, EnableExt: true,
+                Iid: [.. Enumerable.Range(0, n).Select(_ => PsWriter.Row(20, 3))], Icc: [.. Enumerable.Range(0, n).Select(_ => PsWriter.Row(20, 3))],
+                Phase: new PsWriter.Phase(new bool[n], [.. Enumerable.Range(0, n).Select(_ => phase)], new bool[n],
+                    [.. Enumerable.Range(0, n).Select(_ => phase)], enabled));
+        }
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-ps-offenv-{Environment.ProcessId}-{offEnvIdx}{onEnvIdx}.aac");
+        await File.WriteAllBytesAsync(path, [.. PsSynthetic.Build("rate_22050_mono", i => i == 3 ? Make(offEnvIdx, false) : Make(onEnvIdx, true))
+            .SelectMany(f => f)]);
+        try
+        {
+            OracleHarness.Pcm ours = DecodeOurs(path, SbrHandling.Decode), faad = await OracleHarness.DecodeFaadAsync(path);
+            for (int c = 0; c < 2; c++)
+            {
+                double snr = OracleHarness.SnrDb(faad.Channel(c), ours.Channel(c), 2048, 8192, ours.Frames);
+                TestContext.Out.WriteLine($"ORACLE ps explicit off env {offEnvIdx}->{onEnvIdx} ch{c}: faad snr {snr:F1} dB");
+                Assert.That(snr, Is.GreaterThanOrEqualTo(75));
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // One envelope, IID/ICC 0 on the 20 (mode 1) or 34 (mode 2) grid, the given IPD/OPD at one processing position and 0 elsewhere.
+    private static PsWriter.Data PhaseAt(int position, int ipd, int opd, bool enabled = true, int mode = 1)
+    {
+        int count = mode == 2 ? 17 : 11;
+        int[] Row(int value)
+        {
+            int[] coded = new int[count];
+            coded[position] = value;
+            if (position + 1 < count) coded[position + 1] = (8 - value) % 8;
+            return coded;
+        }
+        PsWriter.Data data = PsSynthetic.Constant(mode, 0, mode, 0, 0, 0);
+        return data with { Phase = data.Phase! with { Ipd = [Row(ipd)], Opd = [Row(opd)], Enable = enabled } };
+    }
+
+    /// <summary>
+    /// The phase positions whose hybrid bands lie lowest in QMF bands 0-2 (20 grid: 0, 1, with the conjugated k = 0, 1; 34 grid: 0-2 with
+    /// k = 9-11 conjugated, and 10). Here ffmpeg departs from 8.6.4.6.3.2 (measured: no per-band gain on the hybrid split reproduces it) while
+    /// faad agrees with the text, so faad is the reference: from the fourth frame on (faad starts its phase history differently) at its 16-bit
+    /// ceiling. ffmpeg's distance is logged only.
+    /// </summary>
+    [TestCase(1, 0)]
+    [TestCase(1, 1)]
+    [TestCase(2, 0)]
+    [TestCase(2, 1)]
+    [TestCase(2, 2)]
+    [TestCase(2, 10)]
+    public async Task LowPhasePositions_AgainstFaad(int mode, int position)
+    {
+        OracleHarness.RequireFaad();
+        OracleHarness.RequireFfmpeg();
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-ps-low-{Environment.ProcessId}-{mode}-{position}.aac");
+        await File.WriteAllBytesAsync(path, [.. PsSynthetic.Build("rate_22050_mono", _ => PhaseAt(position, 0, 2, mode: mode)).SelectMany(f => f)]);
+        try
+        {
+            OracleHarness.Pcm ours = DecodeOurs(path, SbrHandling.Decode);
+            OracleHarness.Pcm faad = await OracleHarness.DecodeFaadAsync(path);
+            OracleHarness.Pcm floating = await OracleHarness.DecodeAsync(path, "aac");
+            for (int c = 0; c < 2; c++)
+            {
+                float[] reference = faad.Channel(c), actual = ours.Channel(c);
+                int lag = OracleHarness.Lag(reference, actual, 4096);
+                // From the fourth AAC frame (8192 output samples) on: steady phase history in both.
+                double snr = OracleHarness.SnrDb(reference, actual, lag, 8192 + Math.Max(0, lag), actual.Length);
+                double ffmpeg = OracleHarness.SnrDb(floating.Channel(c), actual, 0, 8192, actual.Length);
+                TestContext.Out.WriteLine($"ORACLE ps low position {position} mode {mode} ch{c}: faad lag {lag} snr {snr:F1} dB; ffmpeg {ffmpeg:F1} dB");
+                Assert.That(lag, Is.EqualTo(2048));
+                Assert.That(snr, Is.GreaterThanOrEqualTo(85));
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static OracleHarness.Pcm DecodeMp4(string path)
     {
         using Mp4AacDecoder decoder = Mp4AacDecoder.Open(File.OpenRead(path), SbrHandling.Decode);

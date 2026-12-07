@@ -160,8 +160,8 @@ internal static class RadioCheck
         line.StartsWith("#EXT-X-BYTERANGE", StringComparison.Ordinal) ? "byte ranges" : null;
 
     /// <summary>
-    /// Picks the variant the built-in player would: audio-only first, then MP3, AAC-LC or HE-AAC v1, codecs absent, anything else, HE-AAC v2
-    /// last, then the lowest bandwidth.
+    /// Picks the variant the built-in player would: audio-only first, then MP3, AAC-LC or HE-AAC (v1 or v2), codecs absent, anything else, then
+    /// the lowest bandwidth.
     /// </summary>
     internal static string? ChooseVariant(string[] lines)
     {
@@ -178,7 +178,7 @@ internal static class RadioCheck
                 codecs.Contains("hvc", StringComparison.OrdinalIgnoreCase) || codecs.Contains("hev", StringComparison.OrdinalIgnoreCase);
             string[] list = [.. codecs.Split(',').Select(codec => codec.Trim())];
             bool Has(string codec) => list.Contains(codec, StringComparer.OrdinalIgnoreCase);
-            int rank = codecs.Length == 0 ? 2 : Has("mp4a.40.34") ? 0 : Has("mp4a.40.2") || Has("mp4a.40.5") ? 1 : Has("mp4a.40.29") ? 4 : 3;
+            int rank = codecs.Length == 0 ? 2 : Has("mp4a.40.34") ? 0 : Has("mp4a.40.2") || Has("mp4a.40.5") || Has("mp4a.40.29") ? 1 : 3;
             long bandwidth = long.TryParse(Attribute(attributes, "BANDWIDTH"), out long declared) ? declared : 0;
             (int, int, long) key = (video ? 1 : 0, rank, bandwidth == 0 ? long.MaxValue : bandwidth);
             if (key.CompareTo(bestKey) < 0)

@@ -74,7 +74,7 @@ public sealed class RadioCheckTests
                 case "/tslive.m3u8": Write(response, "application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nreal.ts\n"u8.ToArray()); break;
                 case "/real.ts": Write(response, "video/mp2t", Fixture("ms_22k_stereo.ts")); break;
                 case "/encrypted.m3u8": Write(response, "application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:6,\nreal.ts\n"u8.ToArray()); break;
-                case "/hemaster.m3u8": Write(response, "application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=32000,CODECS=\"mp4a.40.29\"\nbroken.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=96000,CODECS=\"mp4a.40.2\"\ntslive.m3u8\n"u8.ToArray()); break;
+                case "/hemaster.m3u8": Write(response, "application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=96000,CODECS=\"mp4a.40.2\"\nbroken.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=32000,CODECS=\"mp4a.40.29\"\ntslive.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=16000,CODECS=\"opus\"\nbroken.m3u8\n"u8.ToArray()); break;
                 case "/notplaylist.m3u8": Write(response, "text/plain", "hello"u8.ToArray()); break;
                 default: response.StatusCode = 404; response.Close(); break;
             }
@@ -196,8 +196,8 @@ public sealed class RadioCheckTests
     [Test]
     public async Task Check_MasterPlaylist_FollowsTheVariantTheBuiltInPlayerWouldChoose()
     {
-        // The HE-AAC v2 variant is cheaper but points at a missing playlist; the player (and the check) rank v2 last until parametric
-        // stereo is decoded (P57), so they take the AAC-LC one.
+        // The AAC-LC variant and the cheaper Opus one point at a missing playlist; the player (and the check) rank HE-AAC v2 with AAC-LC
+        // (P57: parametric stereo is decoded) and an unknown codec after it, so they take the cheapest AAC variant, the v2 one.
         RadioCheck.Result result = await RadioCheck.CheckAsync(http, Station("hemaster.m3u8", hls: true));
         Assert.That(result.Ok, Is.True, result.Detail);
         Assert.That(result.Support, Is.EqualTo(RadioCheck.Native.Yes));

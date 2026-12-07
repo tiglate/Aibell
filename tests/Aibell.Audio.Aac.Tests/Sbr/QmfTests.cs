@@ -263,4 +263,70 @@ public sealed class QmfTests
 
         Assert.That(re.Take(32).Concat(im.Take(32)).Concat(output), Is.All.Zero);
     }
+
+    [Test]
+    public void Synthesis32_MatchesTheReference_WithStateCarried()
+    {
+        float[] values = Noise(64 * 48, 3);
+        QmfSynthesis32 fast = new();
+        QmfReference reference = new();
+        List<double> expected = [];
+        List<float> actual = [];
+        float[] output = new float[32];
+        double[] referenceOutput = new double[32];
+        for (int slot = 0; slot < 48; slot++)
+        {
+            ReadOnlySpan<float> re = values.AsSpan(slot * 64, 32), im = values.AsSpan(slot * 64 + 32, 32);
+            fast.Process(re, im, output);
+            reference.Synthesis32([.. re.ToArray().Select(v => (double)v)], [.. im.ToArray().Select(v => (double)v)], referenceOutput);
+            expected.AddRange(referenceOutput);
+            actual.AddRange(output);
+        }
+
+        Assert.That(RelativeError(expected, actual), Is.LessThanOrEqualTo(1e-5));
+    }
+
+    [TestCase(300)]
+    [TestCase(1000)]
+    [TestCase(3000)]
+    [TestCase(7000)]
+    public void QmfSynthesis32_UnityGainAndDelay(int frequency)
+    {
+        // Analysis → 32-band synthesis at the same rate: the input delayed by exactly 289 samples (Table 1.27's 481 = 289 + 6 slots × 32),
+        // with gain 1 from the printed factors alone.
+        const double rate = 44100;
+        const int slots = 120;
+        const int delay = 289;
+        QmfAnalysis32 analysis = new();
+        QmfSynthesis32 synthesis = new();
+        float[] slotInput = new float[32], re = new float[32], im = new float[32], output = new float[32];
+        double[] produced = new double[slots * 32];
+        double omega = 2 * Math.PI * frequency / rate;
+        for (int slot = 0; slot < slots; slot++)
+        {
+            for (int i = 0; i < 32; i++) slotInput[i] = (float)Math.Sin(omega * (slot * 32 + i));
+            analysis.Process(slotInput, re, im);
+            synthesis.Process(re, im, output);
+            for (int i = 0; i < 32; i++) produced[slot * 32 + i] = output[i];
+        }
+        double cross = 0, energy = 0;
+        int start = 2 * 640 + delay;
+        for (int m = start; m < produced.Length; m++)
+        {
+            double ideal = Math.Sin(omega * (m - delay));
+            cross += produced[m] * ideal;
+            energy += ideal * ideal;
+        }
+        double gain = cross / energy;
+        double signal = 0, error = 0;
+        for (int m = start; m < produced.Length; m++)
+        {
+            double ideal = gain * Math.Sin(omega * (m - delay));
+            signal += ideal * ideal;
+            error += (produced[m] - ideal) * (produced[m] - ideal);
+        }
+
+        Assert.That(Math.Abs(gain - 1), Is.LessThanOrEqualTo(3e-3), "gain");
+        Assert.That(10 * Math.Log10(signal / error), Is.GreaterThanOrEqualTo(60), "SNR dB");
+    }
 }

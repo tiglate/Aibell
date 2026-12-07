@@ -9,6 +9,7 @@ internal sealed class QmfReference
 {
     private readonly double[] x = new double[320];
     private readonly double[] v = new double[1280];
+    private readonly double[] v32 = new double[640];
 
     public void Analysis(ReadOnlySpan<float> input, double[] re, double[] im)
     {
@@ -76,5 +77,41 @@ internal sealed class QmfReference
             output[k] = sum;
         }
         return fresh;
+    }
+
+    /// <summary>The 32-band downsampled synthesis of Figure 4.44 (p718), step by step.</summary>
+    public void Synthesis32(ReadOnlySpan<double> re, ReadOnlySpan<double> im, double[] output)
+    {
+        double[] c = SbrTables.QmfWindow;
+        // 1. Shift the samples in v by 64 positions.
+        for (int n = 639; n >= 64; n--) v32[n] = v32[n - 64];
+        // 2. v(n) = Σ_{k<32} Re{X(k)/64 · exp(iπ(k + 0.5)(2n − 127.5)/64)}, 0 ≤ n < 64.
+        for (int n = 0; n < 64; n++)
+        {
+            double sum = 0;
+            for (int k = 0; k < 32; k++)
+            {
+                double angle = Math.PI * (k + 0.5) * (2 * n - 127.5) / 64;
+                sum += (re[k] * Math.Cos(angle) - im[k] * Math.Sin(angle)) / 64;
+            }
+            v32[n] = sum;
+        }
+        // 3. g(64n + k) = v(128n + k), g(64n + 32 + k) = v(128n + 96 + k), 0 ≤ n ≤ 4, 0 ≤ k < 32.
+        double[] g = new double[320];
+        for (int n = 0; n < 5; n++)
+        {
+            for (int k = 0; k < 32; k++)
+            {
+                g[64 * n + k] = v32[128 * n + k];
+                g[64 * n + 32 + k] = v32[128 * n + 96 + k];
+            }
+        }
+        // 4. w(n) = g(n)·c(2n); 5. output(k) = Σ_{n=0}^{9} w(32n + k).
+        for (int k = 0; k < 32; k++)
+        {
+            double sum = 0;
+            for (int n = 0; n < 10; n++) sum += g[32 * n + k] * c[2 * (32 * n + k)];
+            output[k] = sum;
+        }
     }
 }

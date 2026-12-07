@@ -201,4 +201,48 @@ public sealed class OracleTests
             Assert.That(highSnr, Is.GreaterThanOrEqualTo(50));
         }
     }
+
+    private static OracleHarness.Pcm DecodeMp4(string path)
+    {
+        using Mp4AacDecoder decoder = Mp4AacDecoder.Open(File.OpenRead(path), SbrHandling.Decode);
+        float[] samples = new float[decoder.TotalFrames * decoder.Channels];
+        int read = decoder.Read(samples, (int)decoder.TotalFrames);
+        Assert.That(read, Is.EqualTo(decoder.TotalFrames));
+        return new OracleHarness.Pcm(decoder.SampleRate, decoder.Channels, samples);
+    }
+
+    /// <summary>
+    /// S9 gate: equal-rate (downsampled) SBR from fdkaac `-s 1` MP4s, decoded through the 32-band synthesis at the core rate, against ffmpeg's
+    /// float decoder. ffmpeg leaves the decoder delay in (87 whole frames out), ours trims the 481-sample equal-rate delay and the edit list to the
+    /// exact 2 s source, so the best lag must be exactly −481; the band above half the core Nyquist is measured on its own so the generated HF is
+    /// seen.
+    /// </summary>
+    [TestCase("noise_44k_mono_downsampled")]
+    [TestCase("clicks_48k_stereo_downsampled")]
+    public async Task Downsampled_AgainstFfmpeg(string name)
+    {
+        OracleHarness.RequireFfmpeg();
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", name + ".m4a");
+        Task<OracleHarness.Pcm[]> references = OracleHarness.DecodeAllAsync(path, "aac", "aac_fixed");
+        OracleHarness.Pcm ours = await Task.Run(() => DecodeMp4(path));
+        OracleHarness.Pcm[] both = await references;
+        OracleHarness.Pcm floating = both[0], fixedPoint = both[1];
+
+        TestContext.Out.WriteLine($"ORACLE {name}: ours {ours.Rate} Hz {ours.Channels} ch {ours.Frames} frames, ffmpeg {floating.Rate} Hz {floating.Channels} ch {floating.Frames} frames");
+        Assert.That((ours.Rate, ours.Channels), Is.EqualTo((floating.Rate, floating.Channels)));
+        Assert.That(ours.Frames, Is.EqualTo(2 * ours.Rate), "the trimmed presentation is the 2 s source");
+        double cutoff = ours.Rate / 4.0 * 1.1;
+        for (int c = 0; c < ours.Channels; c++)
+        {
+            Report(name + " aac_fixed vs aac", fixedPoint, floating, c, 2048, out _, out double spread);
+            Report(name, ours, floating, c, 2048, out int lag, out double snr);
+            float[] reference = OracleHarness.HighPass(floating.Channel(c), floating.Rate, cutoff);
+            int end = Math.Min(ours.Frames, floating.Frames) - 2048;
+            double highSnr = OracleHarness.SnrDb(reference, OracleHarness.HighPass(ours.Channel(c), ours.Rate, cutoff), lag, 2048, end);
+            TestContext.Out.WriteLine($"ORACLE {name} ch{c} HF band above {cutoff:F0} Hz: snr {highSnr:F1} dB");
+            Assert.That(lag, Is.EqualTo(-Mp4AacDecoder.DownsampledDelay));
+            Assert.That(snr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, spread - 6))));
+            Assert.That(highSnr, Is.GreaterThanOrEqualTo(50));
+        }
+    }
 }

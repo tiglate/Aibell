@@ -441,6 +441,7 @@ public sealed class AacDecoder
     private void RecordSbr(in SbrHfReport report)
     {
         Statistics.SbrFrames++;
+        if (sbr!.Downsampled) Statistics.SbrDownsampledFrames++;
         if (report.HfChannels == 0) Statistics.SbrUpsampleOnlyFrames++;
         Statistics.SbrHfChannelFrames += report.HfChannels;
         Statistics.SbrBorderMismatches += report.BorderMismatches;
@@ -450,7 +451,6 @@ public sealed class AacDecoder
 
     private void Activate(AacOutputFormat format, int coreChannels)
     {
-        if (format.Mode == SbrOutputMode.Downsampled) throw new AacUnsupportedException("Equal-rate (downsampled) HE-AAC is not supported yet.");
         sbr = new SbrProcessor(format, coreChannels);
         sbrActive = true;
         Statistics.SbrActivations++;

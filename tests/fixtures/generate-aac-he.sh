@@ -37,3 +37,13 @@ make noise_44k_mono 44100 1 5 32 "$noise:r=44100"
 make sweep_48k_stereo 48000 2 5 48 "$sweep:s=48000"
 make tone_32k_mono 32000 1 5 24 "$tone:r=32000,volume=0.5"
 make sweep_48k_mono 48000 1 5 32 "$sweep:s=48000"
+
+# Equal-rate (downsampled) SBR (S9): MP4 with an extension rate equal to the core rate (`-s 1`).
+make_downsampled() {
+    local name="$1" rate="$2" channels="$3" bitrate="$4" source="$5"
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i "$source" -t 2 -ar "$rate" -ac "$channels" -c:a pcm_s16le "$work/$name.wav"
+    LD_LIBRARY_PATH="$AIBELL_FDK_LIB" fdkaac -S -p 5 -s 1 -b "$bitrate" -o "$out/$name.m4a" "$work/$name.wav"
+}
+
+make_downsampled noise_44k_mono_downsampled 44100 1 48 "$noise:r=44100"
+make_downsampled clicks_48k_stereo_downsampled 48000 2 64 "$clicks:s=48000"

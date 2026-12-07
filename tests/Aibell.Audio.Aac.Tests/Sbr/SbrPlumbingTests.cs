@@ -299,13 +299,36 @@ public sealed class SbrPlumbingTests
     }
 
     [Test]
-    public void EqualRate_IsRefusedUntilTheDownsampledBankLands()
+    public void EqualRate_HeaderlessFallback_IsTheCoreThroughTheDownsampledBank()
     {
+        // Errata C10: before any header an equal-rate frame sends X_Low through QmfSynthesis32: 1024 samples at the core rate, the core delayed
+        // by exactly 481 samples (analysis + synthesis-32 289, plus the 6-slot HF offset), unit gain, on both dual-mono channels.
         List<byte[]> frames = Frames(Fixture("rate_24000_mono"));
         AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
         decoder.Configure(AscFor(frames[0], (0x2B7, 11), (5, 5), (1, 1), (6, 4)));
+        List<Block> blocks = DecodeRaw(frames, decoder);
+        AacDecoder core = new() { SbrHandling = SbrHandling.CoreOnly };
+        core.Configure(AscFor(frames[0], (0x2B7, 11), (5, 5), (1, 1), (6, 4)));
+        List<Block> plain = DecodeRaw(frames, core);
 
-        Assert.That(() => DecodeRaw(frames.Take(1), decoder), Throws.TypeOf<AacUnsupportedException>());
+        Assert.That(blocks.Select(b => (b.Rate, b.Channels, b.Length)).Distinct(), Is.EqualTo(new[] { (24000, 2, 1024) }));
+        Assert.That(decoder.Statistics.SbrDownsampledFrames, Is.EqualTo(frames.Count));
+        Assert.That(decoder.SbrState!.GridRate, Is.EqualTo(48000), "the downsampled grid uses the full-rate tables (Errata C4, P42)");
+        Assert.That(decoder.Statistics.SbrUpsampleOnlyFrames, Is.EqualTo(frames.Count));
+        float[] reference = [.. plain.SelectMany(b => b.Pcm[0])];
+        for (int c = 0; c < 2; c++)
+        {
+            float[] ours = [.. blocks.SelectMany(b => b.Pcm[c])];
+            double signal = 0, error = 0;
+            for (int n = 1024; n + 481 < ours.Length; n++)
+            {
+                signal += (double)reference[n] * reference[n];
+                double d = ours[n + 481] - reference[n];
+                error += d * d;
+            }
+            Assert.That(signal, Is.GreaterThan(1));
+            Assert.That(10 * Math.Log10(signal / error), Is.GreaterThan(40), $"channel {c}");
+        }
     }
 
     [Test]

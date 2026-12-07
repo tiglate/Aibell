@@ -22,7 +22,7 @@ internal sealed class SbrProcessor
     private const int Slots = 32;
     private const int LowSlots = Slots + SbrConstants.HfGenerationOffset;
     private const int AnalysisBands = QmfAnalysis32.Bands;
-    private const int SynthesisBands = QmfSynthesis64.Bands;
+    private const int MaxSynthesisBands = QmfSynthesis64.Bands;
     private const float InputScale = 32768f;
     private const float OutputScale = 1f / 32768f;
 
@@ -33,17 +33,19 @@ internal sealed class SbrProcessor
     private readonly float[][] lowRe;
     private readonly float[][] lowIm;
     private readonly SbrHfChannel[] hf;
-    private readonly QmfSynthesis64[] synthesis;
+    private readonly QmfSynthesis64[]? synthesis64;
+    private readonly QmfSynthesis32[]? synthesis32;
+    private readonly int synthesisBands;
     private readonly float[][] outputs;
-    private readonly float[] xRe = new float[SynthesisBands];
-    private readonly float[] xIm = new float[SynthesisBands];
+    private readonly float[] xRe = new float[MaxSynthesisBands];
+    private readonly float[] xIm = new float[MaxSynthesisBands];
     private readonly float[] scaled = new float[Slots];
-    private readonly float[] synthesised = new float[SynthesisBands];
+    private readonly float[] synthesised = new float[MaxSynthesisBands];
     private readonly SbrElement?[] elements = new SbrElement?[ElementSlots];
 
     public SbrProcessor(AacOutputFormat format, int coreChannels)
     {
-        if (format.Mode != SbrOutputMode.DualRate) throw new AacUnsupportedException("Equal-rate (downsampled) HE-AAC is not supported yet.");
+        if (!format.SbrActive) throw new ArgumentException("The SBR stage needs an SBR output format.", nameof(format));
         Format = format;
         // The table grid is 2 × the core rate whatever the output mode (Errata C4, P43).
         GridRate = 2 * format.CoreRate;
@@ -63,11 +65,17 @@ internal sealed class SbrProcessor
             lowRe[c] = new float[LowSlots * AnalysisBands];
             lowIm[c] = new float[LowSlots * AnalysisBands];
         }
-        synthesis = new QmfSynthesis64[outputChannels];
+        // Every output channel, LFE included, uses the bank of the output mode (D15, P23): 64 bands at twice the core rate, or the lower 32
+        // bands at the core rate (equal-rate SBR, Errata C10).
+        bool downsampled = format.Mode == SbrOutputMode.Downsampled;
+        synthesisBands = downsampled ? QmfSynthesis32.Bands : QmfSynthesis64.Bands;
+        if (downsampled) synthesis32 = new QmfSynthesis32[outputChannels];
+        else synthesis64 = new QmfSynthesis64[outputChannels];
         outputs = new float[outputChannels][];
         for (int c = 0; c < outputChannels; c++)
         {
-            synthesis[c] = new QmfSynthesis64();
+            if (downsampled) synthesis32![c] = new QmfSynthesis32();
+            else synthesis64![c] = new QmfSynthesis64();
             outputs[c] = new float[format.OutputFrameLength];
         }
     }
@@ -75,6 +83,9 @@ internal sealed class SbrProcessor
     public AacOutputFormat Format { get; }
 
     public int CoreChannels => coreChannels;
+
+    /// <summary>Whether the 32-band bank synthesises at the core rate (equal-rate SBR).</summary>
+    public bool Downsampled => synthesis32 is not null;
 
     /// <summary>FsSBR of the frequency tables: twice the core rate.</summary>
     public int GridRate { get; }
@@ -139,9 +150,11 @@ internal sealed class SbrProcessor
                     hf[source].Compose(l, lowRe[source], lowIm[source], xRe, xIm);
                     previousSource = source;
                 }
-                synthesis[oc].Process(xRe, xIm, synthesised);
-                Span<float> destination = outputs[oc].AsSpan(l * SynthesisBands, SynthesisBands);
-                for (int i = 0; i < SynthesisBands; i++) destination[i] = synthesised[i] * OutputScale;
+                if (synthesis64 is not null) synthesis64[oc].Process(xRe, xIm, synthesised);
+                else synthesis32![oc].Process(xRe, xIm, synthesised);
+                int bands = synthesisBands;
+                Span<float> destination = outputs[oc].AsSpan(l * bands, bands);
+                for (int i = 0; i < bands; i++) destination[i] = synthesised[i] * OutputScale;
             }
         }
         return report;
@@ -159,7 +172,8 @@ internal sealed class SbrProcessor
         }
         for (int c = 0; c < outputChannels; c++)
         {
-            synthesis[c].Reset();
+            synthesis64?[c].Reset();
+            synthesis32?[c].Reset();
             Array.Clear(outputs[c]);
         }
         // P7: the configuration (last header, tables) is kept, but HF waits for the next usable header, which is treated as a reset (D2);

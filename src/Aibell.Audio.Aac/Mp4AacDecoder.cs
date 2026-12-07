@@ -52,7 +52,12 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         scale = format.OutputFrameLength / AacDecoder.FrameLength;
         // Plan §4.4: the container's ticks become output samples at Fo, and the SBR delay d (Table 1.27) is added once, so the first presented
         // sample is the first source sample for HE and core-only alike (P10, P11).
-        int delay = format.Mode == SbrOutputMode.DualRate ? DualRateDelay : 0;
+        int delay = format.Mode switch
+        {
+            SbrOutputMode.DualRate => DualRateDelay,
+            SbrOutputMode.Downsampled => DownsampledDelay,
+            _ => 0
+        };
         interval = Mp4Presentation.Map(track.Timing, format.OutputRate, format.CoreRate, delay, (long)track.PacketCount * PacketLength);
         AacStatistics statistics = decoder.Statistics;
         if (interval.TrimConflict) statistics.Mp4TrimConflicts++;
@@ -73,6 +78,9 @@ public sealed class Mp4AacDecoder : IAudioDecoder
 
     /// <summary>The decoder delay of dual-rate SBR in output samples: the QMF bank pair (578) plus the HF scheduling offset (384), Table 1.27.</summary>
     internal const int DualRateDelay = 962;
+
+    /// <summary>The equal-rate SBR delay d at the core rate (Table 1.27: 962 / 2; analysis plus 32-band synthesis plus six QMF slots).</summary>
+    internal const int DownsampledDelay = 481;
 
     /// <summary>The raw decoded sample (from the first AU, decoder delay included) that is presented first.</summary>
     internal long PresentedStart => interval.Start;
@@ -104,7 +112,6 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         {
             bool sbrSeen = config.Sbr is null && ProbeImplicitSbr(stream, track);
             format = AacOutputFormat.Resolve(config.SampleRate, config, sbrSeen, config.Channels, config.ChannelConfiguration == 1);
-            if (format.Mode == SbrOutputMode.Downsampled) throw new NotSupportedException("Equal-rate (downsampled) HE-AAC is not supported yet.");
         }
         Mp4AacDecoder decoder = new(stream, track, handling, format);
         decoder.Start();

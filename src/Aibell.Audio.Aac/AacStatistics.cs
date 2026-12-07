@@ -31,6 +31,9 @@ public sealed class AacStatistics
     /// <summary>SBR frames synthesised without HF generation (upsample-only / QMF fallback).</summary>
     public long SbrUpsampleOnlyFrames { get; internal set; }
 
+    /// <summary>SBR frames synthesised by the 32-band bank at the core rate (downsampled / equal-rate SBR, Errata D2/C10).</summary>
+    public long SbrDownsampledFrames { get; internal set; }
+
     /// <summary>SBR frames processed before the first SBR header was seen (Errata C16).</summary>
     public long SbrFramesBeforeFirstHeader { get; internal set; }
 

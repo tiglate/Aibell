@@ -125,6 +125,21 @@ public sealed class PsDecoderTests
 
         Assert.That(stereo, Is.EqualTo(new[] { true, true, true, true }), "omission keeps PS active and rendering");
         Assert.That((decoder.Statistics.PsDataFrames, decoder.SbrState!.Ps!.Active), Is.EqualTo((2L, true)));
+        Assert.That((decoder.Statistics.PsFrames, decoder.Statistics.PsReplayedFrames), Is.EqualTo((4L, 2L)));
+    }
+
+    [Test]
+    public void Statistics_CountTheRenderedPsFrames_AndP52_ResetsTheGridOnce()
+    {
+        // Frames 0-1: 20-band grid, Ra; frame 2: 34-band grid, Rb; frames 3-4 omitted (replayed); frame 5 drops the phase extension (held, P55).
+        P.Data Frame(int i) => i < 2 ? PsSynthetic.Constant(1, 1, 1, 1, 1, 2)
+            : i == 5 ? PsSynthetic.Constant(5, 1, 5, 1, 1, 2) with { EnableExt = false } : PsSynthetic.Constant(5, 1, 5, 1, 1, 2);
+        AacDecoder decoder = Decode(Inject(Mono, i => [Payload(i == 0, i is 3 or 4 ? [] : [Frame(i)])]).Take(6));
+        AacStatistics s = decoder.Statistics;
+
+        Assert.That((s.PsFrames, s.PsReplayedFrames, s.PsIpdOpdFrames, s.PsGrid34Frames, s.PsRbFrames, s.PsHeldPhaseFrames),
+            Is.EqualTo((6L, 2L, 6L, 4L, 4L, 1L)));
+        Assert.That((s.PsGridChanges, decoder.SbrState!.Stereo!.GridChanges), Is.EqualTo((1L, 1)), "20 to 34, then two replays: one reset");
     }
 
     [Test]

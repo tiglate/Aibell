@@ -67,8 +67,26 @@ public sealed class AacStatistics
     /// <summary>Dynamic range control fills (parsed and skipped, never applied; Errata L3).</summary>
     public long DrcFrames { get; internal set; }
 
-    /// <summary>Frames where parametric stereo ran (always 0 until the PS phase; Errata B.1).</summary>
+    /// <summary>Frames rendered through parametric stereo (Errata B.1).</summary>
     public long PsFrames { get; internal set; }
+
+    /// <summary>PS frames rendered without new ps_data, replaying the installed frame (Errata D15).</summary>
+    public long PsReplayedFrames { get; internal set; }
+
+    /// <summary>PS frames rendered with IPD/OPD phase cues (8.6.4.6.3).</summary>
+    public long PsIpdOpdFrames { get; internal set; }
+
+    /// <summary>PS frames rendered on the 34-band grid (Table 8.44).</summary>
+    public long PsGrid34Frames { get; internal set; }
+
+    /// <summary>PS frames rendered with mixing procedure Rb (ICC modes 3-5).</summary>
+    public long PsRbFrames { get; internal set; }
+
+    /// <summary>
+    /// Installed ps_data without a phase extension that held the last IPD/OPD cues (P55; the examined float decoder's behaviour, adopted, where
+    /// the text could be read as enable_ipdopd = 0).
+    /// </summary>
+    public long PsHeldPhaseFrames { get; internal set; }
 
     /// <summary>Frames the player concealed with <see cref="AacDecoder.Conceal"/> after a damaged block (P4).</summary>
     public long ConcealedFrames { get; internal set; }

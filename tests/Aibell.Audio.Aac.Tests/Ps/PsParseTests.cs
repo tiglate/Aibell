@@ -240,18 +240,37 @@ public sealed class PsParseTests
     }
 
     [Test]
-    public void P55_AMissingPhaseExtension_IsEnableIpdOpdOff()
+    public void P55_AMissingPhaseExtension_HoldsTheLastPhaseCues()
     {
         Harness h = new();
         P.Phase phase = new([false], [[3, 0, 0, 0, 0]], [false], [[1, 0, 0, 0, 0]]);
         h.Read(Iid(0, 1, P.Row(10)) with { EnableExt = true, Phase = phase });
-        Assert.That(h.Frame.EnableIpdOpd, Is.True);
+        Assert.That((h.Frame.EnableIpdOpd, h.Frame.PhaseHeld), Is.EqualTo((true, false)));
 
-        // enable_ext stays installed, but this extension carries no id 0.
+        // enable_ext stays installed, but this extension carries no id 0: the cues are held (the float reference's behaviour).
         h.Read(Iid(0, 1, P.Row(10)) with { Header = false, EnableExt = true, ExtraExtensions = [(1, [(0, 6)])] });
-        Assert.That((h.Frame.Active, h.Frame.EnableIpdOpd, h.Frame.PhaseBaseMode), Is.EqualTo((true, false, -1)));
+        Assert.That((h.Frame.Active, h.Frame.EnableIpdOpd, h.Frame.PhaseHeld, h.Frame.PhaseBaseMode), Is.EqualTo((true, true, true, 0)));
+        Assert.That((h.Frame.Ipd[0][..5], h.Frame.Opd[0][..5]), Is.EqualTo((new[] { 3, 3, 3, 3, 3 }, new[] { 1, 1, 1, 1, 1 })));
+
+        // A header with enable_ext = 0 and more envelopes: every envelope takes the last held row.
+        h.Read(Iid(0, 3, P.Row(10), P.Row(10), P.Row(10), P.Row(10)) with { EnableExt = false });
+        Assert.That((h.Frame.EnableIpdOpd, h.Frame.PhaseHeld, h.Frame.Envelopes), Is.EqualTo((true, true, 4)));
+        for (int e = 0; e < 4; e++) Assert.That(h.Frame.Ipd[e][..5], Is.EqualTo(new[] { 3, 3, 3, 3, 3 }), $"envelope {e}");
+        Assert.That(h.Statistics.PsHeldPhaseFrames, Is.EqualTo(2));
+
+        // Explicit enable_ipdopd = 0 still turns the cues off.
+        h.Read(Iid(0, 1, P.Row(10)) with { EnableExt = true, Phase = phase with { Enable = false } });
+        Assert.That((h.Frame.EnableIpdOpd, h.Frame.PhaseHeld, h.Frame.PhaseBaseMode), Is.EqualTo((false, false, -1)));
         Assert.That(h.Frame.Ipd[0], Is.All.Zero);
-        Assert.That(h.Frame.IpdBase, Is.All.Zero);
+    }
+
+    [Test]
+    public void P55_AMissingPhaseExtension_HoldsNothingWhenPhaseWasOff()
+    {
+        Harness h = new();
+        h.Read(Iid(0, 1, P.Row(10)) with { EnableExt = true, ExtraExtensions = [(1, [(0, 6)])] });
+        h.Read(Iid(0, 1, P.Row(10)) with { EnableExt = false });
+        Assert.That((h.Frame.EnableIpdOpd, h.Frame.PhaseHeld), Is.EqualTo((false, false)));
     }
 
     [Test]

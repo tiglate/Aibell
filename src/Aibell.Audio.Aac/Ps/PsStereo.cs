@@ -94,6 +94,8 @@ internal sealed class PsStereo
     /// <summary>
     /// Renders one frame. <paramref name="xRe"/>/<paramref name="xIm"/>: 64 bands × <see cref="PsHybrid.InputStride"/> slots (look-ahead for
     /// bands 0..4); outputs: 64 × 32 band-major QMF samples per channel. <paramref name="highBand"/> is kx + M of SBR this frame (32 in fallback).
+    /// A frame without new ps_data renders the committed frame again (Errata D15, Review G16): its regions replay and each endpoint is
+    /// re-evaluated, so the phase smoother steps as on a transmitted frame (measured in ffmpeg; Errata D16 re-evaluates held indices alike).
     /// </summary>
     public void Process(ReadOnlySpan<float> xRe, ReadOnlySpan<float> xIm, PsFrame frame, int highBand, Span<float> leftRe, Span<float> leftIm,
         Span<float> rightRe, Span<float> rightIm)

@@ -48,6 +48,9 @@ internal sealed class SbrProcessor
 
     // PS (8.6.4): the mono X matrix band-major with the hybrid look-ahead, and the left/right matrices it renders; null without PS.
     private readonly PsStereo? stereo;
+
+    /// <summary>The PS stereo stage, for tests (null when this processor carries no PS).</summary>
+    internal PsStereo? Stereo => stereo;
     private readonly float[]? psRe, psIm, leftRe, leftIm, rightRe, rightIm;
     private bool stereoRan;
 
@@ -161,7 +164,16 @@ internal sealed class SbrProcessor
             else hf[c].Fallback();
         }
 
-        if (Ps is { Active: true }) RenderStereo();
+        if (Ps is { Active: true })
+        {
+            PsFrame frame = Ps.Committed;
+            report.PsRendered = true;
+            report.PsReplayed = !Ps.Fresh;
+            report.PsPhase = frame.EnableIpdOpd;
+            report.PsGrid34 = frame.StereoBands == 34;
+            report.PsRb = frame.EnableIcc && frame.IccMode >= 3;
+            RenderStereo();
+        }
         else
         {
             // P49/P50: an inactive PS (fresh, rejected, sought) runs nothing, and a restart begins from cleared histories (D14).
@@ -230,6 +242,7 @@ internal sealed class SbrProcessor
             }
         }
         stereo!.Process(psRe, psIm, Ps!.Committed, channel.HighBand, leftRe, leftIm, rightRe, rightIm);
+        Ps.Rendered();
         stereoRan = true;
         Synthesise(0, leftRe!, leftIm!);
         Synthesise(1, rightRe!, rightIm!);

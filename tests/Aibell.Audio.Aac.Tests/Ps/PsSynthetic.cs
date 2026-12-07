@@ -9,12 +9,18 @@ namespace Aibell.Audio.Aac.Tests;
 /// </summary>
 internal static class PsSynthetic
 {
-    internal sealed record Scenario(int[] IidModes, int[] IccModes, bool Phase, bool Variable, bool Held, bool PhaseOff, bool QuietLowPhase = false);
+    internal sealed record Scenario(int[] IidModes, int[] IccModes, bool Phase, bool Variable, bool Held, bool PhaseOff, bool QuietLowPhase = false, bool Omit = false);
 
     internal static List<byte[]> Build(string core, Scenario scenario, int seed)
     {
         Random random = new(seed);
-        return PsDecoderTests.Inject(core, i => [PsDecoderTests.Payload(i == 0, [Frame(random, scenario, i)])]);
+        P.Data? previous = null;
+        // Omission (Errata D15): every third frame after the first carries its SBR data without the id-2 extension.
+        return PsDecoderTests.Inject(core, i =>
+        {
+            P.Data data = previous = Frame(random, scenario, i, previous);
+            return [PsDecoderTests.Payload(i == 0, scenario.Omit && i % 3 == 2 ? [] : [data])];
+        });
     }
 
     // Whether coded phase cue b of a count-cue row feeds processing position p (Review G21 maps).
@@ -67,7 +73,7 @@ internal static class PsSynthetic
         return row;
     }
 
-    private static P.Data Frame(Random random, Scenario s, int index)
+    private static P.Data Frame(Random random, Scenario s, int index, P.Data? previous)
     {
         // Modes change every 8 frames; a header is sent with every frame (headers carry the modes, and repeating one changes nothing).
         int iidMode = s.IidModes[index / 8 % s.IidModes.Length];
@@ -86,6 +92,14 @@ internal static class PsSynthetic
             SortedSet<int> set = [];
             while (set.Count < numEnv) set.Add(random.Next(0, 32));
             borders = [.. set];
+        }
+        if (s.Omit && index % 3 == 1 && previous is not null)
+        {
+            // The frame an omission replays repeats the envelope list of the frame before it: the float reference starts a replayed frame from
+            // the endpoint indexed by the envelope count two frames back (measured; the errata replay the last frame), which only shows when
+            // the two counts differ.
+            (frameClass, numEnvIdx, borders) = (previous.FrameClass, previous.NumEnvIdx, previous.Borders);
+            numEnv = P.NumEnv(frameClass, numEnvIdx);
         }
         int[][] iid = [.. Enumerable.Range(0, numEnv).Select(_ => Deltas(Row(random, parameters[iidMode], fine ? -15 : -7, fine ? 15 : 7)))];
         int[][] icc = [.. Enumerable.Range(0, numEnv).Select(_ => Deltas(Row(random, parameters[iccMode], 0, 7)))];

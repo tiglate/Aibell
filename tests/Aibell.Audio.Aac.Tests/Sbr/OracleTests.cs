@@ -233,8 +233,9 @@ public sealed class OracleTests
 
     /// <summary>
     /// PS2 route 1: random but valid ps_data() (Review §PS readiness) on an LC mono core, decoded by us and by ffmpeg's float decoder as a black
-    /// box. Reaches what the fdkaac fixtures never set: IPD/OPD, the 34-band grid, Rb, variable borders, held frames, explicit phase off and
-    /// grid changes. Per channel at lag 0, against the spread-relative bars of §6.3.
+    /// box. Reaches what the fdkaac fixtures never set: IPD/OPD, the 34-band grid, Rb, variable borders, held frames, explicit phase off, grid
+    /// changes and omitted ps_data (Errata D15; the replayed frame keeps the envelope count of the frame before it, where ffmpeg departs from
+    /// the replay, see <see cref="PsSynthetic"/>). Per channel at lag 0, against the spread-relative bars of §6.3.
     /// </summary>
     [TestCase("phase20", new[] { 1 }, new[] { 1 }, true, false, false, false, 21)]
     [TestCase("grid34", new[] { 2 }, new[] { 2 }, false, false, false, false, 22)]
@@ -246,12 +247,14 @@ public sealed class OracleTests
     [TestCase("held", new[] { 1 }, new[] { 4 }, true, false, true, false, 28)]
     [TestCase("phaseOff", new[] { 1 }, new[] { 1 }, true, false, false, true, 29)]
     [TestCase("gridChanges", new[] { 1, 2, 0, 5, 3 }, new[] { 0, 4, 2, 1 }, true, true, true, false, 30)]
+    [TestCase("omitted", new[] { 1 }, new[] { 1 }, true, true, false, false, 31, true)]
+    [TestCase("omitted34", new[] { 2, 1 }, new[] { 2, 4 }, true, false, true, false, 32, true)]
     public async Task SyntheticPs_AgainstFfmpeg(string name, int[] iidModes, int[] iccModes, bool phase, bool variable, bool held, bool phaseOff,
-        int seed)
+        int seed, bool omit = false)
     {
         OracleHarness.RequireFfmpeg();
         List<byte[]> frames = PsSynthetic.Build("rate_22050_mono",
-            new PsSynthetic.Scenario(iidModes, iccModes, phase, variable, held, phaseOff, QuietLowPhase: true), seed);
+            new PsSynthetic.Scenario(iidModes, iccModes, phase, variable, held, phaseOff, QuietLowPhase: true, Omit: omit), seed);
         string path = Path.Combine(Path.GetTempPath(), $"aibell-synthetic-ps-{name}-{seed}-{Environment.ProcessId}.aac");
         await File.WriteAllBytesAsync(path, [.. frames.SelectMany(f => f)]);
         try
@@ -273,26 +276,31 @@ public sealed class OracleTests
         }
     }
 
-    /// <summary>Writes probe streams and our decode of them for external black-box comparison (PS_PROBE_DIR).</summary>
     /// <summary>
     /// Explicit phase off for one frame between phase frames (P55): the smoother pauses (the frame after matches the uninterrupted history), the
     /// off frame mixes with real coefficients from its first slot, and the imaginary endpoint is held for the next phase frame (measured in
-    /// ffmpeg and faad alike). Constant cues at position 2 only, so ffmpeg's low-position departure plays no part.
+    /// ffmpeg and faad alike). The twin drops the extension from frame 3's header instead: the last cues are held and the smoother steps, as
+    /// ffmpeg does (adopted; faad's output there matches neither reading). Constant cues at position 2 only, so ffmpeg's low-position departure
+    /// plays no part.
     /// </summary>
-    [TestCase(0, 2)]
-    [TestCase(2, 0)]
-    [TestCase(3, 5)]
-    public async Task ExplicitPhaseOff_AgainstFfmpeg(int ipd, int opd)
+    [TestCase(0, 2, false)]
+    [TestCase(2, 0, false)]
+    [TestCase(3, 5, false)]
+    [TestCase(0, 2, true)]
+    [TestCase(3, 5, true)]
+    public async Task ExplicitPhaseOff_AgainstFfmpeg(int ipd, int opd, bool missingExtension)
     {
         OracleHarness.RequireFfmpeg();
-        string path = Path.Combine(Path.GetTempPath(), $"aibell-ps-off-{Environment.ProcessId}-{ipd}{opd}.aac");
-        await File.WriteAllBytesAsync(path, [.. PsSynthetic.Build("rate_22050_mono", i => PhaseAt(2, ipd, opd, enabled: i != 3)).SelectMany(f => f)]);
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-ps-off-{Environment.ProcessId}-{ipd}{opd}{missingExtension}.aac");
+        // P55 twin: the header of frame 3 turns the extension off altogether instead of sending enable_ipdopd = 0 (the cues are held).
+        PsWriter.Data Frame(int i) => i != 3 ? PhaseAt(2, ipd, opd) : missingExtension ? PhaseAt(2, ipd, opd) with { EnableExt = false } : PhaseAt(2, ipd, opd, enabled: false);
+        await File.WriteAllBytesAsync(path, [.. PsSynthetic.Build("rate_22050_mono", Frame).SelectMany(f => f)]);
         try
         {
             (OracleHarness.Pcm ours, OracleHarness.Pcm floating, _) = await RunAsync(path, SbrHandling.Decode);
             for (int c = 0; c < 2; c++)
             {
-                Report($"ps explicit off ipd {ipd} opd {opd}", ours, floating, c, 2048, out int lag, out double snr);
+                Report($"ps {(missingExtension ? "missing extension" : "explicit off")} ipd {ipd} opd {opd}", ours, floating, c, 2048, out int lag, out double snr);
                 Assert.That(lag, Is.Zero);
                 Assert.That(snr, Is.GreaterThanOrEqualTo(100));
             }

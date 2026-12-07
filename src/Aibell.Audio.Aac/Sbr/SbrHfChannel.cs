@@ -10,6 +10,21 @@ internal struct SbrHfReport
 
     /// <summary>Output channels whose synthesised frame was not finite and was flushed (the NaN guard).</summary>
     public int NanFlushes;
+
+    /// <summary>The frame was rendered through parametric stereo.</summary>
+    public bool PsRendered;
+
+    /// <summary>Rendered without new ps_data: the installed frame was replayed (Errata D15).</summary>
+    public bool PsReplayed;
+
+    /// <summary>Rendered with IPD/OPD phase cues.</summary>
+    public bool PsPhase;
+
+    /// <summary>Rendered on the 34-band grid.</summary>
+    public bool PsGrid34;
+
+    /// <summary>Rendered with mixing procedure Rb (ICC modes 3-5).</summary>
+    public bool PsRb;
 }
 
 /// <summary>

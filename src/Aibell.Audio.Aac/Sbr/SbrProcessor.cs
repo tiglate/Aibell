@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace Aibell.Audio.Aac;
 
 /// <summary>
@@ -157,8 +160,51 @@ internal sealed class SbrProcessor
                 for (int i = 0; i < bands; i++) destination[i] = synthesised[i] * OutputScale;
             }
         }
+
+        // The NaN guard: a frame that is not finite (a runaway gain, a poisoned history) is silenced, and the state that fed it is flushed so
+        // the next frame starts clean; the element's rows are no longer trusted (P28).
+        for (int oc = 0; oc < outputChannels; oc++)
+        {
+            if (AllFinite(outputs[oc])) continue;
+            Flush(oc);
+            report.NanFlushes++;
+        }
         return report;
     }
+
+    // x − x is 0 for every finite x and NaN for NaN and ±∞, and NaN survives the sum.
+    private static bool AllFinite(ReadOnlySpan<float> samples)
+    {
+        Vector<float> sum = Vector<float>.Zero;
+        ReadOnlySpan<Vector<float>> vectors = MemoryMarshal.Cast<float, Vector<float>>(samples);
+        foreach (Vector<float> v in vectors) sum += v - v;
+        float total = Vector.Sum(sum);
+        for (int i = vectors.Length * Vector<float>.Count; i < samples.Length; i++) total += samples[i] - samples[i];
+        return total == 0;
+    }
+
+    private void Flush(int outputChannel)
+    {
+        int source = sourceOf[outputChannel];
+        analysis[source].Reset();
+        hf[source].Reset();
+        Array.Clear(lowRe[source]);
+        Array.Clear(lowIm[source]);
+        for (int oc = 0; oc < outputChannels; oc++)
+        {
+            if (sourceOf[oc] != source) continue;
+            synthesis64?[oc].Reset();
+            synthesis32?[oc].Reset();
+            Array.Clear(outputs[oc]);
+        }
+        for (int slot = 0; slot < elements.Length; slot++)
+        {
+            if (elements[slot] is { } element && slot <= source && source < slot + Math.Max(1, element.ChannelCount)) element.InvalidateRows();
+        }
+    }
+
+    /// <summary>Core channel <paramref name="channel"/>'s X_Low buffer (40 slots × 32 bands, real part), for tests.</summary>
+    internal float[] LowRe(int channel) => lowRe[channel];
 
     /// <summary>Clears the decoder memory (QMF histories, W′), keeping the configuration (D11, P7).</summary>
     public void ResetMemory()

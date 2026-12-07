@@ -447,6 +447,7 @@ public sealed class AacDecoder
         Statistics.SbrBorderMismatches += report.BorderMismatches;
         Statistics.SbrUncoveredHfFrames += report.UncoveredFrames;
         Statistics.SbrUncoveredHfSlots += report.UncoveredSlots;
+        Statistics.SbrNanGuardFlushes += report.NanFlushes;
     }
 
     private void Activate(AacOutputFormat format, int coreChannels)

@@ -7,6 +7,9 @@ internal struct SbrHfReport
     public int BorderMismatches;
     public int UncoveredFrames;
     public int UncoveredSlots;
+
+    /// <summary>Output channels whose synthesised frame was not finite and was flushed (the NaN guard).</summary>
+    public int NanFlushes;
 }
 
 /// <summary>

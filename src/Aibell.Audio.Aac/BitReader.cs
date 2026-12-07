@@ -1,20 +1,46 @@
 namespace Aibell.Audio.Aac;
 
-/// <summary>MSB-first bit reader over a byte span. Reading past the end throws <see cref="AacException"/>; it never reads outside the span.</summary>
+/// <summary>
+/// MSB-first bit reader over a byte span. Reading past the end throws <see cref="AacException"/>; it never reads outside the span. A bounded reader
+/// covers [startBit, endBit) only; a soft one does not throw at the bound but sets <see cref="Overrun"/> and stops at it (the SBR payload reader,
+/// plan D8).
+/// </summary>
 internal ref struct BitReader
 {
     private readonly ReadOnlySpan<byte> data;
+    private readonly int end;
+    private readonly bool soft;
     private int position;
 
     public BitReader(ReadOnlySpan<byte> data)
     {
         this.data = data;
+        end = data.Length * 8;
         position = 0;
+    }
+
+    /// <summary>A reader over bits [<paramref name="startBit"/>, <paramref name="endBit"/>) of <paramref name="data"/>.</summary>
+    public BitReader(ReadOnlySpan<byte> data, int startBit, int endBit, bool soft)
+    {
+        if (startBit < 0 || endBit < startBit || endBit > data.Length * 8) throw new ArgumentOutOfRangeException(nameof(endBit));
+        this.data = data;
+        end = endBit;
+        this.soft = soft;
+        position = startBit;
     }
 
     public readonly int BitPosition => position;
 
-    public readonly int BitsLeft => data.Length * 8 - position;
+    /// <summary>The bit position the reader stops at.</summary>
+    public readonly int EndBit => end;
+
+    /// <summary>True once a soft reader was asked for bits past its end (the values read there are not trustworthy).</summary>
+    public bool Overrun { get; private set; }
+
+    public readonly int BitsLeft => end - position;
+
+    /// <summary>A soft reader over the next <paramref name="bits"/> bits (clipped to this reader's end), for a nested bounded syntax element.</summary>
+    public readonly BitReader Slice(int bits) => new(data, position, Math.Min(end, position + Math.Max(0, bits)), soft: true);
 
     public uint ReadBits(int count)
     {
@@ -52,7 +78,13 @@ internal ref struct BitReader
 
     public void Skip(int count)
     {
-        if (count > BitsLeft) throw new AacException("The AAC data ended inside a frame.");
+        if (count > BitsLeft)
+        {
+            if (!soft) throw new AacException("The AAC data ended inside a frame.");
+            Overrun = true;
+            position = end;
+            return;
+        }
         position += count;
     }
 

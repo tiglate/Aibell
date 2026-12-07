@@ -16,23 +16,13 @@ public sealed class RadioFormatNoticeTests
     [Test]
     public void VlcInUse_NoNotice() => Assert.That(RadioFormatNotice.For("HE-AAC", Direct, vlcInUse: true, windows: false), Is.Null);
 
-    [Test]
-    public void HeAacOnLinux_SaysVlcOrWindows()
-    {
-        RadioFormatNotice? notice = RadioFormatNotice.For("HE-AAC", Direct, vlcInUse: false, windows: false);
-        Assert.That(notice, Is.EqualTo(new RadioFormatNotice("HE-AAC", WindowsAlternative: true)));
-    }
-
-    [Test]
-    public void HeAacOnWindowsPlayedDirectly_IsNotFlaggedBecauseMediaFoundationPlaysIt() =>
-        Assert.That(RadioFormatNotice.For("HE-AAC", Direct, vlcInUse: false, windows: true), Is.Null);
-
-    [Test]
-    public void HeAacOverHls_IsFlaggedEvenOnWindowsAndOffersNoWindowsAlternative()
-    {
-        RadioFormatNotice? notice = RadioFormatNotice.For("HE-AAC", Hls, vlcInUse: false, windows: true);
-        Assert.That(notice, Is.EqualTo(new RadioFormatNotice("HE-AAC", WindowsAlternative: false)));
-    }
+    // The built-in player decodes HE-AAC now, so a catalog entry still marked HE-AAC is not flagged anywhere.
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void HeAac_IsNotFlagged(bool hls, bool windows) =>
+        Assert.That(RadioFormatNotice.For("HE-AAC", hls ? Hls : Direct, vlcInUse: false, windows: windows), Is.Null);
 
     [TestCase("Opus")]
     [TestCase("fMP4")]
@@ -46,10 +36,10 @@ public sealed class RadioFormatNoticeTests
     public void Card_ShowsTheChipAndItsTip()
     {
         RadioStation station = new(Guid.NewGuid(), "Test FM", Direct, "Pop", "", "");
-        RadioCardViewModel card = new(station, true, false, 0, RadioFormatNotice.For("HE-AAC", Direct, false, false));
+        RadioCardViewModel card = new(station, true, false, 0, RadioFormatNotice.For("Opus", Direct, false, false));
         Assert.That(card.HasNotice, Is.True);
-        Assert.That(card.NoticeText, Is.EqualTo("HE-AAC · needs VLC"));
-        Assert.That(card.NoticeTip, Does.Contain("Windows").And.Contain("VLC"));
+        Assert.That(card.NoticeText, Is.EqualTo("Opus · needs VLC"));
+        Assert.That(card.NoticeTip, Does.Contain("VLC"));
         Assert.That(new RadioCardViewModel(station, true, false, 0).HasNotice, Is.False);
     }
 }

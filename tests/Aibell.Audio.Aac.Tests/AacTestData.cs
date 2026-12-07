@@ -53,10 +53,11 @@ internal static class AacTestData
     /// <summary>
     /// Regroups single-block ADTS frames into frames of <paramref name="perFrame"/> raw data blocks each (the last frame may hold fewer),
     /// with CRC protection when asked (block positions, header CRC and a CRC after every block, computed with the library's CRC code).
+    /// <paramref name="alterCrc"/> may change a block's CRC (frame index, block index, computed CRC → stored CRC) to simulate damage.
     /// </summary>
-    internal static List<byte[]> Regroup(List<byte[]> frames, int perFrame, bool crc)
+    internal static List<byte[]> Regroup(List<byte[]> frames, int perFrame, bool crc, Func<int, int, ushort, ushort>? alterCrc = null)
     {
-        AacDecoder decoder = new();
+        AacDecoder decoder = new() { SbrHandling = SbrHandling.CoreOnly };
         List<byte[]> result = [];
         for (int first = 0; first < frames.Count; first += perFrame)
         {
@@ -71,6 +72,7 @@ internal static class AacTestData
                 if (!crc || blocks.Count == 1) continue;
                 decoder.Decode(2, (head[2] >> 2) & 15, (head[2] & 1) << 2 | head[3] >> 6, block);
                 ushort blockCrc = AdtsCrc.ComputeBlock(block, decoder.ProtectedRanges);
+                if (alterCrc is not null) blockCrc = alterCrc(result.Count, positions.Count - 1, blockCrc);
                 body.WriteByte((byte)(blockCrc >> 8));
                 body.WriteByte((byte)blockCrc);
             }
@@ -88,6 +90,7 @@ internal static class AacTestData
                 body.ToArray().CopyTo(frame, headerLength);
                 decoder.Decode(2, (head[2] >> 2) & 15, (head[2] & 1) << 2 | head[3] >> 6, blocks[0]);
                 ushort single = AdtsCrc.Compute(frame, headerLength, decoder.ProtectedRanges);
+                if (alterCrc is not null) single = alterCrc(result.Count, 0, single);
                 frame[7] = (byte)(single >> 8);
                 frame[8] = (byte)single;
             }

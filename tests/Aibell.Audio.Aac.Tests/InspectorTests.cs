@@ -41,8 +41,22 @@ public sealed class InspectorTests
         byte[] stream = [.. Enumerable.Range(0, 6).SelectMany(_ => AacTestData.FillFrame(13, samplingIndex: 6))];
         AacStreamInfo info = AacStreamInspector.Inspect(stream);
         Assert.That(info.Sbr, Is.True);
+        Assert.That(info.IsDecodable, Is.True, "HE-AAC is decoded by the managed decoder");
+        Assert.That((info.OutputSampleRate, info.OutputChannels), Is.EqualTo((2 * info.SampleRate, info.Channels == 1 ? 2 : info.Channels)));
+        Assert.That(info.ToString(), Does.Contain("SBR").And.Contain("→"));
+    }
+
+    [Test]
+    public void Inspect_HeStreamWithADamagedCore_IsNotDecodable()
+    {
+        List<byte[]> he = HeStreams.He("rate_24000_mono");
+        int k = HeStreams.FirstLongSce(he, 0);
+        Assume.That(k, Is.LessThan(4), "the damaged frame must be among the inspected ones");
+        AacStreamInfo info = AacStreamInspector.Inspect(HeStreams.Join(he.Select((f, i) => i == k ? HeStreams.DamageMaxSfb(f) : f)));
+        Assert.That(info.Sbr, Is.True);
+        Assert.That(info.Problem, Is.Not.Null);
         Assert.That(info.IsDecodable, Is.False);
-        Assert.That(info.ToString(), Does.Contain("SBR"));
+        Assert.That(AacStreamInspector.Inspect(HeStreams.Join(he)).IsDecodable, Is.True, "the same stream undamaged");
     }
 
     [Test]
@@ -54,14 +68,16 @@ public sealed class InspectorTests
     }
 
     [Test]
-    public void Decoder_RejectsSbrByDefaultAndDecodesTheCoreWhenAsked()
+    public void Decoder_DecodesSbrByDefault_RejectsOrDecodesTheCoreWhenAsked()
     {
         byte[] frame = AacTestData.FillFrame(13);
         Assert.That(AdtsHeader.TryParse(frame, out AdtsHeader header), Is.True);
-        AacDecoder strict = new();
+        Assert.That(new AacDecoder().SbrHandling, Is.EqualTo(SbrHandling.Decode));
+        Assert.That(() => new AacDecoder().Decode(header, frame.AsSpan(7)), Throws.Nothing);
+        AacDecoder strict = new() { SbrHandling = SbrHandling.Reject };
         Assert.Throws<AacUnsupportedException>(() => strict.Decode(header, frame.AsSpan(7)));
         Assert.That(strict.SbrSignaled, Is.True);
-        AacDecoder lenient = new() { RejectSbr = false };
+        AacDecoder lenient = new() { SbrHandling = SbrHandling.CoreOnly };
         Assert.That(lenient.Decode(header, frame.AsSpan(7)), Is.EqualTo(1024));
         // A plain fill element is fine.
         byte[] plain = AacTestData.FillFrame(0);

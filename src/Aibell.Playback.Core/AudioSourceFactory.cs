@@ -74,7 +74,7 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
         }
         catch (NotSupportedException) when (OperatingSystem.IsWindows() && !hls)
         {
-            // The managed AAC decoder refused (HE-AAC, ...); Media Foundation may still know the stream.
+            // The managed AAC decoder refused (AAC Main prediction, SSR, LTP, ...); Media Foundation may still know the stream.
             stream.Dispose();
             return await Task.Run(() => OpenMediaFoundation(location, sampleRate), cancellationToken).ConfigureAwait(false);
         }

@@ -41,6 +41,18 @@ internal sealed class HuffmanDecoder
         }
     }
 
+    /// <summary>Like <see cref="Decode"/>, but an invalid codeword returns false instead of throwing (the reader is not advanced).</summary>
+    public bool TryDecode(ref BitReader reader, out int symbol)
+    {
+        uint window = reader.Peek(RootBits + subBits);
+        int entry = root[(int)(window >> subBits)];
+        if (entry < 0) entry = subtables[entry & 0x7fffffff][(int)(window & ((1u << subBits) - 1))];
+        symbol = entry & 0xffff;
+        if (entry == 0) return false;
+        reader.Skip(entry >> 16);
+        return true;
+    }
+
     public int Decode(ref BitReader reader)
     {
         uint window = reader.Peek(RootBits + subBits);

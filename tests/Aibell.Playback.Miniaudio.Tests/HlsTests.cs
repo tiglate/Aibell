@@ -56,6 +56,27 @@ public sealed class HlsPlaylistParserTests
         Assert.That(HlsPlaylistParser.ChooseVariant(master).Uri.AbsolutePath, Is.EqualTo("/live/mp3-96.m3u8"));
     }
 
+    // P56/P57: HE-AAC v1 (mp4a.40.5) ranks with AAC-LC, so the lower bandwidth wins; HE-AAC v2 (mp4a.40.29) stays last until parametric
+    // stereo is decoded; MP3 still comes first; a combined CODECS list with any mp4a.40.2 ranks as AAC.
+    [TestCase("#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\"\nlc.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=48000,CODECS=\"mp4a.40.5\"\nhe.m3u8\n", "/live/he.m3u8")]
+    [TestCase("#EXT-X-STREAM-INF:BANDWIDTH=48000,CODECS=\"mp4a.40.5\"\nhe.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=32000,CODECS=\"mp4a.40.29\"\nhev2.m3u8\n", "/live/he.m3u8")]
+    [TestCase("#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.34\"\nmp3.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=48000,CODECS=\"mp4a.40.5\"\nhe.m3u8\n", "/live/mp3.m3u8")]
+    [TestCase("#EXT-X-STREAM-INF:BANDWIDTH=48000,CODECS=\"mp4a.40.5,mp4a.40.2\"\nboth.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=96000,CODECS=\"mp4a.40.2\"\nlc.m3u8\n", "/live/both.m3u8")]
+    public void ChooseVariant_RanksHeAacV1WithLc_AndV2Last(string variants, string expected)
+    {
+        HlsMasterPlaylist master = (HlsMasterPlaylist)HlsPlaylistParser.Parse("#EXTM3U\n" + variants, Base);
+        Assert.That(HlsPlaylistParser.ChooseVariant(master).Uri.AbsolutePath, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ChooseVariant_VideoVariantsAndAnHeAacV2Rendition_UseTheRendition()
+    {
+        HlsMasterPlaylist master = (HlsMasterPlaylist)HlsPlaylistParser.Parse(
+            "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Main\",URI=\"audio.m3u8\"\n" +
+            "#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS=\"avc1.4d401f,mp4a.40.29\",RESOLUTION=1280x720,AUDIO=\"a\"\nv720.m3u8\n", Base);
+        Assert.That(HlsPlaylistParser.ChooseVariant(master).Uri.AbsolutePath, Is.EqualTo("/live/audio.m3u8"));
+    }
+
     [Test]
     public void ChooseVariant_NoAudioOnlyVariant_UsesAnAudioRenditionThenLowestBandwidth()
     {

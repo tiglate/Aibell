@@ -209,11 +209,45 @@ public sealed class AacPlaybackTests
     }
 
     [Test]
-    public void Source_HeAacIsRefusedUpFrontWithTheChooseVlcMessage()
+    public void Source_HeAacPlaysByDefault_AndRejectStillRefusesWithTheChooseVlcMessage()
     {
-        byte[] sbr = Concat(Enumerable.Range(0, 8).Select(_ => AacTestData.FillFrame(13, samplingIndex: 6)));
-        NotSupportedException? failure = Assert.Throws<NotSupportedException>(() => AacPcmSource.TryOpen(new MemoryStream(sbr), 48000));
+        byte[] he = HeStreams.Join(HeStreams.He("rate_24000_mono"));
+        using (AacPcmSource source = AacPcmSource.TryOpen(new MemoryStream(he), 48000)!)
+        {
+            (long played, _) = Drain(source);
+            Assert.That(played, Is.GreaterThan(4 * 2048));
+            Assert.That(source.Statistics.SbrFrames, Is.Positive);
+        }
+        NotSupportedException? failure = Assert.Throws<NotSupportedException>(() => AacPcmSource.TryOpen(new MemoryStream(he), 48000, sbrHandling: SbrHandling.Reject));
         Assert.That(failure!.Message, Does.Contain("HE-AAC").And.Contain("Choose VLC"));
+    }
+
+    private static List<byte[]> HeFrames(string name)
+    {
+        byte[] data = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he-synthetic", name + ".aac"));
+        List<byte[]> frames = [];
+        AdtsFrameReader reader = new();
+        data.CopyTo(reader.GetWriteBuffer());
+        reader.Advance(data.Length);
+        reader.Complete();
+        while (reader.TryRead(out _, out _)) frames.Add(reader.LastFrame.ToArray());
+        return frames;
+    }
+
+    [TestCase("implicit_24k_mono", 1)]
+    [TestCase("implicit_24k_mono", 4)]
+    [TestCase("implicit_late_24k_mono", 4)]
+    public void Source_HeAacInDecodeMode_PlaysAtTwiceTheCoreRate(string name, int blocksPerFrame)
+    {
+        // Prime pushes 3 frames × 4 raw blocks × 2048 samples, also into a resampler created while the stream was still LC.
+        List<byte[]> frames = HeFrames(name);
+        byte[] data = Concat(blocksPerFrame == 1 ? frames : AacTestData.Regroup(frames, blocksPerFrame, false));
+
+        using AacPcmSource source = AacPcmSource.TryOpen(new MemoryStream(data), 48000, null, AacContainer.Adts, SbrHandling.Decode)!;
+        (long played, float peak) = Drain(source);
+
+        Assert.That(peak, Is.GreaterThan(0.01f));
+        Assert.That(played, Is.InRange((frames.Count - 2) * 2048L, frames.Count * 2048L));
     }
 
     [Test]
@@ -476,11 +510,12 @@ public sealed class AacPlaybackTests
     }
 
     [Test]
-    public async Task Hls_MasterPlaylistWithHeAacAndLcVariants_ChoosesLc()
+    public async Task Hls_MasterPlaylistWithHeAacAndLcVariants_ChoosesTheCheaperHeAac()
     {
-        List<byte[]> frames = Frames("long_sweep_44k_stereo");
+        // P56: HE-AAC v1 ranks with AAC-LC, so the lower bandwidth wins; only the HE variant's playlist exists.
+        List<byte[]> frames = [.. Enumerable.Range(0, 4).SelectMany(_ => HeStreams.He("rate_22050_mono"))];
         server.Map("/m/master.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=32000,CODECS=\"mp4a.40.5\"\nhe.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\"\nlc.m3u8\n");
-        server.Map("/m/lc.m3u8", Playlist([0]));
+        server.Map("/m/he.m3u8", Playlist([0]));
         server.Map("/m/seg0.ts", TestMpegTs.Mux(frames));
 
         using IPcmSource source = await new AudioSourceFactory(client, Fast).OpenAsync(server.Address("m/master.m3u8"), 44100, CancellationToken.None);
@@ -499,14 +534,14 @@ public sealed class AacPlaybackTests
     }
 
     [Test]
-    public async Task Hls_HeAacTransportStream_IsRefusedWithTheChooseVlcMessage()
+    public async Task Hls_HeAacTransportStream_Plays()
     {
-        List<byte[]> sbr = [.. Enumerable.Range(0, 10).Select(_ => AacTestData.FillFrame(13, samplingIndex: 6))];
+        List<byte[]> he = [.. Enumerable.Range(0, 4).SelectMany(_ => HeStreams.He("rate_22050_mono"))];
         server.Map("/he/index.m3u8", Playlist([0]));
-        server.Map("/he/seg0.ts", TestMpegTs.Mux(sbr));
+        server.Map("/he/seg0.ts", TestMpegTs.Mux(he));
 
-        await Assert.ThatAsync(() => new AudioSourceFactory(client, Fast).OpenAsync(server.Address("he/index.m3u8"), 44100, CancellationToken.None),
-            Throws.TypeOf<NotSupportedException>().With.Message.Contains("HE-AAC").And.Message.Contains("Choose VLC"));
+        using IPcmSource source = await new AudioSourceFactory(client, Fast).OpenAsync(server.Address("he/index.m3u8"), 44100, CancellationToken.None);
+        Assert.That(Drain(source).Frames, Is.GreaterThan((he.Count - 2) * 2048L));
     }
 
     [Test]
@@ -544,23 +579,15 @@ public sealed class AacPlaybackTests
     }
 
     [Test]
-    public async Task Engine_HeAacStream_FaultsWithTheChooseVlcMessage()
+    public async Task Engine_HeAacStream_PlaysToTheEnd()
     {
-        server.Map("/radio-he", Concat(Enumerable.Range(0, 12).Select(_ => AacTestData.FillFrame(13, samplingIndex: 6))));
+        server.Map("/radio-he", HeStreams.Join(Enumerable.Range(0, 3).SelectMany(_ => HeStreams.He("rate_24000_mono"))));
         using var engine = NewEngine(client);
         await engine.LoadAsync(TrackFor(server.Address("radio-he"), 1));
 
-        try { await engine.PlayAsync(); }
-        catch (Exception) { /* reported by the call or by the state */ }
+        await engine.PlayAsync();
 
-        if (OperatingSystem.IsWindows())
-        {
-            // Windows hands a stream the managed decoder refuses to Media Foundation, which plays it, so nothing tells the user to choose VLC.
-            PlaybackSnapshot played = await WaitForAsync(engine, state => state.Status is PlaybackStatus.Ended or PlaybackStatus.Faulted, 8);
-            Assert.That(played.Error ?? "", Does.Not.Contain("Choose VLC"));
-            return;
-        }
-        PlaybackSnapshot faulted = await WaitForAsync(engine, state => state.Status == PlaybackStatus.Faulted, 8);
-        Assert.That(faulted.Error, Does.Contain("HE-AAC").And.Contain("Choose VLC"));
+        PlaybackSnapshot ended = await WaitForAsync(engine, state => state.Status is PlaybackStatus.Ended or PlaybackStatus.Faulted, 15);
+        Assert.That(ended.Status, Is.EqualTo(PlaybackStatus.Ended), ended.Error);
     }
 }

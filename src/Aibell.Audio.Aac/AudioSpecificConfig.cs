@@ -1,37 +1,133 @@
 namespace Aibell.Audio.Aac;
 
 /// <summary>
-/// The parts of an MPEG-4 AudioSpecificConfig (ISO/IEC 14496-3, subclause 1.6.2.1) that the decoder needs. <see cref="Parse"/> throws
-/// <see cref="NotSupportedException"/> for configurations it cannot play (HE-AAC, other object types, 960-sample frames, a program config element).
+/// The AudioSpecificConfig of ISO/IEC 14496-3 subclause 1.6.2.1 (Table 1.15) for an AAC-LC or AAC Main core, with the SBR and PS signalling of
+/// HE-AAC: the leading form (object type 5 or 29 first) and the backward-compatible tail (sync 0x2B7, then 0x548 for PS).
 /// </summary>
+/// <remarks>
+/// <para>Compatibility departures, recorded in docs/modernization/aac-he.md and docs/he-aac-sbr-plan.md §1.2-§1.4:</para>
+/// <list type="bullet">
+/// <item>Errata D1: the tail is looked for bit by bit (first 0x2B7 wins) from the end of the complete GASpecificConfig, not only at the ISO
+/// position; <see cref="ExtensionSearchOffsetBits"/> is the number of bits skipped. Only with a known ASC length (P44).</item>
+/// <item>Errata D3: a core rate given by the 24-bit escape is refused, even when it equals an indexed rate (ISO would map it to nominal tables).</item>
+/// <item>P40: a present explicit extension rate must equal the core rate or twice it; P41: literal 0 and the reserved indices 13 and 14 are damaged.</item>
+/// <item>P45: 0x548 is read only positionally, as the child of a positive SBR extension; an explicit SBR-off keeps PS off.</item>
+/// <item>P46: a tail extension of object type 22 (ER BSAC) is refused; P47: a recognised tail that does not fit the ASC length is damaged.</item>
+/// </list>
+/// </remarks>
 internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, int SampleRate, int ChannelConfiguration)
 {
-    public static AudioSpecificConfig Parse(ReadOnlySpan<byte> data)
+    private const int SbrObjectType = 5;
+    private const int PsObjectType = 29;
+    private const int BsacObjectType = 22;
+    private const uint SbrSyncExtension = 0x2B7;
+    private const uint PsSyncExtension = 0x548;
+
+    /// <summary>The object type of the AAC core: <see cref="ObjectType"/> unless the leading object type is 5 or 29.</summary>
+    public int CoreObjectType { get; init; } = ObjectType;
+
+    /// <summary>True when SBR is signalled present, false when it is signalled absent, null when only implicit signalling can tell.</summary>
+    public bool? Sbr { get; init; }
+
+    /// <summary>True when PS is signalled present, false when it is signalled absent (or SBR is off), null when undeclared.</summary>
+    public bool? Ps { get; init; }
+
+    /// <summary>The signalled extension sampling frequency index (15 for a 24-bit literal rate), or -1 without an SBR extension.</summary>
+    public int ExtensionSamplingIndex { get; init; } = -1;
+
+    /// <summary>The SBR output rate signalled by the extension, or 0 without an SBR extension.</summary>
+    public int ExtensionSamplingRate { get; init; }
+
+    /// <summary>The bits skipped before the tail's 0x2B7 (0 at the ISO position, Errata D1), or -1 when no tail marker was found.</summary>
+    public int ExtensionSearchOffsetBits { get; init; } = -1;
+
+    /// <summary>True for the leading form (object type 5 or 29 first), false for the tail form or no explicit SBR (Errata D2).</summary>
+    public bool LeadingSbrAot => ObjectType is SbrObjectType or PsObjectType;
+
+    /// <summary>The output rate the configuration commits to: the extension rate with explicit SBR, otherwise the core rate (implicit SBR may still double it).</summary>
+    public int OutputSampleRate => Sbr == true ? ExtensionSamplingRate : SampleRate;
+
+    public int Channels => ChannelConfiguration == 7 ? 8 : ChannelConfiguration;
+
+    /// <summary>
+    /// Parses <paramref name="data"/>. <paramref name="bitLength"/> is the ASC length in bits (MP4: 8 × the DecoderSpecificInfo size); without it the
+    /// tail is not looked for. Throws <see cref="NotSupportedException"/> for what the decoder cannot play and <see cref="InvalidDataException"/>
+    /// for a damaged configuration.
+    /// </summary>
+    public static AudioSpecificConfig Parse(ReadOnlySpan<byte> data, int? bitLength = null)
     {
+        int limit = bitLength ?? data.Length * 8;
+        ArgumentOutOfRangeException.ThrowIfNegative(limit, nameof(bitLength));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, data.Length * 8, nameof(bitLength));
         try
         {
-            BitReader reader = new(data);
-            int objectType = (int)reader.ReadBits(5);
-            if (objectType == 31) objectType = 32 + (int)reader.ReadBits(6);
-            int samplingIndex = (int)reader.ReadBits(4);
+            Reader reader = new(data, limit);
+            int objectType = reader.ReadObjectType();
+            int samplingIndex = (int)reader.Read(4);
             if (samplingIndex == 15) throw new NotSupportedException("The AAC stream uses an explicit sampling rate.");
-            int channels = (int)reader.ReadBits(4);
-            if (objectType is 5 or 29) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
-            if (objectType is not (1 or 2)) throw new NotSupportedException($"AAC object type {objectType} is not supported.");
+            int channels = (int)reader.Read(4);
+            int coreType = objectType;
+            bool? sbr = null, ps = null;
+            int extensionIndex = -1, extensionRate = 0;
+            if (objectType is SbrObjectType or PsObjectType)
+            {
+                sbr = true;
+                if (objectType == PsObjectType) ps = true;
+                (extensionIndex, extensionRate) = reader.ReadExtensionRate();
+                coreType = reader.ReadObjectType();
+                if (coreType is not (1 or 2)) throw new NotSupportedException($"AAC object type {coreType} is not supported as the HE-AAC core.");
+            }
+            else if (objectType is not (1 or 2))
+            {
+                throw new NotSupportedException($"AAC object type {objectType} is not supported.");
+            }
             if (samplingIndex > 11) throw new NotSupportedException("This AAC sampling rate is not supported.");
             if (channels is 0 or > 7) throw new NotSupportedException("This AAC channel configuration is not supported.");
+            // GASpecificConfig (subclause 4.4.1, Table 4.1) for object types 1 and 2.
             if (reader.ReadFlag()) throw new NotSupportedException("AAC frames of 960 samples are not supported.");
             if (reader.ReadFlag()) throw new NotSupportedException("Scalable AAC is not supported.");
-            reader.ReadBit(); // extensionFlag
-            // An explicit backward compatible extension follows the core configuration (SBR: 0x2b7, then the object type 5 and sbrPresentFlag; PS: 0x548).
-            // Some encoders write the SBR extension with the flag cleared, which is plain AAC-LC.
-            if (reader.BitsLeft >= 16)
+            if (reader.ReadFlag()) reader.Read(1); // extensionFlag, then extensionFlag3
+
+            int searchOffset = -1;
+            if (sbr is null && bitLength is not null)
             {
-                uint sync = reader.ReadBits(11);
-                if (sync == 0x548) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
-                if (sync == 0x2b7 && (reader.ReadBits(5) != 5 || reader.BitsLeft >= 1 && reader.ReadFlag())) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
+                int start = reader.Position;
+                while (reader.BitsLeft >= 16)
+                {
+                    if (reader.Peek(11) != SbrSyncExtension)
+                    {
+                        reader.Read(1);
+                        continue;
+                    }
+                    searchOffset = reader.Position - start;
+                    reader.Read(11);
+                    int extensionType = reader.ReadObjectType();
+                    if (extensionType == BsacObjectType) throw new NotSupportedException("The AAC configuration declares an unsupported extension (object type 22).");
+                    if (extensionType != SbrObjectType) break;
+                    if (!reader.ReadFlag())
+                    {
+                        sbr = ps = false;
+                        break;
+                    }
+                    sbr = true;
+                    (extensionIndex, extensionRate) = reader.ReadExtensionRate();
+                    if (reader.BitsLeft >= 12 && reader.Read(11) == PsSyncExtension) ps = reader.ReadFlag();
+                    break;
+                }
             }
-            return new AudioSpecificConfig(objectType, samplingIndex, SamplingRates.FromIndex(samplingIndex), channels);
+
+            int coreRate = SamplingRates.FromIndex(samplingIndex);
+            if (sbr == true && extensionRate != coreRate && extensionRate != 2 * coreRate)
+                throw new NotSupportedException($"The HE-AAC extension sampling rate {extensionRate} Hz is not supported with a {coreRate} Hz core.");
+            return new AudioSpecificConfig(objectType, samplingIndex, coreRate, channels)
+            {
+                CoreObjectType = coreType,
+                Sbr = sbr,
+                Ps = ps,
+                ExtensionSamplingIndex = extensionIndex,
+                ExtensionSamplingRate = extensionRate,
+                ExtensionSearchOffsetBits = searchOffset
+            };
         }
         catch (AacException exception)
         {
@@ -39,6 +135,37 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
         }
     }
 
-    /// <summary>Channels the configuration describes (configuration 7 is 7.1).</summary>
-    public int Channels => ChannelConfiguration == 7 ? 8 : ChannelConfiguration;
+    /// <summary>A bit reader bounded by the logical ASC length: a field that does not fit is damaged configuration (P47).</summary>
+    private ref struct Reader(ReadOnlySpan<byte> data, int limit)
+    {
+        private BitReader bits = new(data);
+
+        public readonly int Position => bits.BitPosition;
+
+        public readonly int BitsLeft => limit - bits.BitPosition;
+
+        public readonly uint Peek(int count) => bits.Peek(count);
+
+        public uint Read(int count)
+        {
+            if (count > BitsLeft) throw new AacException("The AAC configuration ended inside a field.");
+            return bits.ReadBits(count);
+        }
+
+        public bool ReadFlag() => Read(1) != 0;
+
+        public int ReadObjectType()
+        {
+            int type = (int)Read(5);
+            return type == 31 ? 32 + (int)Read(6) : type;
+        }
+
+        public (int Index, int Rate) ReadExtensionRate()
+        {
+            int index = (int)Read(4);
+            int rate = index == 15 ? (int)Read(24) : index is 13 or 14 ? 0 : SamplingRates.FromIndex(index);
+            if (rate == 0) throw new AacException("The SBR extension sampling rate is reserved or zero.");
+            return (index, rate);
+        }
+    }
 }

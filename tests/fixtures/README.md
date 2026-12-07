@@ -20,3 +20,36 @@ Generate the media corpus with `tests/fixtures/generate-media.sh`. The synthesiz
 The original PNG artwork fixture also has a JPEG variant for embedded-image
 round-trip coverage. Regenerate it with:
 `ffmpeg -i artwork/cover.png -frames:v 1 -q:v 3 -y artwork/cover.jpg`.
+
+## HE-AAC (SBR) fixtures and oracles
+
+`aac-he/` holds short fdkaac encodes made by `generate-aac-he.sh` from synthetic signals (no third-party recordings). `aac-he-synthetic/`
+holds LC streams with injected SBR payloads. fdkaac and libfdk-aac (an upstream build pointed to by `AIBELL_FDK_LIB`) are development
+tools only: nothing from them is linked into Aibell or shipped, apart from these encoded test signals.
+
+**Oracle licensing (Q7).** The SBR gates compare against ffmpeg's `aac` and `aac_fixed` decoders, and may use GStreamer `faad`, run as
+external processes on the fixtures at test time (`OracleHarness`). They are black boxes: no source, tables or reference PCM from them is
+stored in the repository, and the tests are skipped when ffmpeg is absent. No GPL code or data enters the repository.
+
+### G31 corpus measurement (2026-12-06)
+
+`scripts/g31-corpus.sh` encodes a throwaway corpus (not committed) and runs the env-gated `G31CorpusTests` over it: 96 fdkaac HE-AAC ADTS
+streams of 10 s (pink noise, a sweep, clicks and a mixed tone/noise signal; 32, 44.1 and 48 kHz; mono and stereo; 24, 32, 48 and 64 kbit/s),
+19,648 AUs. Native encoder transitions only; artificial splices were not measured. The per-stream cadence figures (header count, HF
+return mean and maximum) changed only with the sample rate and signal: bitrate and channel count did not move them, so they rest on about
+12 distinct configurations, not 96.
+
+| Metric | Result |
+|---|---|
+| (a) header AUs with df_env[0] = df_noise[0] = 0 on every channel | 1,982 of 1,982 (100 %); fdkaac sends a header every 8-11 AUs |
+| (b) AUs until HF returns after a cut at every AU (Reset, two AUs of pre-roll, P28) | mean 2.77, max 9, over 18,880 cuts; 480 cuts near the end of a stream reached it before the next header |
+| (c) coupling switches | 0 (fdkaac kept one coupling mode per stream) |
+| (d) count-changing header resets | 0 |
+| (c + d) time-coded rows the decoder could not apply (`NoDeltaHistory`) | 1, right after a range failure (below) |
+| (e) restoring AUs whose first border is past slot 0 | 2,076 (the clicks streams; the restoring AU still renders HF) |
+
+Four native stereo sweep streams (32 kHz 32 kbit/s, 44.1 kHz 64 kbit/s, 48 kHz 48 and 64 kbit/s) each carry one AU whose time-coded envelope
+leaves 0-127 (`EnvelopeRange`, Errata D10). ffmpeg's float and fixed decoders drop HF at the same AU of the 48 kHz 64 kbit/s stream. After
+it, P28 restores HF from the next frequency-coded rows (two AUs later there) while ffmpeg waits for the next header (nine AUs later): with
+the Aibell policy the band returns about 0.3 s earlier. The longest wait for HF after a cut was 8 AUs at a 16 kHz core (0.51 s), 7 at
+22.05 kHz (0.33 s) and 9 at 24 kHz (0.38 s).

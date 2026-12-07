@@ -1,0 +1,366 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace Aibell.Audio.Aac;
+
+/// <summary>
+/// The SBR stage after the AAC core (ISO/IEC 14496-3 4.6.18, Figure 4.47 p723), allocated when a format with SBR is committed. Every core channel,
+/// including LFE, non-SBR and missing (zeroed) channels, goes through the 32-band analysis; each output channel has its own synthesis bank of the
+/// output mode (P23). A core channel owned by a single-channel element with accepted data this frame gets HF generation and adjustment
+/// (<see cref="SbrHfChannel"/>), and so do both channels of a channel pair; every other channel takes the upsample-only path: X(k, l) =
+/// X_Low(k, l + t_HFAdj) for k &lt; 32, zero above (after the previous frame's overlap, P33).
+/// </summary>
+/// <remarks>
+/// <para>X_Low holds 40 slots: slots 0..7 are the last 8 analysis slots of the previous frame (W′), slots 8..39 this frame's W (p719-720).
+/// Reading X from X_Low at slot l + 2 adds 6 slots (384 output samples) to the banks' own 578-sample round trip: 962 in all, the dual-rate delay
+/// of Table 1.27.</para>
+/// <para>This is the single site of the 16-bit scale (plan §3.1): ×32768 on the analysis input, ÷32768 on the synthesis output. Dual mono
+/// (D15) feeds both output banks from the core channel's X, without copying PCM, so PS can later give each its own X.</para>
+/// </remarks>
+internal sealed class SbrProcessor
+{
+    /// <summary>Owner slots of SBR elements: channel elements by first output channel (0-7), independent couplings after them (8-11).</summary>
+    public const int ElementSlots = 12;
+
+    private const int Slots = 32;
+    private const int LowSlots = Slots + SbrConstants.HfGenerationOffset;
+    private const int AnalysisBands = QmfAnalysis32.Bands;
+    private const int MaxSynthesisBands = QmfSynthesis64.Bands;
+    private const float InputScale = 32768f;
+    private const float OutputScale = 1f / 32768f;
+
+    private readonly int coreChannels;
+    private readonly int outputChannels;
+    private readonly int[] sourceOf;
+    private readonly QmfAnalysis32[] analysis;
+    private readonly float[][] lowRe;
+    private readonly float[][] lowIm;
+    private readonly SbrHfChannel[] hf;
+    private readonly QmfSynthesis64[]? synthesis64;
+    private readonly QmfSynthesis32[]? synthesis32;
+    private readonly int synthesisBands;
+    private readonly float[][] outputs;
+    private readonly float[] xRe = new float[MaxSynthesisBands];
+    private readonly float[] xIm = new float[MaxSynthesisBands];
+    private readonly float[] scaled = new float[Slots];
+    private readonly float[] synthesised = new float[MaxSynthesisBands];
+    private readonly SbrElement?[] elements = new SbrElement?[ElementSlots];
+
+    public SbrProcessor(AacOutputFormat format, int coreChannels)
+    {
+        if (!format.SbrActive) throw new ArgumentException("The SBR stage needs an SBR output format.", nameof(format));
+        Format = format;
+        // The table grid is 2 × the core rate whatever the output mode (Errata C4, P43).
+        GridRate = 2 * format.CoreRate;
+        this.coreChannels = coreChannels;
+        outputChannels = format.OutputChannels;
+        sourceOf = new int[outputChannels];
+        if (coreChannels == 1 && outputChannels == 2) Ps = new PsState();
+        // Dual mono (D15): a mono core feeds both output channels; otherwise output channel c is core channel c.
+        for (int c = 0; c < outputChannels; c++) sourceOf[c] = Math.Min(c, coreChannels - 1);
+        analysis = new QmfAnalysis32[coreChannels];
+        lowRe = new float[coreChannels][];
+        lowIm = new float[coreChannels][];
+        hf = new SbrHfChannel[coreChannels];
+        for (int c = 0; c < coreChannels; c++)
+        {
+            analysis[c] = new QmfAnalysis32();
+            hf[c] = new SbrHfChannel();
+            lowRe[c] = new float[LowSlots * AnalysisBands];
+            lowIm[c] = new float[LowSlots * AnalysisBands];
+        }
+        // Every output channel, LFE included, uses the bank of the output mode (D15, P23): 64 bands at twice the core rate, or the lower 32
+        // bands at the core rate (equal-rate SBR, Errata C10).
+        bool downsampled = format.Mode == SbrOutputMode.Downsampled;
+        synthesisBands = downsampled ? QmfSynthesis32.Bands : QmfSynthesis64.Bands;
+        if (downsampled) synthesis32 = new QmfSynthesis32[outputChannels];
+        else synthesis64 = new QmfSynthesis64[outputChannels];
+        outputs = new float[outputChannels][];
+        for (int c = 0; c < outputChannels; c++)
+        {
+            if (downsampled) synthesis32![c] = new QmfSynthesis32();
+            else synthesis64![c] = new QmfSynthesis64();
+            outputs[c] = new float[format.OutputFrameLength];
+        }
+    }
+
+    public AacOutputFormat Format { get; }
+
+    /// <summary>The PS state when a mono core is output as stereo (one eligible SCE with PS not explicitly off, P25, D15); null otherwise.</summary>
+    public PsState? Ps { get; }
+
+    public int CoreChannels => coreChannels;
+
+    /// <summary>Whether the 32-band bank synthesises at the core rate (equal-rate SBR).</summary>
+    public bool Downsampled => synthesis32 is not null;
+
+    /// <summary>FsSBR of the frequency tables: twice the core rate.</summary>
+    public int GridRate { get; }
+
+    /// <summary>The header and table state of the SBR element owned by <paramref name="slot"/>, created on first use (at most 12, at activation time scale).</summary>
+    public SbrElement Element(int slot) => elements[slot] ??= new SbrElement();
+
+    public ReadOnlySpan<float> Output(int channel) => outputs[channel];
+
+    /// <summary>The HF state of core channel <paramref name="channel"/>, for tests.</summary>
+    internal SbrHfChannel Hf(int channel) => hf[channel];
+
+    /// <summary>
+    /// Runs one AAC frame (1024 core samples per channel in ±1) through analysis, HF generation and adjustment where an element has accepted
+    /// data, and synthesis. The report says how many channels had HF.
+    /// </summary>
+    public SbrHfReport Process(float[][] core)
+    {
+        int history = SbrConstants.HfGenerationOffset * AnalysisBands;
+        for (int c = 0; c < coreChannels; c++)
+        {
+            float[] re = lowRe[c], im = lowIm[c];
+            // W′: the last 8 slots of the previous frame become slots 0..7.
+            Array.Copy(re, Slots * AnalysisBands, re, 0, history);
+            Array.Copy(im, Slots * AnalysisBands, im, 0, history);
+            float[] input = core[c];
+            QmfAnalysis32 bank = analysis[c];
+            for (int l = 0; l < Slots; l++)
+            {
+                for (int i = 0; i < Slots; i++) scaled[i] = input[l * Slots + i] * InputScale;
+                int at = history + l * AnalysisBands;
+                bank.Process(scaled, re.AsSpan(at, AnalysisBands), im.AsSpan(at, AnalysisBands));
+            }
+        }
+
+        // HF for every channel of an element with accepted data (an SCE its slot, a CPE its slot and the next); every other core channel
+        // (LFE, a channel element without data, a missing element) takes the fallback path (P23).
+        SbrHfReport report = default;
+        for (int c = 0; c < coreChannels; c++)
+        {
+            SbrElement? element = c < 8 ? elements[c] : null;
+            if (element is { Accepted: true, HeaderSeen: true } && c + element.ChannelCount <= coreChannels)
+            {
+                for (int e = 0; e < element.ChannelCount; e++)
+                {
+                    hf[c + e].Run(lowRe[c + e], lowIm[c + e], element.Tables, element.Header, element.Channels[e], element.PendingReset, ref report);
+                }
+                element.PendingReset = false;
+                c += element.ChannelCount - 1;
+            }
+            else hf[c].Fallback();
+        }
+
+        for (int l = 0; l < Slots; l++)
+        {
+            int previousSource = -1;
+            for (int oc = 0; oc < outputChannels; oc++)
+            {
+                int source = sourceOf[oc];
+                if (source != previousSource)
+                {
+                    hf[source].Compose(l, lowRe[source], lowIm[source], xRe, xIm);
+                    previousSource = source;
+                }
+                if (synthesis64 is not null) synthesis64[oc].Process(xRe, xIm, synthesised);
+                else synthesis32![oc].Process(xRe, xIm, synthesised);
+                int bands = synthesisBands;
+                Span<float> destination = outputs[oc].AsSpan(l * bands, bands);
+                for (int i = 0; i < bands; i++) destination[i] = synthesised[i] * OutputScale;
+            }
+        }
+
+        // The NaN guard: a frame that is not finite (a runaway gain, a poisoned history) is silenced, and the state that fed it is flushed so
+        // the next frame starts clean; the element's rows are no longer trusted (P28).
+        for (int oc = 0; oc < outputChannels; oc++)
+        {
+            if (AllFinite(outputs[oc])) continue;
+            Flush(oc);
+            report.NanFlushes++;
+        }
+        return report;
+    }
+
+    // x − x is 0 for every finite x and NaN for NaN and ±∞, and NaN survives the sum.
+    private static bool AllFinite(ReadOnlySpan<float> samples)
+    {
+        Vector<float> sum = Vector<float>.Zero;
+        ReadOnlySpan<Vector<float>> vectors = MemoryMarshal.Cast<float, Vector<float>>(samples);
+        foreach (Vector<float> v in vectors) sum += v - v;
+        float total = Vector.Sum(sum);
+        for (int i = vectors.Length * Vector<float>.Count; i < samples.Length; i++) total += samples[i] - samples[i];
+        return total == 0;
+    }
+
+    private void Flush(int outputChannel)
+    {
+        int source = sourceOf[outputChannel];
+        analysis[source].Reset();
+        hf[source].Reset();
+        Array.Clear(lowRe[source]);
+        Array.Clear(lowIm[source]);
+        for (int oc = 0; oc < outputChannels; oc++)
+        {
+            if (sourceOf[oc] != source) continue;
+            synthesis64?[oc].Reset();
+            synthesis32?[oc].Reset();
+            Array.Clear(outputs[oc]);
+        }
+        for (int slot = 0; slot < elements.Length; slot++)
+        {
+            if (elements[slot] is { } element && slot <= source && source < slot + Math.Max(1, element.ChannelCount)) element.InvalidateRows();
+        }
+    }
+
+    /// <summary>Core channel <paramref name="channel"/>'s X_Low buffer (40 slots × 32 bands, real part), for tests.</summary>
+    internal float[] LowRe(int channel) => lowRe[channel];
+
+    /// <summary>Clears the decoder memory (QMF histories, W′), keeping the configuration (D11, P7).</summary>
+    public void ResetMemory()
+    {
+        for (int c = 0; c < coreChannels; c++)
+        {
+            analysis[c].Reset();
+            hf[c].Reset();
+            Array.Clear(lowRe[c]);
+            Array.Clear(lowIm[c]);
+        }
+        for (int c = 0; c < outputChannels; c++)
+        {
+            synthesis64?[c].Reset();
+            synthesis32?[c].Reset();
+            Array.Clear(outputs[c]);
+        }
+        Ps?.Reset();
+        // P7: the configuration (last header, tables) is kept, but HF waits for the next usable header, which is treated as a reset (D2);
+        // the predictor rows go too (P28).
+        foreach (SbrElement? element in elements)
+        {
+            if (element is null) continue;
+            element.HeaderSeen = false;
+            element.InvalidateRows();
+        }
+    }
+
+    /// <summary>A block was lost or concealed: no element's last rows can predict the next frame (P28). Returns how many elements lost trusted rows.</summary>
+    public int InvalidateHistory()
+    {
+        int cleared = 0;
+        foreach (SbrElement? element in elements)
+        {
+            if (element is not null && element.InvalidateRows()) cleared++;
+        }
+        foreach (SbrHfChannel channel in hf) channel.InvalidateHistory();
+        return cleared;
+    }
+
+    /// <summary>
+    /// Keys the element at <paramref name="slot"/> to the kind of its owner (P61): a change of kind (SCE ↔ CPE) resets that element (no header,
+    /// untrusted rows) and the HF state of its channels. A tag change at the same slot and kind keeps history. True when it reset.
+    /// </summary>
+    public bool Claim(int slot, OwnerKind kind)
+    {
+        SbrElement element = Element(slot);
+        if (element.Kind == kind) return false;
+        bool changed = element.Kind != OwnerKind.None;
+        element.Kind = kind;
+        if (!changed) return false;
+        element.HeaderSeen = false;
+        element.InvalidateRows();
+        for (int c = slot; c < Math.Min(slot + 2, coreChannels); c++) hf[c].Reset();
+        return true;
+    }
+
+    /// <summary>Starts a block: no element has accepted SBR data yet.</summary>
+    public void BeginFrame()
+    {
+        foreach (SbrElement? element in elements)
+        {
+            if (element is not null) element.Accepted = false;
+        }
+    }
+
+    /// <summary>Ends a block: an element without accepted data this block has no trusted rows for the next one. Returns how many lost them.</summary>
+    public int EndFrame()
+    {
+        int cleared = 0;
+        foreach (SbrElement? element in elements)
+        {
+            if (element is not null && !element.Accepted && element.InvalidateRows()) cleared++;
+        }
+        return cleared;
+    }
+
+    /// <summary>Zeroes the last frame's output without touching any state (a block rejected after it was decoded).</summary>
+    public void Silence()
+    {
+        foreach (float[] output in outputs) Array.Clear(output);
+    }
+}
+
+/// <summary>
+/// One SBR element's header state (plan D2, P31): the last header, whether a usable one applies, and the live tables. A header is built into
+/// <see cref="Staging"/> and copied to <see cref="Tables"/> only when it passes every requirement.
+/// </summary>
+internal sealed class SbrElement
+{
+    public SbrHeader Header;
+
+    /// <summary>A usable header applies: HF may run (from S5). False at start, after Reset and after a failed header.</summary>
+    public bool HeaderSeen;
+
+    public readonly SbrFrequencyTables Tables = new();
+
+    public readonly SbrFrequencyTables Staging = new();
+
+    /// <summary>The committed channels: this frame's accepted data and the predictor base of the next frame.</summary>
+    public SbrChannel[] Channels = [new(), new()];
+
+    /// <summary>The working channels a payload is parsed and decoded into; swapped with <see cref="Channels"/> on acceptance (P31).</summary>
+    public SbrChannel[] Work = [new(), new()];
+
+    /// <summary>The committed frame was coupled (channel 1 holds balance indices).</summary>
+    public bool Coupling;
+
+    /// <summary>A payload of this element was accepted in the current block (P20: later duplicates are skipped).</summary>
+    public bool Accepted;
+
+    /// <summary>The channel count of the accepted payload (1 for an SCE, 2 for a CPE).</summary>
+    public int ChannelCount;
+
+    /// <summary>The kind of element that owns this slot's SBR data (P61).</summary>
+    public OwnerKind Kind;
+
+    /// <summary>Some payload of this element has been committed (for the coupling-switch count).</summary>
+    public bool Committed;
+
+    /// <summary>A header reset since the last HF frame: the next HF frame refills G_Temp/Q_Temp and restarts the noise phase (p731-732).</summary>
+    public bool PendingReset;
+
+    /// <summary>Commits the working channels: they become the committed frame and the trusted predictor rows.</summary>
+    public void Commit(int channels, bool coupling)
+    {
+        for (int c = 0; c < channels; c++)
+        {
+            SbrChannel previous = Channels[c];
+            SbrChannel next = Work[c];
+            Array.Copy(previous.InvfMode, next.PreviousInvfMode, next.PreviousInvfMode.Length);
+            next.EnvelopeRowValid = true;
+            next.NoiseRowValid = true;
+            Channels[c] = next;
+            Work[c] = previous;
+        }
+        Coupling = coupling;
+        ChannelCount = channels;
+        Accepted = true;
+        Committed = true;
+    }
+
+    /// <summary>Marks every channel's rows untrusted; true when some were trusted.</summary>
+    public bool InvalidateRows()
+    {
+        bool any = false;
+        foreach (SbrChannel channel in Channels)
+        {
+            any |= channel.EnvelopeRowValid || channel.NoiseRowValid;
+            channel.EnvelopeRowValid = false;
+            channel.NoiseRowValid = false;
+        }
+        return any;
+    }
+}

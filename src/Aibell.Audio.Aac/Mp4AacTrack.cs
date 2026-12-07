@@ -12,13 +12,12 @@ internal sealed class Mp4AacTrack
     private const int MaxMovieBytes = 256 << 20;
     private const int MaxPacketBytes = 1 << 18;
 
-    private Mp4AacTrack(AudioSpecificConfig config, long[] offsets, int[] sizes, long startFrame, long frameCount)
+    private Mp4AacTrack(AudioSpecificConfig config, long[] offsets, int[] sizes, Mp4Timing timing)
     {
         Config = config;
         Offsets = offsets;
         Sizes = sizes;
-        StartFrame = startFrame;
-        FrameCount = frameCount;
+        Timing = timing;
     }
 
     public AudioSpecificConfig Config { get; }
@@ -28,11 +27,8 @@ internal sealed class Mp4AacTrack
 
     public int[] Sizes { get; }
 
-    /// <summary>Frames at the start of the decoded timeline that are not part of the audio (encoder delay), from the edit list.</summary>
-    public long StartFrame { get; }
-
-    /// <summary>Frames of audio after <see cref="StartFrame"/>.</summary>
-    public long FrameCount { get; }
+    /// <summary>The timing the track declares (time scales, durations, edit, iTunSMPB); <see cref="Mp4Presentation"/> maps it onto decoded PCM.</summary>
+    public Mp4Timing Timing { get; }
 
     public int PacketCount => Sizes.Length;
 
@@ -48,10 +44,11 @@ internal sealed class Mp4AacTrack
         uint movieTimescale = 0;
         List<Box> top = Children(movie, 0, movie.Length);
         if (Find(top, "mvhd") is { } mvhd) movieTimescale = ReadTimescale(movie, mvhd);
+        Mp4Gapless? movieGapless = ReadGapless(movie, top);
         foreach (Box trak in top)
         {
             if (trak.Type != Type("trak")) continue;
-            Mp4AacTrack? track = TryReadTrack(movie, trak, movieTimescale, fileLength);
+            Mp4AacTrack? track = TryReadTrack(movie, trak, movieTimescale, fileLength, movieGapless);
             if (track is not null) return track;
         }
         throw new NotSupportedException("The MP4 file holds no AAC track.");
@@ -139,9 +136,7 @@ internal sealed class Mp4AacTrack
         return BinaryPrimitives.ReadUInt32BigEndian(data[at..]);
     }
 
-    private static long ToFrames(long ticks, uint timescale, int rate) => (long)Math.Round(ticks * (double)rate / timescale);
-
-    private static Mp4AacTrack? TryReadTrack(byte[] movie, Box trak, uint movieTimescale, long fileLength)
+    private static Mp4AacTrack? TryReadTrack(byte[] movie, Box trak, uint movieTimescale, long fileLength, Mp4Gapless? movieGapless)
     {
         List<Box> trakChildren = Children(movie, trak.Start, trak.End);
         if (Find(trakChildren, "mdia") is not { } mdia) return null;
@@ -153,8 +148,9 @@ internal sealed class Mp4AacTrack
         List<Box> table = Children(movie, stbl.Start, stbl.End);
         if (Find(table, "stsd") is not { } stsd) return null;
 
-        AudioSpecificConfig? config = ReadSampleDescription(movie, stsd);
-        if (config is null) return null;
+        List<byte[]?> descriptions = ReadSampleDescriptions(movie, stsd);
+        if (descriptions.Count == 0 || descriptions[0] is not { } ascBytes) return null;
+        AudioSpecificConfig config = AudioSpecificConfig.Parse(ascBytes, ascBytes.Length * 8);
         if (Find(mdiaChildren, "mdhd") is not { } mdhd) throw new InvalidDataException("The AAC track has no media header.");
         uint mediaTimescale = ReadTimescale(movie, mdhd);
         if (mediaTimescale == 0) throw new InvalidDataException("The AAC track has no time scale.");
@@ -164,22 +160,72 @@ internal sealed class Mp4AacTrack
         if (chunkBox is not { } chunks) throw new InvalidDataException("The AAC track has no chunk offsets.");
         bool wide = Find(table, "stco") is null;
 
+        CheckDescriptionSwitches(movie, stscBox, descriptions);
         int[] sizes = ReadSizes(movie, stszBox, fileLength);
         long[] offsets = ReadOffsets(movie, stscBox, chunks, wide, sizes, fileLength);
         int count = offsets.Length;
         if (count == 0) throw new NotSupportedException("The AAC track holds no samples (fragmented files are not supported).");
         if (count < sizes.Length) sizes = sizes[..count];
 
-        int rate = config.SampleRate;
-        long timeline = (long)count * AacDecoder.FrameLength;
-        long mediaFrames = Math.Min(ToFrames(ReadTotalTicks(movie, sttsBox), mediaTimescale, rate), timeline);
-        (long start, long length) = ReadEditList(movie, trakChildren, movieTimescale, mediaTimescale, rate, mediaFrames);
-        return new Mp4AacTrack(config, offsets, sizes, start, length);
+        (long totalTicks, long uniformDelta) = ReadTicks(movie, sttsBox);
+        Mp4Edit? edit = ReadEditList(movie, trakChildren, movieTimescale);
+        Mp4Gapless? gapless = ReadGapless(movie, trakChildren) ?? movieGapless;
+        return new Mp4AacTrack(config, offsets, sizes, new Mp4Timing(mediaTimescale, movieTimescale, totalTicks, uniformDelta, edit, gapless));
     }
 
-    // The edit list says which part of the decoded timeline is the audio: media_time (in media time scale units) skips the encoder delay and
-    // segment_duration (in movie time scale units) ends it. Only a single non-empty edit is understood; any other list plays the whole media.
-    private static (long Start, long Length) ReadEditList(byte[] movie, List<Box> trakChildren, uint movieTimescale, uint mediaTimescale, int rate, long mediaFrames)
+    // P14: every sample description the chunks refer to must carry the same AAC configuration (byte-identical ASC) as the first; a track
+    // switching to a different one is refused rather than decoded with the wrong configuration.
+    private static void CheckDescriptionSwitches(byte[] movie, Box stsc, List<byte[]?> descriptions)
+    {
+        if (descriptions.Count < 2) return;
+        ReadOnlySpan<byte> map = movie.AsSpan(stsc.Start, stsc.End - stsc.Start);
+        if (map.Length < 8) return;
+        uint runs = BinaryPrimitives.ReadUInt32BigEndian(map[4..]);
+        for (int run = 0; run < runs && 8 + run * 12 + 12 <= map.Length; run++)
+        {
+            uint index = BinaryPrimitives.ReadUInt32BigEndian(map[(16 + run * 12)..]);
+            if (index <= 1) continue;
+            if (index > descriptions.Count || descriptions[(int)index - 1] is not { } other || !other.AsSpan().SequenceEqual(descriptions[0]))
+                throw new NotSupportedException("The MP4 track switches between different audio configurations.");
+        }
+    }
+
+    // iTunSMPB (udta/meta/ilst/'----' named iTunSMPB): " 00000000 PPPPPPPP QQQQQQQQ LLLLLLLLLLLLLLLL ..." in hexadecimal: priming,
+    // padding and audio length in media ticks. Looked for under the given box list's udta (track first, then movie).
+    private static Mp4Gapless? ReadGapless(byte[] movie, List<Box> parent)
+    {
+        if (Find(parent, "udta") is not { } udta || Find(Children(movie, udta.Start, udta.End), "meta") is not { } meta) return null;
+        // 'meta' is a full box in ISO files and a plain one in QuickTime files: try both.
+        List<Box> metaChildren = Children(movie, meta.Start + 4, meta.End);
+        if (Find(metaChildren, "ilst") is null) metaChildren = Children(movie, meta.Start, meta.End);
+        if (Find(metaChildren, "ilst") is not { } ilst) return null;
+        foreach (Box item in Children(movie, ilst.Start, ilst.End))
+        {
+            if (item.Type != Type("----")) continue;
+            string? name = null, value = null;
+            foreach (Box part in Children(movie, item.Start, item.End))
+            {
+                if (part.Type == Type("name") && part.End - part.Start >= 4) name = System.Text.Encoding.UTF8.GetString(movie, part.Start + 4, part.End - part.Start - 4);
+                else if (part.Type == Type("data") && part.End - part.Start >= 8) value = System.Text.Encoding.UTF8.GetString(movie, part.Start + 8, part.End - part.Start - 8);
+            }
+            if (name != "iTunSMPB" || value is null) continue;
+            string[] fields = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length < 4) return null;
+            try
+            {
+                return new Mp4Gapless(Convert.ToInt64(fields[1], 16), Convert.ToInt64(fields[2], 16), Convert.ToInt64(fields[3], 16));
+            }
+            catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentException)
+            {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    // The edit list says which part of the media is the presentation: media_time (in media ticks) skips the encoder delay and segment_duration
+    // (in movie ticks) ends it. Only a single non-empty edit is understood; any other list plays the whole media (P13 is not implemented yet).
+    private static Mp4Edit? ReadEditList(byte[] movie, List<Box> trakChildren, uint movieTimescale)
     {
         if (Find(trakChildren, "edts") is { } edts && Find(Children(movie, edts.Start, edts.End), "elst") is { } elst && movieTimescale != 0)
         {
@@ -194,48 +240,59 @@ internal sealed class Mp4AacTrack
                     ReadOnlySpan<byte> entry = data[8..];
                     long duration = version == 1 ? (long)BinaryPrimitives.ReadUInt64BigEndian(entry) : BinaryPrimitives.ReadUInt32BigEndian(entry);
                     long mediaTime = version == 1 ? BinaryPrimitives.ReadInt64BigEndian(entry[8..]) : BinaryPrimitives.ReadInt32BigEndian(entry[4..]);
-                    if (mediaTime >= 0 && duration >= 0)
-                    {
-                        long start = Math.Min(ToFrames(mediaTime, mediaTimescale, rate), mediaFrames);
-                        long available = mediaFrames - start;
-                        // A duration of 0 means "to the end" in the files that write one; a longer one than the media is cut short.
-                        long length = duration == 0 ? available : Math.Min(ToFrames(duration, movieTimescale, rate), available);
-                        return (start, length);
-                    }
+                    // A duration of 0 means "to the end" in the files that write one.
+                    if (mediaTime >= 0 && duration >= 0) return new Mp4Edit(mediaTime, duration);
                 }
             }
         }
-        return (0, mediaFrames);
+        return null;
     }
 
-    private static long ReadTotalTicks(byte[] movie, Box stts)
+    // The total duration in media ticks, and the duration shared by every sample but the last (−1 when they differ).
+    private static (long Total, long UniformDelta) ReadTicks(byte[] movie, Box stts)
     {
         ReadOnlySpan<byte> data = movie.AsSpan(stts.Start, stts.End - stts.Start);
         if (data.Length < 8) throw new InvalidDataException("The time-to-sample table is damaged.");
         uint runs = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
         if (data.Length - 8 < (long)runs * 8) throw new InvalidDataException("The time-to-sample table is truncated.");
-        long ticks = 0;
+        long ticks = 0, uniform = 0;
         for (int run = 0; run < runs; run++)
         {
-            ticks += (long)BinaryPrimitives.ReadUInt32BigEndian(data[(8 + run * 8)..]) * BinaryPrimitives.ReadUInt32BigEndian(data[(12 + run * 8)..]);
+            uint samples = BinaryPrimitives.ReadUInt32BigEndian(data[(8 + run * 8)..]);
+            uint delta = BinaryPrimitives.ReadUInt32BigEndian(data[(12 + run * 8)..]);
+            ticks += (long)samples * delta;
+            if (samples == 0) continue;
+            // The last run may be a single shorter sample (the end of the stream); every other sample must share one duration.
+            bool lastSingle = run == runs - 1 && samples == 1 && uniform != 0;
+            if (lastSingle) continue;
+            if (uniform == 0) uniform = delta;
+            else if (uniform != delta) uniform = -1;
         }
-        return ticks;
+        return (ticks, uniform == 0 ? -1 : uniform);
     }
 
-    // The configuration of the first sample entry, or null when that entry is not AAC ('mp4a'). Encrypted audio ('enca') and MP3 in MP4 are refused.
-    private static AudioSpecificConfig? ReadSampleDescription(byte[] movie, Box stsd)
+    // The ASC bytes of every sample entry (null for an entry that is not AAC); the first entry decides whether the track is AAC at all.
+    // Encrypted audio ('enca') and MP3 in MP4 are refused.
+    private static List<byte[]?> ReadSampleDescriptions(byte[] movie, Box stsd)
     {
         if (stsd.End - stsd.Start < 16) throw new InvalidDataException("The sample description is damaged.");
-        List<Box> entries = Children(movie, stsd.Start + 8, stsd.End);
-        if (entries.Count == 0) return null;
-        Box entry = entries[0];
-        if (entry.Type == Type("enca")) throw new NotSupportedException("The MP4 audio is encrypted.");
-        if (entry.Type != Type("mp4a")) return null;
-        if (entry.End - entry.Start < 28) throw new InvalidDataException("The AAC sample entry is damaged.");
-        int version = BinaryPrimitives.ReadUInt16BigEndian(movie.AsSpan(entry.Start + 8));
-        int childStart = entry.Start + 28 + version switch { 1 => 16, 2 => 36, _ => 0 };
-        Box esds = FindEsds(movie, childStart, entry.End) ?? throw new InvalidDataException("The AAC sample entry has no 'esds' box.");
-        return ParseEsds(movie.AsSpan(esds.Start, esds.End - esds.Start));
+        List<byte[]?> result = [];
+        foreach (Box entry in Children(movie, stsd.Start + 8, stsd.End))
+        {
+            if (entry.Type == Type("enca") && result.Count == 0) throw new NotSupportedException("The MP4 audio is encrypted.");
+            if (entry.Type != Type("mp4a"))
+            {
+                if (result.Count == 0) return result;
+                result.Add(null);
+                continue;
+            }
+            if (entry.End - entry.Start < 28) throw new InvalidDataException("The AAC sample entry is damaged.");
+            int version = BinaryPrimitives.ReadUInt16BigEndian(movie.AsSpan(entry.Start + 8));
+            int childStart = entry.Start + 28 + version switch { 1 => 16, 2 => 36, _ => 0 };
+            Box esds = FindEsds(movie, childStart, entry.End) ?? throw new InvalidDataException("The AAC sample entry has no 'esds' box.");
+            result.Add(ParseEsds(movie.AsSpan(esds.Start, esds.End - esds.Start)));
+        }
+        return result;
     }
 
     private static Box? FindEsds(byte[] movie, int start, int end)
@@ -265,7 +322,7 @@ internal sealed class Mp4AacTrack
         return length <= data.Length - position;
     }
 
-    private static AudioSpecificConfig ParseEsds(ReadOnlySpan<byte> box)
+    private static byte[] ParseEsds(ReadOnlySpan<byte> box)
     {
         if (box.Length < 4) throw new InvalidDataException("The 'esds' box is damaged.");
         ReadOnlySpan<byte> data = box[4..];
@@ -282,7 +339,8 @@ internal sealed class Mp4AacTrack
         if (objectType is not (0x40 or 0x66 or 0x67 or 0x68)) throw new NotSupportedException("The MP4 audio is not AAC.");
         position += 13;
         if (!ReadDescriptor(data, ref position, out tag, out int length) || tag != 0x05) throw new InvalidDataException("The 'esds' box has no decoder configuration.");
-        return AudioSpecificConfig.Parse(data.Slice(position, length));
+        // MP4 gives the ASC length in bytes only: every byte counts as available bits (ISO 14496-3 1.6.3.10, bits_to_decode()).
+        return data.Slice(position, length).ToArray();
     }
 
     private static int[] ReadSizes(byte[] movie, Box box, long fileLength)

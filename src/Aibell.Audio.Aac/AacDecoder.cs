@@ -36,7 +36,7 @@ public sealed class AacDecoder
     /// <summary>
     /// -1 (the default) applies the coupling gain as cc_scale^-gain, as FFmpeg does; +1 would apply it as the ISO/IEC 14496-3 and 13818-7 texts
     /// literally write it, cc_scale^gain. FFmpeg's decoder was corrected to this direction "to attain conformance" with the MPEG conformance
-    /// streams (its 2008 commit), so the written text is taken to be the one that is wrong; see aac-decoder.md.
+    /// streams (its 2008 commit), so the written text is taken to be the one that is wrong; see docs/modernization/aac-he.md.
     /// </summary>
     internal int CouplingExponentSign { get; set; } = -1;
     private readonly bool[] msUsed = new bool[8 * ChannelStream.BandStride];
@@ -46,12 +46,35 @@ public sealed class AacDecoder
     private readonly CrcRange[] crcRanges = new CrcRange[64];
     private int crcRangeCount;
     private bool crcUnknown;
-    private uint noiseSeed = 0x2545f491;
+    private const uint InitialNoiseSeed = 0x2545f491;
+    private uint noiseSeed = InitialNoiseSeed;
+    private uint blockNoiseSeed;
+    private bool formatCommitted;
     private int samplingIndex = -1;
     private int channelConfiguration = -1;
     private int objectType = 2;
     private int decodedChannels;
     private string[] roles = [];
+
+    // SBR plumbing (docs/he-aac-sbr-plan.md §3.2, §4.3). Fills are staged during the element loop and committed only after the core of their
+    // block has decoded (P3); the owner is the last channel element of the current raw_data_block (Review G10, P60).
+    private const int MaxStagedFills = 16;
+    private readonly StagedFill[] staged = new StagedFill[MaxStagedFills];
+    private int stagedCount;
+    private OwnerKind lastOwner;
+    private int lastOwnerSlot;
+    private int blockSingles;
+    private int blockOthers;
+    private readonly ElementSpan[] elementSpans = new ElementSpan[64];
+    private int elementSpanCount;
+    private AudioSpecificConfig? config;
+    private AacOutputFormat? fixedFormat;
+    private ActivationPolicy policy = ActivationPolicy.PerFrameTrial;
+    private SbrProcessor? sbr;
+    private bool sbrActive;
+    private bool firstCommitDone;
+    private bool reconfigurePending;
+    private bool headerFlagSeen;
 
     public AacDecoder()
     {
@@ -67,8 +90,55 @@ public sealed class AacDecoder
     /// <summary>True once an SBR extension (HE-AAC) has been seen: the core decodes at half the real sampling rate and sounds dull.</summary>
     public bool SbrSignaled { get; private set; }
 
-    /// <summary>When set, a frame that signals SBR (HE-AAC) throws <see cref="AacUnsupportedException"/> instead of decoding the core alone.</summary>
-    public bool RejectSbr { get; set; } = true;
+    /// <summary>
+    /// What a frame that signals SBR (HE-AAC) does: <see cref="SbrHandling.Decode"/> (the default) runs the SBR stage,
+    /// <see cref="SbrHandling.CoreOnly"/> decodes the AAC core alone, <see cref="SbrHandling.Reject"/> throws <see cref="AacUnsupportedException"/>.
+    /// </summary>
+    public SbrHandling SbrHandling { get; set; } = SbrHandling.Decode;
+
+    /// <summary>The committed output format: the core's own unless SBR is active.</summary>
+    public AacOutputFormat Format => sbrActive ? sbr!.Format : AacOutputFormat.Core(SampleRate, decodedChannels);
+
+    /// <summary>True once SBR shapes the output.</summary>
+    public bool SbrActive => sbrActive;
+
+    /// <summary>Output samples per channel of the last block: 1024, or 2048 with dual-rate SBR.</summary>
+    public int OutputFrameLength => sbrActive ? sbr!.Format.OutputFrameLength : FrameLength;
+
+    /// <summary>Output channels of the last block (a mono core with SBR outputs two unless PS is explicitly off, D15).</summary>
+    public int OutputChannels => sbrActive ? sbr!.Format.OutputChannels : decodedChannels;
+
+    /// <summary>The output rate: the core rate, or twice it with dual-rate SBR.</summary>
+    public int OutputSampleRate => sbrActive ? sbr!.Format.OutputRate : SampleRate;
+
+    /// <summary>
+    /// A number that changes whenever the published <see cref="Format"/> changes (SBR activation, a new core rate or channel count, a
+    /// reconfiguration), at a block boundary, for players (P2). 0 before the first block.
+    /// </summary>
+    public int FormatVersion { get; private set; }
+
+    private AacOutputFormat publishedFormat;
+
+    private void PublishFormat()
+    {
+        AacOutputFormat format = Format;
+        if (format == publishedFormat) return;
+        publishedFormat = format;
+        FormatVersion++;
+    }
+
+    /// <summary>How implicit SBR may switch on: at the first committed block only (raw/ASC, Errata D4) or at any block (ADTS/TS, P1).</summary>
+    internal ActivationPolicy ActivationPolicy
+    {
+        get => policy;
+        set => policy = value;
+    }
+
+    /// <summary>True when the last decoded block carried an SBR fill eligible to switch SBR on (for the MP4 probe, P9).</summary>
+    internal bool LastBlockHadEligibleFill { get; private set; }
+
+    /// <summary>The elements of the last decoded raw_data_block with their bit extents, the END element last (for test injectors).</summary>
+    internal ReadOnlySpan<ElementSpan> ElementEnds => elementSpans.AsSpan(0, elementSpanCount);
 
     /// <summary>Counts of the coding tools met so far; used by tests and diagnostics, never by decoding.</summary>
     public AacStatistics Statistics { get; } = new();
@@ -89,8 +159,29 @@ public sealed class AacDecoder
     /// <summary>The quantized spectrum of the first channel stream of the last element, for tests.</summary>
     internal ReadOnlySpan<int> FirstQuantized => chans[0].Quantized;
 
-    /// <summary>The decoded samples of a channel after <see cref="Decode"/>: 1024 floats in ±1.</summary>
-    public ReadOnlySpan<float> GetChannel(int channel) => output[channel];
+    /// <summary>True once a block has decoded: from then on a failed block is concealed at the committed format (P4); before, it publishes nothing (P6).</summary>
+    public bool FormatCommitted => formatCommitted;
+
+    /// <summary>The decoded samples of an output channel after <see cref="Decode"/>: <see cref="OutputFrameLength"/> floats in ±1.</summary>
+    public ReadOnlySpan<float> GetChannel(int channel) => sbrActive ? sbr!.Output(channel) : output[channel];
+
+    /// <summary>
+    /// Configures the decoder from an MP4/raw AudioSpecificConfig: implicit SBR may then switch on only at the first committed block (Errata D4),
+    /// and explicit SBR is committed with the first block.
+    /// </summary>
+    internal void Configure(AudioSpecificConfig configuration)
+    {
+        config = configuration;
+        policy = ActivationPolicy.FirstFrameLock;
+        fixedFormat = configuration.Sbr is null ? null : AacOutputFormat.Resolve(configuration.SampleRate, configuration, false, configuration.Channels, configuration.ChannelConfiguration == 1);
+    }
+
+    /// <summary>Fixes the output format (for example from the MP4 packet-zero probe, P9); it overrides any implicit activation.</summary>
+    internal void ConfigureOutput(AacOutputFormat format)
+    {
+        policy = ActivationPolicy.FirstFrameLock;
+        fixedFormat = format;
+    }
 
     /// <summary>Decodes an ADTS payload. Returns the number of samples per channel (always 1024).</summary>
     public int Decode(in AdtsHeader header, ReadOnlySpan<byte> payload)
@@ -109,7 +200,8 @@ public sealed class AacDecoder
         crcValid = null;
         if ((uint)blockIndex >= (uint)header.RawBlocks) throw new ArgumentOutOfRangeException(nameof(blockIndex));
         if (frame.Length < header.FrameLength || offset < header.HeaderLength || offset >= header.FrameLength) throw new AacException("The ADTS frame holds fewer raw data blocks than it announces.");
-        int samples = Decode(header.ObjectType, header.SamplingIndex, header.ChannelConfiguration, frame[offset..header.FrameLength]);
+        ReadOnlySpan<byte> payload = frame[offset..header.FrameLength];
+        DecodeUncommitted(header.ObjectType, header.SamplingIndex, header.ChannelConfiguration, payload);
         int used = LastBlockBytes;
         if (header.HasCrc && CrcRangesKnown)
         {
@@ -126,18 +218,56 @@ public sealed class AacDecoder
         }
         if (header.HasCrc && header.RawBlocks > 1) used += 2;
         offset += used;
-        if (blockIndex + 1 < header.RawBlocks && offset >= header.FrameLength) throw new AacException("The ADTS frame holds fewer raw data blocks than it announces.");
-        return samples;
+        if (blockIndex + 1 < header.RawBlocks && offset >= header.FrameLength)
+        {
+            DiscardFailedBlock();
+            throw new AacException("The ADTS frame holds fewer raw data blocks than it announces.");
+        }
+        // P17: the CRC verdict is known before the commit, so a mismatch the player trusts commits nothing (no SBR state, no format) and the
+        // player conceals the AU at the committed format (P4) or, before any format, publishes nothing (P6).
+        if (crcValid == false)
+        {
+            Statistics.AdtsCrcMismatches++;
+            if (HonourCrcMismatch)
+            {
+                Statistics.AdtsCrcSilencedBlocks++;
+                DiscardFailedBlock();
+                throw new AacCrcException("The frame failed its CRC.");
+            }
+        }
+        else if (header.HasCrc && crcValid is null) Statistics.AdtsCrcUnverifiable++;
+        CommitBlock(payload);
+        return OutputFrameLength;
     }
+
+    /// <summary>
+    /// Whether <see cref="DecodeBlock"/> rejects a block whose ADTS CRC verifiably mismatches (throwing <see cref="AacCrcException"/>). Players
+    /// set it once some block of the stream has passed its CRC, so a stream whose CRCs we would misread is never silenced (P17).
+    /// </summary>
+    public bool HonourCrcMismatch { get; set; }
 
     /// <summary>Decodes one raw_data_block() with the given stream parameters.</summary>
     public int Decode(int audioObjectType, int sfIndex, int channelConfig, ReadOnlySpan<byte> payload)
+    {
+        DecodeUncommitted(audioObjectType, sfIndex, channelConfig, payload);
+        CommitBlock(payload);
+        return OutputFrameLength;
+    }
+
+    // The core of a block, up to (not including) the commit: elements parsed, channels reconstructed, fills staged.
+    private void DecodeUncommitted(int audioObjectType, int sfIndex, int channelConfig, ReadOnlySpan<byte> payload)
     {
         if (audioObjectType is not (1 or 2)) throw new AacUnsupportedException("Only AAC LC (and Main without prediction) streams are supported.");
         if (sfIndex is < 0 or > 11) throw new AacUnsupportedException("This sampling rate is not supported.");
         if (channelConfig is < 0 or > 7) throw new AacUnsupportedException("This channel configuration is not supported.");
         if (sfIndex != samplingIndex || channelConfig != channelConfiguration)
         {
+            // P8: the SBR side of a reconfiguration is applied at the next committing block; the new epoch starts cold, like a fresh decoder.
+            if (samplingIndex >= 0)
+            {
+                reconfigurePending = true;
+                noiseSeed = InitialNoiseSeed;
+            }
             samplingIndex = sfIndex;
             channelConfiguration = channelConfig;
             foreach (Filterbank bank in filterbanks) bank.Reset();
@@ -145,15 +275,54 @@ public sealed class AacDecoder
         objectType = audioObjectType;
         roles = Layouts[channelConfig];
         decodedChannels = 0;
+        stagedCount = 0;
+        lastOwner = OwnerKind.None;
+        blockSingles = blockOthers = 0;
+        elementSpanCount = 0;
+        LastBlockHadEligibleFill = false;
         crcRangeCount = 0;
         crcUnknown = true; // known only once the block has been parsed to its end
         couplingCount = 0;
         Array.Fill(sceChannel, -1);
         Array.Fill(cpeChannel, -1);
+        blockNoiseSeed = noiseSeed;
+        try
+        {
+            DecodeElements(payload, channelConfig);
+        }
+        catch (Exception) when (DiscardFailedBlock())
+        {
+            throw; // never reached: the filter only rolls back what a failed block touched
+        }
+    }
+
+    private void CommitBlock(ReadOnlySpan<byte> payload)
+    {
+        CommitSbr(payload);
+        formatCommitted = true;
+        PublishFormat();
+    }
+
+    // A failed block leaves the decoder as if it had never been read (P3/P4): its fills are discarded, the noise generator is rewound, and
+    // before the first good block it counts as a pre-commit failure (P6).
+    private bool DiscardFailedBlock()
+    {
+        Statistics.SbrFailedBlockFills += stagedCount;
+        stagedCount = 0;
+        // The failed AU's SBR data is lost: the next frame cannot predict across it (P28).
+        if (sbr is not null) Statistics.SbrHistoryClears += sbr.InvalidateHistory();
+        noiseSeed = blockNoiseSeed;
+        if (!formatCommitted) Statistics.PrecommitFailedBlocks++;
+        return false;
+    }
+
+    private void DecodeElements(ReadOnlySpan<byte> payload, int channelConfig)
+    {
         BitReader reader = new(payload);
         bool done = false;
         while (!done && reader.BitsLeft >= 3)
         {
+            int idStart = reader.BitPosition;
             uint id = reader.ReadBits(3);
             int elementStart = reader.BitPosition;
             switch (id)
@@ -162,18 +331,23 @@ public sealed class AacDecoder
                 case 3: // LFE
                     int singleTag = (int)reader.ReadBits(4);
                     if (id == 0) sceChannel[singleTag] = decodedChannels;
+                    int singleSlot = decodedChannels;
                     DecodeSingle(ref reader);
                     AddCrcRange(elementStart, reader.BitPosition - elementStart, 192);
+                    SetOwner(id == 0 ? OwnerKind.Single : OwnerKind.Lfe, singleSlot);
                     break;
                 case 1:
+                    int pairSlot = decodedChannels;
                     cpeChannel[(int)reader.ReadBits(4)] = decodedChannels;
                     DecodePair(ref reader);
                     AddCrcRange(elementStart, reader.BitPosition - elementStart, 192);
                     AddCrcRange(secondStreamStart, reader.BitPosition - secondStreamStart, 128);
+                    SetOwner(OwnerKind.Pair, pairSlot);
                     break;
                 case 2:
                     DecodeCoupling(ref reader);
                     AddCrcRange(elementStart, reader.BitPosition - elementStart, 192);
+                    SetOwner(couplings[couplingCount - 1].Independent ? OwnerKind.IndependentCoupling : OwnerKind.DependentCoupling, MaxChannels + couplingCount - 1);
                     break;
                 case 4:
                     SkipDataStream(ref reader);
@@ -190,52 +364,289 @@ public sealed class AacDecoder
                     done = true;
                     break;
             }
+            RecordElement((int)id, idStart, reader.BitPosition);
         }
         crcUnknown = crcRangeCount > crcRanges.Length;
         reader.ByteAlign();
         LastBlockBytes = Math.Min(reader.BitPosition / 8, payload.Length);
-        FinishChannels();
+        // The guard runs before FinishChannels, so a rejected block does not advance the core overlap either (plan §3.2).
         if (channelConfig != 0 && decodedChannels > roles.Length) throw new AacException("The frame has more channels than its configuration.");
+        FinishChannels();
         for (int c = decodedChannels; c < Math.Max(decodedChannels, roles.Length); c++) Array.Clear(output[c]);
         if (decodedChannels == 0 && roles.Length > 0) decodedChannels = roles.Length;
-        return FrameLength;
+    }
+
+    private void RecordElement(int id, int start, int end)
+    {
+        if (elementSpanCount < elementSpans.Length) elementSpans[elementSpanCount++] = new ElementSpan(id, start, end);
+    }
+
+    private void SetOwner(OwnerKind kind, int slot)
+    {
+        lastOwner = kind;
+        lastOwnerSlot = slot;
+        if (kind == OwnerKind.Single) blockSingles++;
+        else blockOthers++;
+    }
+
+    /// <summary>
+    /// The commit step (plan §4.3): after the core of a block has decoded, decide activation and run the SBR stage. A block that threw never gets
+    /// here, so it advances no SBR state and publishes no format (P3).
+    /// </summary>
+    private void CommitSbr(ReadOnlySpan<byte> payload)
+    {
+        LastBlockHadEligibleFill = stagedCount > 0;
+        if (SbrHandling != SbrHandling.Decode) return;
+        if (reconfigurePending)
+        {
+            reconfigurePending = false;
+            if (firstCommitDone && fixedFormat is null)
+            {
+                Statistics.Reconfigurations++;
+                sbrActive = false;
+                sbr = null;
+                firstCommitDone = false;
+                headerFlagSeen = false;
+            }
+        }
+        int coreChannels = Math.Max(decodedChannels, roles.Length);
+        if (!sbrActive)
+        {
+            if (fixedFormat is { } format)
+            {
+                if (format.SbrActive) Activate(format, coreChannels);
+                else if (stagedCount > 0) Statistics.Ignore(config?.Sbr == false ? SbrIgnoreReason.SbrAbsent : SbrIgnoreReason.LateImplicit, stagedCount);
+            }
+            else if (stagedCount > 0 && (policy == ActivationPolicy.PerFrameTrial || !firstCommitDone))
+            {
+                bool single = roles.Length > 0 ? channelConfiguration == 1 : blockSingles == 1 && blockOthers == 0;
+                Activate(AacOutputFormat.Resolve(SampleRate, config, true, coreChannels, single), coreChannels);
+            }
+            else if (stagedCount > 0)
+            {
+                Statistics.Ignore(SbrIgnoreReason.LateImplicit, stagedCount);
+            }
+        }
+        firstCommitDone = true;
+        if (!sbrActive) return;
+        if (sbr!.CoreChannels != coreChannels) throw new AacException("The SBR channel count changed without a reconfiguration.");
+        for (int i = 0; i < stagedCount && !headerFlagSeen; i++) headerFlagSeen = PeekHeaderFlag(payload, staged[i]);
+        sbr.BeginFrame();
+        for (int i = 0; i < stagedCount; i++) ReadSbrPayload(payload, staged[i]);
+        Statistics.SbrHistoryClears += sbr.EndFrame();
+        RecordSbr(sbr.Process(output));
+        if (!headerFlagSeen) Statistics.SbrFramesBeforeFirstHeader++;
+    }
+
+    private void RecordSbr(in SbrHfReport report)
+    {
+        Statistics.SbrFrames++;
+        if (sbr!.Downsampled) Statistics.SbrDownsampledFrames++;
+        if (report.HfChannels == 0) Statistics.SbrUpsampleOnlyFrames++;
+        Statistics.SbrHfChannelFrames += report.HfChannels;
+        Statistics.SbrBorderMismatches += report.BorderMismatches;
+        Statistics.SbrUncoveredHfFrames += report.UncoveredFrames;
+        Statistics.SbrUncoveredHfSlots += report.UncoveredSlots;
+        Statistics.SbrNanGuardFlushes += report.NanFlushes;
+    }
+
+    private void Activate(AacOutputFormat format, int coreChannels)
+    {
+        sbr = new SbrProcessor(format, coreChannels);
+        sbrActive = true;
+        Statistics.SbrActivations++;
+    }
+
+    /// <summary>The live SBR state, for tests (null while SBR is inactive).</summary>
+    internal SbrProcessor? SbrState => sbr;
+
+    /// <summary>
+    /// One committed SBR payload (Table 4.62, p517): the type-14 CRC as a diagnostic (Errata D6), bs_header_flag and sbr_header(), which
+    /// resets and rebuilds the element's tables, rebuilds only the limiter, or leaves them (p700, Errata C3), then sbr_data(). The reader is
+    /// bounded by the fill, so a truncated or random payload never escapes. The first accepted payload of an element wins (P20); a rejected
+    /// one leaves the committed data untouched and the element's rows untrusted (P28, P31).
+    /// </summary>
+    private void ReadSbrPayload(ReadOnlySpan<byte> payload, in StagedFill fill)
+    {
+        // Independent-coupling SBR is S7.
+        if (fill.Owner is not (OwnerKind.Single or OwnerKind.Pair)) return;
+        if (sbr!.Claim(fill.OwnerSlot, fill.Owner)) Statistics.SbrElementIdentityChanges++;
+        SbrElement element = sbr.Element(fill.OwnerSlot);
+        if (element.Accepted) return;
+        BitReader reader = new(payload, fill.BitStart, fill.BitEnd, soft: true);
+        if (fill.Type == 14)
+        {
+            int stored = (int)reader.ReadBits(10);
+            if (!reader.Overrun && SbrCrc10.Compute(payload, fill.BitStart + 10, fill.BitEnd) != stored) Statistics.SbrCrcErrors++;
+        }
+        bool headerFlag = reader.ReadFlag();
+        if (reader.Overrun)
+        {
+            Statistics.Invalid(SbrInvalidReason.Truncated);
+            return;
+        }
+        if (headerFlag && !ReadSbrHeader(ref reader, element)) return;
+        if (!element.HeaderSeen)
+        {
+            Statistics.Invalid(SbrInvalidReason.AwaitingHeader);
+            return;
+        }
+        bool pair = fill.Owner == OwnerKind.Pair;
+        SbrDataInfo info = default;
+        // PS belongs to the one SCE of a mono core output as stereo (P25); its ps_data is staged behind this payload's success (P51).
+        PsState? ps = fill.Owner == OwnerKind.Single && fill.OwnerSlot == 0 ? sbr.Ps : null;
+        ps?.Begin();
+        SbrInvalidReason reason = SbrDataReader.Read(ref reader, element.Tables, element.Header.AmpRes, pair, element.Work, ref info, ps);
+        if (reason == SbrInvalidReason.None) reason = SbrDataReader.Decode(element.Work, element.Channels, pair ? 2 : 1, element.Tables, ref info);
+        if (reason != SbrInvalidReason.None)
+        {
+            ps?.Discard(Statistics);
+            Statistics.Invalid(reason);
+            if (element.InvalidateRows()) Statistics.SbrHistoryClears++;
+            return;
+        }
+        if (element.Committed && element.Coupling != info.Coupling) Statistics.SbrCouplingSwitchFrames++;
+        element.Commit(pair ? 2 : 1, info.Coupling);
+        ps?.Commit(Statistics);
+        Statistics.SbrDataFrames++;
+        Statistics.PsIgnoredPayloads += info.PsPayloads;
+        if (info.IsoDeparture) Statistics.SbrIsoRangeDepartures++;
+        if (element.Channels[0].AddHarmonicFlag || (pair && element.Channels[1].AddHarmonicFlag)) Statistics.SbrSinusoidFrames++;
+        if (info.BitsLeft >= 8) Statistics.SbrLooseEnds++;
+        if (info.Coupling) Statistics.SbrCoupledFrames++;
+        else if (pair) Statistics.SbrUncoupledCpeFrames++;
+        for (int c = 0; c < (pair ? 2 : 1); c++)
+        {
+            SbrChannel channel = element.Channels[c];
+            Statistics.SbrGridClasses[(int)channel.Grid.FrameClass]++;
+            if (channel.DfEnv[0] != 0 || channel.DfNoise[0] != 0) Statistics.SbrCrossFrameDeltas++;
+        }
+    }
+
+    /// <summary>sbr_header() and its table update; false when the element cannot take data this frame (truncated or invalid header).</summary>
+    private bool ReadSbrHeader(ref BitReader reader, SbrElement element)
+    {
+        SbrHeader header = SbrHeader.Read(ref reader);
+        if (reader.Overrun)
+        {
+            // A header cut short is damaged data: the element falls back until the next usable header (D10).
+            element.HeaderSeen = false;
+            if (element.InvalidateRows()) Statistics.SbrHistoryClears++;
+            Statistics.Invalid(SbrInvalidReason.Truncated);
+            return false;
+        }
+        Statistics.SbrHeaders++;
+        if (!element.HeaderSeen || header.ResetFieldsDiffer(element.Header))
+        {
+            // A first or restoring header is a reset whatever its fields (Review G8), as is a change of a reset field.
+            element.Header = header;
+            SbrInvalidReason failure = element.Staging.TryBuild(sbr!.GridRate, header);
+            if (failure != SbrInvalidReason.None)
+            {
+                element.HeaderSeen = false;
+                if (element.InvalidateRows()) Statistics.SbrHistoryClears++;
+                Statistics.Invalid(failure);
+                return false;
+            }
+            // P30: a reset keeps the index rows when the band counts stay; a count change leaves nothing to predict from.
+            SbrFrequencyTables old = element.Tables;
+            SbrFrequencyTables next = element.Staging;
+            if ((old.NHigh != next.NHigh || old.NLow != next.NLow || old.NQ != next.NQ) && element.InvalidateRows()) Statistics.SbrHistoryClears++;
+            element.Tables.CopyFrom(element.Staging);
+            element.HeaderSeen = true;
+            element.PendingReset = true;
+            Statistics.SbrResets++;
+            if (element.Tables.SixPatches) Statistics.SbrSixPatchHeaders++;
+        }
+        else
+        {
+            if (header.LimiterBands != element.Header.LimiterBands)
+            {
+                element.Tables.BuildLimiter(header.LimiterBands);
+                Statistics.SbrLimiterRebuilds++;
+            }
+            element.Header = header;
+        }
+        return true;
+    }
+
+    /// <summary>Reads bs_header_flag, the first bit of sbr_extension_data after the CRC of type 14 (Table 4.62 p517).</summary>
+    private static bool PeekHeaderFlag(ReadOnlySpan<byte> payload, in StagedFill fill)
+    {
+        BitReader reader = new(payload, fill.BitStart, fill.BitEnd, soft: true);
+        if (fill.Type == 14) reader.Skip(10);
+        return reader.ReadFlag() && !reader.Overrun;
     }
 
     /// <summary>Forgets the overlap of every channel, as after a jump in the stream; the next frames fade in from silence.</summary>
     public void Reset()
     {
         foreach (Filterbank bank in filterbanks) bank.Reset();
+        // D11/P7: a seek clears decoder memory and keeps the configuration and the committed format, PS included.
+        if (sbr?.Ps is { Active: true }) Statistics.PsClearedBySeek++;
+        sbr?.ResetMemory();
+    }
+
+    /// <summary>Zeroes the last frame's output without touching any decoder state (a block rejected after it decoded, plan §4.5).</summary>
+    public void SilenceLastFrame()
+    {
+        if (sbrActive) sbr!.Silence();
+        for (int c = 0; c < decodedChannels; c++) Array.Clear(output[c]);
     }
 
     /// <summary>Silences the output for a frame that could not be decoded, keeping the stream's timing.</summary>
     public void Conceal(int channels)
     {
+        Statistics.ConcealedFrames++;
+        if (sbr is not null) Statistics.SbrHistoryClears += sbr.InvalidateHistory();
         decodedChannels = Math.Clamp(channels, 1, MaxChannels);
         for (int c = 0; c < decodedChannels; c++)
         {
             Array.Clear(output[c]);
             filterbanks[c].Reset();
         }
+        // A fixed SBR format (explicit ASC or the MP4 probe) is committed even when the very first block is concealed.
+        if (!sbrActive && SbrHandling == SbrHandling.Decode && fixedFormat is { SbrActive: true } format)
+        {
+            Activate(format, Math.Max(decodedChannels, roles.Length));
+            firstCommitDone = true;
+        }
+        // With SBR active the concealed frame keeps the committed format: silence goes through the QMF banks, so their tails drain (P4).
+        if (sbrActive)
+        {
+            if (decodedChannels < sbr!.CoreChannels)
+            {
+                for (int c = decodedChannels; c < sbr.CoreChannels; c++) Array.Clear(output[c]);
+                decodedChannels = sbr.CoreChannels;
+            }
+            // No element has data in a concealed frame: every channel takes the fallback path (D11 b), so HF state freezes.
+            sbr.BeginFrame();
+            RecordSbr(sbr.Process(output));
+        }
+        if (samplingIndex >= 0) PublishFormat();
     }
 
     /// <summary>Mixes the last decoded frame to interleaved stereo (mono is duplicated, surround is folded down); returns frames written.</summary>
     public int MixToStereo(Span<float> interleaved)
     {
-        if (interleaved.Length < 2 * FrameLength) throw new ArgumentException("The buffer must hold 2048 samples.", nameof(interleaved));
-        int count = decodedChannels;
+        int length = OutputFrameLength;
+        if (interleaved.Length < 2 * length) throw new ArgumentException($"The buffer must hold {2 * length} samples.", nameof(interleaved));
+        int count = OutputChannels;
         if (count == 1)
         {
-            for (int n = 0; n < FrameLength; n++) interleaved[2 * n] = interleaved[2 * n + 1] = output[0][n];
-            return FrameLength;
+            ReadOnlySpan<float> mono = GetChannel(0);
+            for (int n = 0; n < length; n++) interleaved[2 * n] = interleaved[2 * n + 1] = mono[n];
+            return length;
         }
         if (count == 2)
         {
-            for (int n = 0; n < FrameLength; n++)
+            ReadOnlySpan<float> left = GetChannel(0), right = GetChannel(1);
+            for (int n = 0; n < length; n++)
             {
-                interleaved[2 * n] = output[0][n];
-                interleaved[2 * n + 1] = output[1][n];
+                interleaved[2 * n] = left[n];
+                interleaved[2 * n + 1] = right[n];
             }
-            return FrameLength;
+            return length;
         }
         // ITU-R BS.775 style fold-down: centre and surrounds at -3 dB, LFE dropped, scaled so full-scale input cannot clip.
         // Without a channel configuration (a program config element instead) the channels are taken in the standard order for their count.
@@ -256,18 +667,19 @@ public sealed class AacDecoder
             };
             if (role is "Ls" or "SL" or "Rs" or "SR") { leftGain[c] *= 0.7071f; rightGain[c] *= 0.7071f; }
         }
-        for (int n = 0; n < FrameLength; n++)
+        for (int n = 0; n < length; n++)
         {
             float l = 0, r = 0;
             for (int c = 0; c < count && c < MaxChannels; c++)
             {
-                l += output[c][n] * leftGain[c];
-                r += output[c][n] * rightGain[c];
+                float sample = GetChannel(c)[n];
+                l += sample * leftGain[c];
+                r += sample * rightGain[c];
             }
             interleaved[2 * n] = l * norm;
             interleaved[2 * n + 1] = r * norm;
         }
-        return FrameLength;
+        return length;
     }
 
     /// <summary>Bytes the last decoded raw_data_block() occupied, including its closing alignment.</summary>
@@ -890,9 +1302,40 @@ public sealed class AacDecoder
         if (type is 13 or 14)
         {
             SbrSignaled = true;
-            if (RejectSbr) throw new AacUnsupportedException("This stream uses HE-AAC (SBR), which is not supported yet.");
+            Statistics.SbrFillsSeen++;
+            if (SbrHandling == SbrHandling.Reject) throw new AacUnsupportedException("This stream uses HE-AAC (SBR), which is not supported yet.");
+            Stage((int)type, reader.BitPosition, count);
+        }
+        else if (type == 11)
+        {
+            Statistics.DrcFrames++; // EXT_DYNAMIC_RANGE: parsed past, never applied (Errata L3)
         }
         reader.Skip(count * 8);
+    }
+
+    /// <summary>
+    /// Stages an SBR fill for the commit step without parsing it (plan §4.3). The SBR bits are [type start + 4, type start + 8·count): the count
+    /// includes the type nibble (Errata C2; Table 4.62 p517).
+    /// </summary>
+    private void Stage(int type, int typeStart, int count)
+    {
+        switch (lastOwner)
+        {
+            case OwnerKind.None: Statistics.Ignore(SbrIgnoreReason.Ownerless); return;
+            case OwnerKind.Lfe: Statistics.Ignore(SbrIgnoreReason.LfeOwner); return;
+            case OwnerKind.DependentCoupling: Statistics.Ignore(SbrIgnoreReason.DependentCceOwner); return;
+        }
+        bool duplicate = false;
+        for (int i = 0; i < stagedCount && !duplicate; i++) duplicate = staged[i].OwnerSlot == lastOwnerSlot;
+        if (stagedCount == MaxStagedFills)
+        {
+            Statistics.Ignore(SbrIgnoreReason.StageOverflow);
+            return;
+        }
+        // P20: duplicates are staged too, in order; the commit uses the first that is accepted.
+        staged[stagedCount++] = new StagedFill(lastOwner, lastOwnerSlot, type, typeStart + 4, typeStart + 8 * count);
+        if (duplicate) Statistics.SbrDuplicateFills++;
+        else Statistics.SbrFillsAssociated++;
     }
 
     private static float[] BuildGains()
@@ -909,3 +1352,43 @@ public sealed class AacDecoder
         return table;
     }
 }
+
+/// <summary>What a decoder does with SBR (HE-AAC) data (plan D5).</summary>
+public enum SbrHandling
+{
+    /// <summary>A block that signals SBR throws <see cref="AacUnsupportedException"/>.</summary>
+    Reject,
+
+    /// <summary>SBR data is detected and skipped; the AAC core plays alone at its own rate.</summary>
+    CoreOnly,
+
+    /// <summary>The SBR stage runs.</summary>
+    Decode
+}
+
+/// <summary>When implicit SBR may switch on (Errata D4, P1).</summary>
+internal enum ActivationPolicy
+{
+    /// <summary>Only at the first committed block after configuration (raw/ASC, MP4).</summary>
+    FirstFrameLock,
+
+    /// <summary>At any committed block while SBR is inactive (ADTS, MPEG-TS).</summary>
+    PerFrameTrial
+}
+
+/// <summary>The kind of the last channel element of a raw_data_block, which owns the SBR fills after it (Review G10).</summary>
+internal enum OwnerKind
+{
+    None,
+    Single,
+    Pair,
+    IndependentCoupling,
+    DependentCoupling,
+    Lfe
+}
+
+/// <summary>An SBR fill seen in the element loop, parsed only once its block has decoded.</summary>
+internal readonly record struct StagedFill(OwnerKind Owner, int OwnerSlot, int Type, int BitStart, int BitEnd);
+
+/// <summary>One syntactic element of a raw_data_block: its id and the bits from its id to its end.</summary>
+internal readonly record struct ElementSpan(int Id, int StartBit, int EndBit);

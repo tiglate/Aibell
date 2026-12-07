@@ -70,18 +70,19 @@ public sealed partial class MainWindowWorkflowTests
     [AvaloniaTest]
     public async Task MainWindow_RadioCatalogStationTheBuiltInPlayerCannotPlay_ShowsAVisibleVlcTag()
     {
-        if (OperatingSystem.IsWindows()) Assert.Ignore("On Windows the direct HE-AAC station is played through Media Foundation and carries no tag.");
-        CuratedStation flagged = Sample("de-he", "Dull FM", "DE", "Germany", "Pop", null) with { UnsupportedFormat = "HE-AAC" };
+        // An Opus station needs VLC; one still marked HE-AAC in the catalog plays in the built-in player and carries no tag.
+        CuratedStation flagged = Sample("de-opus", "Dull FM", "DE", "Germany", "Pop", null) with { UnsupportedFormat = "Opus" };
+        CuratedStation he = Sample("de-he", "Thin FM", "DE", "Germany", "Pop", null) with { UnsupportedFormat = "HE-AAC" };
         directory = Path.Combine(Path.GetTempPath(), $"aibell-radio-tag-ui-{Guid.NewGuid():N}");
-        Open(radio: true, curatedCatalog: new FakeCatalog([flagged, Sample("de-ok", "Fine FM", "DE", "Germany", "Pop", null)]), radioLogos: new CountingLogoLoader());
+        Open(radio: true, curatedCatalog: new FakeCatalog([flagged, he, Sample("de-ok", "Fine FM", "DE", "Germany", "Pop", null)]), radioLogos: new CountingLogoLoader());
         await UntilAsync(() => !viewModel.IsBusy && viewModel.Playlists.Count > 0);
         await viewModel.SetRadioCatalogEnabledAsync(true);
         Activate(window.FindControl<Button>("SelectRadioButton")!);
-        await UntilAsync(() => viewModel.IsRadioView && !viewModel.IsBusy && viewModel.RadioCards.Count == 2);
+        await UntilAsync(() => viewModel.IsRadioView && !viewModel.IsBusy && viewModel.RadioCards.Count == 3);
         Dispatcher.UIThread.RunJobs();
 
-        TextBlock[] tags = [.. window.GetVisualDescendants().OfType<TextBlock>().Where(block => block.Text == "HE-AAC · needs VLC" && block.IsEffectivelyVisible)];
-        Assert.That(tags, Has.Length.EqualTo(1), "only the HE-AAC station is tagged");
+        TextBlock[] tags = [.. window.GetVisualDescendants().OfType<TextBlock>().Where(block => block.Text?.EndsWith("· needs VLC", StringComparison.Ordinal) == true && block.IsEffectivelyVisible)];
+        Assert.That(tags.Select(tag => tag.Text), Is.EqualTo(new[] { "Opus · needs VLC" }), "only the Opus station is tagged");
         Assert.That(viewModel.RadioCards.Single(card => card.HasNotice).Name, Is.EqualTo("Dull FM"));
         await CloseAsync(); await ReleaseServicesAsync();
     }

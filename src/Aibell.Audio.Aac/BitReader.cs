@@ -39,6 +39,9 @@ internal ref struct BitReader
 
     public readonly int BitsLeft => end - position;
 
+    /// <summary>A soft reader over the next <paramref name="bits"/> bits (clipped to this reader's end), for a nested bounded syntax element.</summary>
+    public readonly BitReader Slice(int bits) => new(data, position, Math.Min(end, position + Math.Max(0, bits)), soft: true);
+
     public uint ReadBits(int count)
     {
         if (count == 0) return 0;

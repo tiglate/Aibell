@@ -14,6 +14,9 @@ namespace Aibell.Audio.Aac;
 /// </remarks>
 internal sealed class SbrProcessor
 {
+    /// <summary>Owner slots of SBR elements: channel elements by first output channel (0-7), independent couplings after them (8-11).</summary>
+    public const int ElementSlots = 12;
+
     private const int Slots = 32;
     private const int LowSlots = Slots + SbrConstants.HfGenerationOffset;
     private const int AnalysisBands = QmfAnalysis32.Bands;
@@ -33,11 +36,14 @@ internal sealed class SbrProcessor
     private readonly float[] xIm = new float[SynthesisBands];
     private readonly float[] scaled = new float[Slots];
     private readonly float[] synthesised = new float[SynthesisBands];
+    private readonly SbrElement?[] elements = new SbrElement?[ElementSlots];
 
     public SbrProcessor(AacOutputFormat format, int coreChannels)
     {
         if (format.Mode != SbrOutputMode.DualRate) throw new AacUnsupportedException("Equal-rate (downsampled) HE-AAC is not supported yet.");
         Format = format;
+        // The table grid is 2 × the core rate whatever the output mode (Errata C4, P43).
+        GridRate = 2 * format.CoreRate;
         this.coreChannels = coreChannels;
         outputChannels = format.OutputChannels;
         sourceOf = new int[outputChannels];
@@ -64,6 +70,12 @@ internal sealed class SbrProcessor
     public AacOutputFormat Format { get; }
 
     public int CoreChannels => coreChannels;
+
+    /// <summary>FsSBR of the frequency tables: twice the core rate.</summary>
+    public int GridRate { get; }
+
+    /// <summary>The header and table state of the SBR element owned by <paramref name="slot"/>, created on first use (at most 12, at activation time scale).</summary>
+    public SbrElement Element(int slot) => elements[slot] ??= new SbrElement();
 
     public ReadOnlySpan<float> Output(int channel) => outputs[channel];
 
@@ -121,6 +133,11 @@ internal sealed class SbrProcessor
             synthesis[c].Reset();
             Array.Clear(outputs[c]);
         }
+        // P7: the configuration (last header, tables) is kept, but HF waits for the next usable header, which is treated as a reset (D2).
+        foreach (SbrElement? element in elements)
+        {
+            if (element is not null) element.HeaderSeen = false;
+        }
     }
 
     /// <summary>Zeroes the last frame's output without touching any state (a block rejected after it was decoded).</summary>
@@ -128,4 +145,20 @@ internal sealed class SbrProcessor
     {
         foreach (float[] output in outputs) Array.Clear(output);
     }
+}
+
+/// <summary>
+/// One SBR element's header state (plan D2, P31): the last header, whether a usable one applies, and the live tables. A header is built into
+/// <see cref="Staging"/> and copied to <see cref="Tables"/> only when it passes every requirement.
+/// </summary>
+internal sealed class SbrElement
+{
+    public SbrHeader Header;
+
+    /// <summary>A usable header applies: HF may run (from S5). False at start, after Reset and after a failed header.</summary>
+    public bool HeaderSeen;
+
+    public readonly SbrFrequencyTables Tables = new();
+
+    public readonly SbrFrequencyTables Staging = new();
 }

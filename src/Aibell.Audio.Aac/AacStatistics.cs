@@ -91,6 +91,28 @@ public sealed class AacStatistics
     /// <summary>MP4: output samples the container authorises past the end of the decoded PCM (P15).</summary>
     public long Mp4TailDeficitSamples { get; internal set; }
 
+    /// <summary>SBR headers read (bs_header_flag 1 and the header complete inside its fill).</summary>
+    public long SbrHeaders { get; internal set; }
+
+    /// <summary>SBR resets: a first usable header of an element, a restoring header after a failure, or a change of a reset field (p700).</summary>
+    public long SbrResets { get; internal set; }
+
+    /// <summary>Headers that changed only bs_limiter_bands among the table inputs, so only the limiter table was rebuilt (Errata C3).</summary>
+    public long SbrLimiterRebuilds { get; internal set; }
+
+    /// <summary>EXT_SBR_DATA_CRC payloads whose 10-bit CRC did not match: a diagnostic only, never a reason to drop data (Errata D6).</summary>
+    public long SbrCrcErrors { get; internal set; }
+
+    /// <summary>Usable headers whose patch construction needed six patches (accepted, Errata D9; ISO p713 allows five).</summary>
+    public long SbrSixPatchHeaders { get; internal set; }
+
+    private readonly long[] invalidFrames = new long[Enum.GetValues<SbrInvalidReason>().Length];
+
+    /// <summary>SBR element frames that ran upsample-only (no HF) for <paramref name="reason"/>.</summary>
+    public long SbrInvalidFrames(SbrInvalidReason reason) => invalidFrames[(int)reason];
+
+    internal void Invalid(SbrInvalidReason reason) => invalidFrames[(int)reason]++;
+
     private readonly long[] ignoredFills = new long[Enum.GetValues<SbrIgnoreReason>().Length];
 
     /// <summary>SBR fills ignored for <paramref name="reason"/>.</summary>
@@ -130,4 +152,53 @@ public enum SbrIgnoreReason
 
     /// <summary>More SBR fills in one block than the staging array holds.</summary>
     StageOverflow
+}
+
+/// <summary>Why an SBR element ran without HF (docs/he-aac-sbr-plan.md S3, requirements of 4.6.18.3.6 p713-714 and the Errata).</summary>
+public enum SbrInvalidReason
+{
+    /// <summary>Usable.</summary>
+    None,
+
+    /// <summary>The table grid rate is not one of the 12 internal SBR rates (Errata D8).</summary>
+    UnsupportedInternalRate,
+
+    /// <summary>k2 ≤ k0: the master table is undefined.</summary>
+    StopNotAboveStart,
+
+    /// <summary>numBands, numBands0 or numBands1 is not positive (Figs 4.39/4.40).</summary>
+    MasterBandsNotPositive,
+
+    /// <summary>A master band width vDk, vDk0 or vDk1 is not positive.</summary>
+    BandDeltaNotPositive,
+
+    /// <summary>bs_xover_band ≥ NMaster.</summary>
+    CrossoverNotBelowMaster,
+
+    /// <summary>k2 − k0 exceeds the width limit of the internal rate (Errata Table 6).</summary>
+    MasterTooWide,
+
+    /// <summary>kx &gt; 32.</summary>
+    StartTooHigh,
+
+    /// <summary>kx + M &gt; 64.</summary>
+    StopTooHigh,
+
+    /// <summary>NQ &gt; 5.</summary>
+    TooManyNoiseBands,
+
+    /// <summary>The noise band table would hold an empty band (NQ above NLow); a managed requirement, not an ISO one.</summary>
+    NoiseBandsNotIncreasing,
+
+    /// <summary>Patch construction would need a seventh patch (Errata D9).</summary>
+    TooManyPatches,
+
+    /// <summary>Patch construction could not progress (two zero-width passes in a row, or no source band).</summary>
+    PatchNoProgress,
+
+    /// <summary>No usable header yet for the element (start, seek, or after a failed header; D2).</summary>
+    AwaitingHeader,
+
+    /// <summary>The SBR payload ended inside the header.</summary>
+    Truncated
 }

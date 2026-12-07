@@ -429,6 +429,7 @@ public sealed class AacDecoder
         if (!sbrActive) return;
         if (sbr!.CoreChannels != coreChannels) throw new AacException("The SBR channel count changed without a reconfiguration.");
         for (int i = 0; i < stagedCount && !headerFlagSeen; i++) headerFlagSeen = PeekHeaderFlag(payload, staged[i]);
+        for (int i = 0; i < stagedCount; i++) ReadSbrHeader(payload, staged[i]);
         sbr.Process(output);
         Statistics.SbrFrames++;
         Statistics.SbrUpsampleOnlyFrames++;
@@ -441,6 +442,69 @@ public sealed class AacDecoder
         sbr = new SbrProcessor(format, coreChannels);
         sbrActive = true;
         Statistics.SbrActivations++;
+    }
+
+    /// <summary>
+    /// The header part of one committed SBR payload (Table 4.62, p517): the type-14 CRC as a diagnostic (Errata D6), bs_header_flag and
+    /// sbr_header(), which resets and rebuilds the element's tables, rebuilds only the limiter, or leaves them (p700, Errata C3). The reader is
+    /// bounded by the fill, so a truncated or random payload never escapes. sbr_data() is S4.
+    /// </summary>
+    private void ReadSbrHeader(ReadOnlySpan<byte> payload, in StagedFill fill)
+    {
+        // Independent-coupling SBR is S7.
+        if (fill.Owner is not (OwnerKind.Single or OwnerKind.Pair)) return;
+        BitReader reader = new(payload, fill.BitStart, fill.BitEnd, soft: true);
+        if (fill.Type == 14)
+        {
+            int stored = (int)reader.ReadBits(10);
+            if (!reader.Overrun && SbrCrc10.Compute(payload, fill.BitStart + 10, fill.BitEnd) != stored) Statistics.SbrCrcErrors++;
+        }
+        bool headerFlag = reader.ReadFlag();
+        SbrElement element = sbr!.Element(fill.OwnerSlot);
+        if (reader.Overrun)
+        {
+            Statistics.Invalid(SbrInvalidReason.Truncated);
+            return;
+        }
+        if (!headerFlag)
+        {
+            if (!element.HeaderSeen) Statistics.Invalid(SbrInvalidReason.AwaitingHeader);
+            return;
+        }
+        SbrHeader header = SbrHeader.Read(ref reader);
+        if (reader.Overrun)
+        {
+            // A header cut short is damaged data: the element falls back until the next usable header (D10).
+            element.HeaderSeen = false;
+            Statistics.Invalid(SbrInvalidReason.Truncated);
+            return;
+        }
+        Statistics.SbrHeaders++;
+        if (!element.HeaderSeen || header.ResetFieldsDiffer(element.Header))
+        {
+            // A first or restoring header is a reset whatever its fields (Review G8), as is a change of a reset field.
+            element.Header = header;
+            SbrInvalidReason failure = element.Staging.TryBuild(sbr.GridRate, header);
+            if (failure != SbrInvalidReason.None)
+            {
+                element.HeaderSeen = false;
+                Statistics.Invalid(failure);
+                return;
+            }
+            element.Tables.CopyFrom(element.Staging);
+            element.HeaderSeen = true;
+            Statistics.SbrResets++;
+            if (element.Tables.SixPatches) Statistics.SbrSixPatchHeaders++;
+        }
+        else
+        {
+            if (header.LimiterBands != element.Header.LimiterBands)
+            {
+                element.Tables.BuildLimiter(header.LimiterBands);
+                Statistics.SbrLimiterRebuilds++;
+            }
+            element.Header = header;
+        }
     }
 
     /// <summary>Reads bs_header_flag, the first bit of sbr_extension_data after the CRC of type 14 (Table 4.62 p517).</summary>

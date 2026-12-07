@@ -20,6 +20,12 @@ internal sealed class PsState
 
     public bool Active => committed.Active;
 
+    /// <summary>The committed frame was installed by this block's ps_data (false on a frame that replays it, Errata D15); cleared when rendered.</summary>
+    public bool Fresh { get; private set; }
+
+    /// <summary>The stereo path rendered the committed frame.</summary>
+    public void Rendered() => Fresh = false;
+
     /// <summary>Starts one SBR payload: nothing staged.</summary>
     public void Begin()
     {
@@ -66,12 +72,14 @@ internal sealed class PsState
             // A grid change is measured against the installed frame, not against an earlier duplicate.
             staged.GridChanged = staged.StereoBands != committed.StereoBands;
             (committed, staged) = (staged, committed);
+            Fresh = true;
             statistics.PsDataFrames++;
             if (committed.Activated) statistics.PsActivations++;
             if (committed.StartupRuleBypass) statistics.PsStartupRuleBypass++;
             if (committed.GridChanged) statistics.PsGridChanges++;
             if (committed.EqualBorders) statistics.PsEqualBorders++;
             if (committed.SyntheticTail) statistics.PsSyntheticTailEnvelopes++;
+            if (committed.PhaseHeld) statistics.PsHeldPhaseFrames++;
         }
         else if (pendingRejection != PsInvalidReason.None)
         {
@@ -102,6 +110,7 @@ internal sealed class PsState
         bool wasActive = committed.Active;
         committed.Clear();
         committed.StereoBands = 20;
+        Fresh = false;
         Begin();
         return wasActive;
     }

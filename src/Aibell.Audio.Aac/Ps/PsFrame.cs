@@ -85,6 +85,9 @@ internal sealed class PsFrame
     /// <summary>The stereo band count differs from the previously committed frame's (Table 8.44); the PS2 one-shot marker (P52).</summary>
     public bool GridChanged;
 
+    /// <summary>This ps_data carried no phase extension and held the last phase cues (P55).</summary>
+    public bool PhaseHeld;
+
     /// <summary>The coded direction of each transmitted envelope per family (true = over time), for diagnosis.</summary>
     public readonly bool[] IidDt = new bool[MaxEnvelopes];
 

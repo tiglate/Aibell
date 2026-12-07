@@ -448,6 +448,13 @@ public sealed class AacDecoder
         Statistics.SbrUncoveredHfFrames += report.UncoveredFrames;
         Statistics.SbrUncoveredHfSlots += report.UncoveredSlots;
         Statistics.SbrNanGuardFlushes += report.NanFlushes;
+        if (!report.PsRendered) return;
+        Statistics.PsFrames++;
+        if (report.PsAbsent) Statistics.PsAbsentFrames++;
+        if (report.PsAbsentAfterGridChange) Statistics.PsOmittedAfterGridChange++;
+        if (report.PsPhase) Statistics.PsIpdOpdFrames++;
+        if (report.PsGrid34) Statistics.PsGrid34Frames++;
+        if (report.PsRb) Statistics.PsRbFrames++;
     }
 
     private void Activate(AacOutputFormat format, int coreChannels)

@@ -10,6 +10,24 @@ internal struct SbrHfReport
 
     /// <summary>Output channels whose synthesised frame was not finite and was flushed (the NaN guard).</summary>
     public int NanFlushes;
+
+    /// <summary>The frame was rendered through parametric stereo.</summary>
+    public bool PsRendered;
+
+    /// <summary>Rendered without new ps_data: the installed frame was replayed (Errata D15).</summary>
+    public bool PsAbsent;
+
+    /// <summary>Rendered without new ps_data while the installed frame carries a grid change (whose reset is not repeated, P52).</summary>
+    public bool PsAbsentAfterGridChange;
+
+    /// <summary>Rendered with IPD/OPD phase cues.</summary>
+    public bool PsPhase;
+
+    /// <summary>Rendered on the 34-band grid.</summary>
+    public bool PsGrid34;
+
+    /// <summary>Rendered with mixing procedure Rb (ICC modes 3-5).</summary>
+    public bool PsRb;
 }
 
 /// <summary>
@@ -192,6 +210,9 @@ internal sealed class SbrHfChannel
         previousLTemp = Math.Max(last - FrameSlots, 0);
         previousEndedOnAttack = grid.LA == grid.NumEnvelopes;
     }
+
+    /// <summary>The highest band X carries this frame, over the overlap and current assemblies (kx + M; 32 on the fallback path), for PS (8.A.3).</summary>
+    public int HighBand => Math.Max(currentKx + currentM, overlap > 0 ? overlapKx + overlapM : 0);
 
     /// <summary>
     /// X(k, l) for output slot <paramref name="l"/> (p721): the previous Y′ over the overlap l &lt; lTemp with the previous crossover and width

@@ -44,7 +44,7 @@ internal static class PsReader
         outcome = Outcome.Parsed;
         bool wasActive = frame.Active;
         frame.GridChanged = frame.Activated = frame.StartupRuleBypass = false;
-        frame.EqualBorders = frame.SyntheticTail = false;
+        frame.EqualBorders = frame.SyntheticTail = frame.PhaseHeld = false;
         Array.Clear(frame.IidDt);
         Array.Clear(frame.IccDt);
         Array.Clear(frame.IpdDt);
@@ -125,16 +125,31 @@ internal static class PsReader
             Defer(ref deferred, Reconstruct(frame.Icc, iccDt, numEnv, iccCount, frame.IccBase, frame.IccBaseMode, frame.IccMode, 0, 7, false));
         }
 
-        // A missing phase extension counts as enable_ipdopd = 0 for this frame (P55).
+        // P55: a ps_data without a phase extension (enable_ext = 0, or no id-0 extension) holds the last phase cues: the enable flag and the
+        // rows by envelope index, as the examined float decoder does (measured: identical output; reading it as enable_ipdopd = 0 differs by
+        // 36-40 dB). Envelopes past the last list take its last row (that decoder keeps older rows there; not adopted).
+        bool heldPhase = frame.EnableIpdOpd && frame.EnableIid && frame.Envelopes > 0;
+        int heldEnvelopes = frame.Envelopes;
         frame.EnableIpdOpd = false;
+        bool phaseRead = false;
         if (frame.EnableExt)
         {
-            PsInvalidReason reason = ReadExtension(ref reader, frame, numEnv, ipdDt, opdDt);
+            PsInvalidReason reason = ReadExtension(ref reader, frame, numEnv, ipdDt, opdDt, out phaseRead);
             if (reason != PsInvalidReason.None) return Reject(ref reader, reason);
         }
         if (reader.Overrun) return PsInvalidReason.Truncated;
         if (deferred != PsInvalidReason.None) return deferred;
-        if (frame.EnableIpdOpd)
+        frame.PhaseHeld = !phaseRead && heldPhase;
+        if (frame.PhaseHeld)
+        {
+            frame.EnableIpdOpd = true;
+            for (int e = Math.Max(heldEnvelopes, 1); e < numEnv; e++)
+            {
+                Array.Copy(frame.Ipd[heldEnvelopes - 1], frame.Ipd[e], PsFrame.MaxPhase);
+                Array.Copy(frame.Opd[heldEnvelopes - 1], frame.Opd[e], PsFrame.MaxPhase);
+            }
+        }
+        else if (frame.EnableIpdOpd)
         {
             int count = frame.PhaseParameters;
             PsInvalidReason decoded = Reconstruct(frame.Ipd, ipdDt, numEnv, count, frame.IpdBase, frame.PhaseBaseMode, frame.IidMode, 0, 7, true);
@@ -186,8 +201,9 @@ internal static class PsReader
     /// ps_extension() (Table 8.10): id 0 carries enable_ipdopd and the IPD/OPD rows; other ids consume the rest of the extension. The
     /// extension is bounded by its own num_bits_left inside the id-2 budget; reading past it is a nested overrun (Truncated).
     /// </summary>
-    private static PsInvalidReason ReadExtension(ref BitReader reader, PsFrame frame, int numEnv, bool[] ipdDt, bool[] opdDt)
+    private static PsInvalidReason ReadExtension(ref BitReader reader, PsFrame frame, int numEnv, bool[] ipdDt, bool[] opdDt, out bool phaseRead)
     {
+        phaseRead = false;
         int count = (int)reader.ReadBits(4);
         if (count == 15) count += (int)reader.ReadBits(8);
         int left = 8 * count;
@@ -202,6 +218,7 @@ internal static class PsReader
                 break;
             }
             int start = reader.BitPosition;
+            phaseRead = true;
             frame.EnableIpdOpd = reader.ReadFlag();
             if (frame.EnableIpdOpd)
             {

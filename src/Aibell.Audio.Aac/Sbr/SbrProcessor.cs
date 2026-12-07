@@ -46,6 +46,14 @@ internal sealed class SbrProcessor
     private readonly float[] synthesised = new float[MaxSynthesisBands];
     private readonly SbrElement?[] elements = new SbrElement?[ElementSlots];
 
+    // PS (8.6.4): the mono X matrix band-major with the hybrid look-ahead, and the left/right matrices it renders; null without PS.
+    private readonly PsStereo? stereo;
+
+    /// <summary>The PS stereo stage, for tests (null when this processor carries no PS).</summary>
+    internal PsStereo? Stereo => stereo;
+    private readonly float[]? psRe, psIm, leftRe, leftIm, rightRe, rightIm;
+    private bool stereoRan;
+
     public SbrProcessor(AacOutputFormat format, int coreChannels)
     {
         if (!format.SbrActive) throw new ArgumentException("The SBR stage needs an SBR output format.", nameof(format));
@@ -55,7 +63,17 @@ internal sealed class SbrProcessor
         this.coreChannels = coreChannels;
         outputChannels = format.OutputChannels;
         sourceOf = new int[outputChannels];
-        if (coreChannels == 1 && outputChannels == 2) Ps = new PsState();
+        if (coreChannels == 1 && outputChannels == 2)
+        {
+            Ps = new PsState();
+            stereo = new PsStereo();
+            psRe = new float[MaxSynthesisBands * PsHybrid.InputStride];
+            psIm = new float[MaxSynthesisBands * PsHybrid.InputStride];
+            leftRe = new float[MaxSynthesisBands * Slots];
+            leftIm = new float[MaxSynthesisBands * Slots];
+            rightRe = new float[MaxSynthesisBands * Slots];
+            rightIm = new float[MaxSynthesisBands * Slots];
+        }
         // Dual mono (D15): a mono core feeds both output channels; otherwise output channel c is core channel c.
         for (int c = 0; c < outputChannels; c++) sourceOf[c] = Math.Min(c, coreChannels - 1);
         analysis = new QmfAnalysis32[coreChannels];
@@ -146,6 +164,38 @@ internal sealed class SbrProcessor
             else hf[c].Fallback();
         }
 
+        if (Ps is { Active: true })
+        {
+            PsFrame frame = Ps.Committed;
+            report.PsRendered = true;
+            report.PsAbsent = !Ps.Fresh;
+            report.PsAbsentAfterGridChange = !Ps.Fresh && frame.GridChanged;
+            report.PsPhase = frame.EnableIpdOpd;
+            report.PsGrid34 = frame.StereoBands == 34;
+            report.PsRb = frame.IccMode >= 3; // as the renderer picks the procedure: icc_mode stays installed while ICC is disabled
+            RenderStereo();
+        }
+        else
+        {
+            // P49/P50: an inactive PS (fresh, rejected, sought) runs nothing, and a restart begins from cleared histories (D14).
+            if (stereoRan) stereo!.Reset();
+            stereoRan = false;
+            RenderMono();
+        }
+
+        // The NaN guard: a frame that is not finite (a runaway gain, a poisoned history) is silenced, and the state that fed it is flushed so
+        // the next frame starts clean; the element's rows are no longer trusted (P28).
+        for (int oc = 0; oc < outputChannels; oc++)
+        {
+            if (AllFinite(outputs[oc])) continue;
+            Flush(oc);
+            report.NanFlushes++;
+        }
+        return report;
+    }
+
+    private void RenderMono()
+    {
         for (int l = 0; l < Slots; l++)
         {
             int previousSource = -1;
@@ -164,16 +214,56 @@ internal sealed class SbrProcessor
                 for (int i = 0; i < bands; i++) destination[i] = synthesised[i] * OutputScale;
             }
         }
+    }
 
-        // The NaN guard: a frame that is not finite (a runaway gain, a poisoned history) is silenced, and the state that fed it is flushed so
-        // the next frame starts clean; the element's rows are no longer trusted (P28).
-        for (int oc = 0; oc < outputChannels; oc++)
+    // PS: X of the mono core for slots 0..31, plus X_Low(k, l + 2) for l = 32..37 in the five split bands (the hybrid filters are centred
+    // on SBR's look-ahead, 8.A.3), then the stereo path and one bank per channel. A frame without ps_data replays the committed frame
+    // (Errata D15, Review G16).
+    private void RenderStereo()
+    {
+        const int stride = PsHybrid.InputStride;
+        float[] lr = lowRe[0], li = lowIm[0];
+        SbrHfChannel channel = hf[0];
+        for (int l = 0; l < Slots; l++)
         {
-            if (AllFinite(outputs[oc])) continue;
-            Flush(oc);
-            report.NanFlushes++;
+            channel.Compose(l, lr, li, xRe, xIm);
+            for (int k = 0; k < MaxSynthesisBands; k++)
+            {
+                psRe![k * stride + l] = xRe[k];
+                psIm![k * stride + l] = xIm[k];
+            }
         }
-        return report;
+        for (int l = Slots; l < stride; l++)
+        {
+            int low = (l + SbrConstants.HfAdjustmentOffset) * AnalysisBands;
+            for (int k = 0; k < PsHybrid.SplitBands; k++)
+            {
+                psRe![k * stride + l] = lr[low + k];
+                psIm![k * stride + l] = li[low + k];
+            }
+        }
+        stereo!.Process(psRe, psIm, Ps!.Committed, channel.HighBand, leftRe, leftIm, rightRe, rightIm);
+        Ps.Rendered();
+        stereoRan = true;
+        Synthesise(0, leftRe!, leftIm!);
+        Synthesise(1, rightRe!, rightIm!);
+    }
+
+    private void Synthesise(int oc, float[] re, float[] im)
+    {
+        int bands = synthesisBands;
+        for (int l = 0; l < Slots; l++)
+        {
+            for (int k = 0; k < MaxSynthesisBands; k++)
+            {
+                xRe[k] = re[k * Slots + l];
+                xIm[k] = im[k * Slots + l];
+            }
+            if (synthesis64 is not null) synthesis64[oc].Process(xRe, xIm, synthesised);
+            else synthesis32![oc].Process(xRe, xIm, synthesised);
+            Span<float> destination = outputs[oc].AsSpan(l * bands, bands);
+            for (int i = 0; i < bands; i++) destination[i] = synthesised[i] * OutputScale;
+        }
     }
 
     // x − x is 0 for every finite x and NaN for NaN and ±∞, and NaN survives the sum.
@@ -201,6 +291,7 @@ internal sealed class SbrProcessor
             synthesis32?[oc].Reset();
             Array.Clear(outputs[oc]);
         }
+        stereo?.Reset();
         for (int slot = 0; slot < elements.Length; slot++)
         {
             if (elements[slot] is { } element && slot <= source && source < slot + Math.Max(1, element.ChannelCount)) element.InvalidateRows();
@@ -227,6 +318,8 @@ internal sealed class SbrProcessor
             Array.Clear(outputs[c]);
         }
         Ps?.Reset();
+        stereo?.Reset();
+        stereoRan = false;
         // P7: the configuration (last header, tables) is kept, but HF waits for the next usable header, which is treated as a reset (D2);
         // the predictor rows go too (P28).
         foreach (SbrElement? element in elements)

@@ -200,4 +200,17 @@ public sealed class Mp4PresentationTests
         Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(file), SbrHandling.Decode), Throws.TypeOf<NotSupportedException>().With.Message.Contain("configurations"));
         Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(file)), Throws.TypeOf<NotSupportedException>());
     }
+
+    [Test]
+    public void File_LcWithOnlyABalancedITunSmpb_IsNowTrimmedByIt()
+    {
+        // Behaviour change pinned (P10): an LC file with a balanced iTunSMPB and no edit list used to play untrimmed; it now starts at P.
+        List<byte[]> lc = HeStreams.Lc("rate_44100_mono");
+        long ticks = lc.Count * 1024L;
+        byte[] file = new Mp4Builder { Frames = lc, MediaTimescale = 44100, Gapless = (2112, ticks - 2112 - 8000, 8000) }.Build();
+
+        using Mp4AacDecoder decoder = Mp4AacDecoder.Open(new MemoryStream(file));
+
+        Assert.That((decoder.SampleRate, decoder.PresentedStart, decoder.TotalFrames), Is.EqualTo((44100, 2112L, 8000L)));
+    }
 }

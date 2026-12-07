@@ -454,6 +454,9 @@ public sealed class AacDecoder
     /// bounded by the fill, so a truncated or random payload never escapes. The first accepted payload of an element wins (P20); a rejected
     /// one leaves the committed data untouched and the element's rows untrusted (P28, P31).
     /// </summary>
+    /// <summary>The live SBR state, for tests (null while SBR is inactive).</summary>
+    internal SbrProcessor? SbrState => sbr;
+
     private void ReadSbrPayload(ReadOnlySpan<byte> payload, in StagedFill fill)
     {
         // Independent-coupling SBR is S7.

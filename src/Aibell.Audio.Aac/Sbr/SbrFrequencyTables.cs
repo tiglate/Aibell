@@ -162,6 +162,21 @@ internal sealed class SbrFrequencyTables
         return failure;
     }
 
+    /// <summary>
+    /// Tables given band by band, for directed tests of the delta decoding (Errata Table 9 uses tables no header produces). Patches and
+    /// limiter are left empty.
+    /// </summary>
+    internal static SbrFrequencyTables FromBands(int[] high, int[] low, int[] noise)
+    {
+        SbrFrequencyTables tables = new();
+        high.CopyTo(tables.High, 0);
+        low.CopyTo(tables.Low, 0);
+        noise.CopyTo(tables.Noise, 0);
+        (tables.NHigh, tables.NLow, tables.NQ, tables.Kx, tables.M) = (high.Length - 1, low.Length - 1, noise.Length - 1, high[0], high[^1] - high[0]);
+        tables.BuildIndexMaps();
+        return tables;
+    }
+
     // The two resolution maps of the time-direction delta decoding (p710), precomputed with the tables (Errata C7).
     private void BuildIndexMaps()
     {

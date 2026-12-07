@@ -429,4 +429,113 @@ public sealed class SbrRobustnessTests
         Assert.That(good, Is.Positive, "no resync loss count is gated, only that intact frames come through");
         Assert.That(reader.SkippedBytes, Is.GreaterThan(0), "the swallowed and cut frames are reported as skipped bytes");
     }
+
+    // --- Seek (§6.4) ---
+
+    private static float[] LowPass(ReadOnlySpan<float> signal, double cutoff, int rate)
+    {
+        const int Taps = 255;
+        double[] h = new double[Taps];
+        double fc = cutoff / rate;
+        for (int i = 0; i < Taps; i++)
+        {
+            int m = i - Taps / 2;
+            double sinc = m == 0 ? 2 * fc : Math.Sin(2 * Math.PI * fc * m) / (Math.PI * m);
+            h[i] = sinc * (0.42 - 0.5 * Math.Cos(2 * Math.PI * i / (Taps - 1)) + 0.08 * Math.Cos(4 * Math.PI * i / (Taps - 1)));
+        }
+        float[] output = new float[signal.Length];
+        for (int n = 0; n < signal.Length; n++)
+        {
+            double sum = 0;
+            for (int i = Math.Max(0, n - signal.Length + 1); i < Taps && i <= n; i++) sum += h[i] * signal[n - i];
+            output[n] = (float)sum;
+        }
+        return output;
+    }
+
+    private static double SnrDb(ReadOnlySpan<float> reference, ReadOnlySpan<float> test)
+    {
+        double signal = 0, error = 0;
+        for (int n = 0; n < reference.Length; n++)
+        {
+            signal += (double)reference[n] * reference[n];
+            double d = test[n] - reference[n];
+            error += d * d;
+        }
+        return error == 0 ? double.PositiveInfinity : 10 * Math.Log10(signal / error);
+    }
+
+    private static float[] ChannelOf(float[] interleaved, int channels, int channel) =>
+        [.. Enumerable.Range(0, interleaved.Length / channels).Select(i => interleaved[i * channels + channel])];
+
+    [Test]
+    public void AdtsSeek_RestoresHfAtTheFirstHeaderAfterTheTarget_AndTheCoreBandMatches()
+    {
+        // The writer sends a header every 6th AU (df = 0 everywhere) and headerless data in between: after Reset() and the two-AU pre-roll the
+        // AUs before the next header are upsample-only (P7), the header AU renders HF, and from there the HF energy per AU tracks the
+        // continuous decode within ±1 dB (indexNoise differs by design, so no sample equality). The core band is ≥ 50 dB throughout.
+        const int Count = 36, Target = 15, Period = 6;
+        SbrStreamWriter.Channel flat = Flat();
+        (int Value, int Bits)[] data = SbrStreamWriter.Data(Tables(), Base.AmpRes, flat);
+        List<byte[]> frames = Frames(Count, i => SbrStreamWriter.Fill(i % Period == 0 ? Base : null, data));
+        int restore = (Target + Period - 1) / Period * Period;
+
+        float[] continuous = DecodeAll(frames, out _);
+        float[] seeked = DecodeAll(frames[(Target - 2)..], out List<long> hf);
+        seeked = seeked[(2 * Length)..];
+        hf = hf[2..];
+        float[] reference = continuous[(Target * Length)..];
+
+        for (int i = 0; i < restore - Target; i++) Assert.That(hf[i], Is.Zero, $"AU {Target + i} waits for a header");
+        Assert.That(hf[restore - Target], Is.EqualTo(1), $"AU {restore} carries the header and renders HF");
+        double core = SnrDb(LowPass(reference, 3000, GridRate), LowPass(seeked, 3000, GridRate));
+        TestContext.Out.WriteLine($"ADTS seek to AU {Target}: core band {core:F1} dB, HF from AU {restore}");
+        Assert.That(core, Is.GreaterThanOrEqualTo(50));
+        float[] hfReference = OracleHarness.HighPass(reference, GridRate, 12000);
+        float[] hfSeeked = OracleHarness.HighPass(seeked, GridRate, 12000);
+        for (int au = restore - Target + 1; au < Count - Target; au++)
+        {
+            double ratio = HfEnergy(hfSeeked, au * Length, (au + 1) * Length) / HfEnergy(hfReference, au * Length, (au + 1) * Length);
+            Assert.That(10 * Math.Log10(ratio), Is.InRange(-1.0, 1.0), $"AU {Target + au}");
+        }
+    }
+
+    [TestCase("noise_44k_mono_downsampled")]
+    [TestCase("clicks_48k_stereo_downsampled")]
+    public void Mp4Seek_TargetsKeepThePresentedLength_AndTheCoreBand(string name)
+    {
+        // Review G1: seeks to 0, inside the first AU, mid-file, the last full AU, the last sample, exactly the end and past it. Each lands on
+        // the requested presented sample, the rest of the presentation has exactly TotalFrames − target samples, and the core band matches
+        // the continuous decode.
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", name + ".m4a");
+        using Mp4AacDecoder whole = Mp4AacDecoder.Open(File.OpenRead(path), SbrHandling.Decode);
+        int channels = whole.Channels, rate = whole.SampleRate;
+        long total = whole.TotalFrames;
+        float[] continuous = new float[total * channels];
+        Assert.That(whole.Read(continuous, (int)total), Is.EqualTo(total));
+
+        foreach (long target in new[] { 0, 100, total / 2, total - 1024 - 17, total - 1, total, total + 100 })
+        {
+            using Mp4AacDecoder decoder = Mp4AacDecoder.Open(File.OpenRead(path), SbrHandling.Decode);
+            bool ok = decoder.Seek(target);
+            if (target > total)
+            {
+                Assert.That(ok, Is.False, "past the end");
+                continue;
+            }
+            Assert.That(ok, Is.True, $"seek to {target}");
+            float[] rest = new float[(total - target + 1) * channels];
+            int read = decoder.Read(rest, (int)(total - target + 1));
+            Assert.That(read, Is.EqualTo(total - target), $"presented length after seeking to {target}");
+            if (read < 4096) continue;
+            for (int c = 0; c < channels; c++)
+            {
+                float[] reference = ChannelOf(continuous, channels, c)[(int)target..];
+                float[] seeked = ChannelOf(rest[..(read * channels)], channels, c);
+                double core = SnrDb(LowPass(reference, 3000, rate), LowPass(seeked, 3000, rate));
+                TestContext.Out.WriteLine($"{name} seek {target} ch{c}: core band {core:F1} dB");
+                Assert.That(core, Is.GreaterThanOrEqualTo(50), $"seek {target} ch{c}");
+            }
+        }
+    }
 }

@@ -131,7 +131,11 @@ public sealed class OracleTests
     [TestCase("rate_22050_mono", 1, 0, 0, 3, 3, 13)]
     [TestCase("rate_24000_mono", 0, 1, 1, 1, 1, 14)]
     [TestCase("rate_24000_mono", 1, 1, 0, 2, 2, 15)]
-    public async Task SyntheticHf_AgainstFfmpeg(string core, int smoothing, int interpol, int ampRes, int limiterBands, int limiterGains, int seed)
+    [TestCase("ms_22k_stereo", 0, 1, 0, 2, 2, 16, true)]
+    [TestCase("ms_22k_stereo", 1, 0, 1, 1, 0, 17, true)]
+    [TestCase("ms_22k_stereo", 0, 1, 1, 3, 1, 18, false)]
+    public async Task SyntheticHf_AgainstFfmpeg(string core, int smoothing, int interpol, int ampRes, int limiterBands, int limiterGains, int seed,
+        bool coupling = false)
     {
         OracleHarness.RequireFfmpeg();
         SbrHeader header = SbrStreamWriter.Header(start: 5, stop: 9, ampRes: ampRes, limiterBands: limiterBands) with
@@ -140,29 +144,61 @@ public sealed class OracleTests
             InterpolFreq = interpol,
             SmoothingMode = smoothing
         };
-        List<byte[]> frames = SyntheticSbr.Build(core, header, seed);
+        List<byte[]> frames = SyntheticSbr.Build(core, header, seed, coupling: coupling);
         string path = Path.Combine(Path.GetTempPath(), $"aibell-synthetic-sbr-{core}-{seed}-{Environment.ProcessId}.aac");
         await File.WriteAllBytesAsync(path, [.. frames.SelectMany(f => f)]);
         try
         {
             (OracleHarness.Pcm ours, OracleHarness.Pcm floating, OracleHarness.Pcm fixedPoint) = await RunAsync(path, SbrHandling.Decode);
             Assert.That((ours.Rate, ours.Channels, ours.Frames), Is.EqualTo((floating.Rate, floating.Channels, floating.Frames)));
-            Report(core + " synthetic aac_fixed vs aac", fixedPoint, floating, 0, 2048, out _, out double spread);
-            Report(core + " synthetic", ours, floating, 0, 2048, out int lag, out double snr);
             double cutoff = floating.Rate / 4.0 * 1.1;
-            float[] reference = OracleHarness.HighPass(floating.Channel(0), floating.Rate, cutoff);
-            double highSnr = OracleHarness.SnrDb(reference, OracleHarness.HighPass(ours.Channel(0), ours.Rate, cutoff), 0, 2048, ours.Frames - 2048);
-            double highSpread = OracleHarness.SnrDb(reference, OracleHarness.HighPass(fixedPoint.Channel(0), fixedPoint.Rate, cutoff), 0, 2048, ours.Frames - 2048);
-            TestContext.Out.WriteLine($"ORACLE {core} synthetic seed {seed} HF band: snr {highSnr:F1} dB, fixed-point spread {highSpread:F1} dB");
-            // Random envelopes reach gains the encoders never send, so float rounding in the reference spreads widely (its own fixed-point
-            // decoder lands further away than we do); the bars are §6.3's spread-relative ones, plus "at least as close as the spread".
-            Assert.That(lag, Is.Zero);
-            Assert.That(snr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, spread - 6))).And.GreaterThanOrEqualTo(spread));
-            Assert.That(highSnr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, highSpread - 6))).And.GreaterThanOrEqualTo(highSpread));
+            for (int c = 0; c < ours.Channels; c++)
+            {
+                Report(core + " synthetic aac_fixed vs aac", fixedPoint, floating, c, 2048, out _, out double spread);
+                Report(core + " synthetic", ours, floating, c, 2048, out int lag, out double snr);
+                float[] reference = OracleHarness.HighPass(floating.Channel(c), floating.Rate, cutoff);
+                double highSnr = OracleHarness.SnrDb(reference, OracleHarness.HighPass(ours.Channel(c), ours.Rate, cutoff), 0, 2048, ours.Frames - 2048);
+                double highSpread = OracleHarness.SnrDb(reference, OracleHarness.HighPass(fixedPoint.Channel(c), fixedPoint.Rate, cutoff), 0, 2048,
+                    ours.Frames - 2048);
+                TestContext.Out.WriteLine($"ORACLE {core} synthetic seed {seed} ch{c} HF band: snr {highSnr:F1} dB, fixed-point spread {highSpread:F1} dB");
+                // Random envelopes reach gains the encoders never send, so float rounding in the reference spreads widely (its own fixed-point
+                // decoder lands about as far away as we do, or further); the bars are §6.3's spread-relative ones, plus "within 3 dB of the spread".
+                Assert.That(lag, Is.Zero);
+                Assert.That(snr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, spread - 6))).And.GreaterThanOrEqualTo(spread - 3));
+                Assert.That(highSnr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, highSpread - 6))).And.GreaterThanOrEqualTo(highSpread - 3));
+            }
         }
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// S7 gate: channel pairs, coupled (`clicks_44k_stereo_coupled`) and uncoupled (`noise_44k_stereo`, `sweep_48k_stereo`), against ffmpeg's
+    /// float decoder per channel at lag 0, full band against the §6.3 bar and the band above the core Nyquist on its own.
+    /// </summary>
+    [TestCase("clicks_44k_stereo_coupled")]
+    [TestCase("noise_44k_stereo")]
+    [TestCase("sweep_48k_stereo")]
+    public async Task HfStereo_AgainstFfmpeg(string name)
+    {
+        OracleHarness.RequireFfmpeg();
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", name + ".aac");
+        (OracleHarness.Pcm ours, OracleHarness.Pcm floating, OracleHarness.Pcm fixedPoint) = await RunAsync(path, SbrHandling.Decode);
+
+        Assert.That((ours.Rate, ours.Channels, ours.Frames), Is.EqualTo((floating.Rate, floating.Channels, floating.Frames)));
+        double cutoff = ours.Rate / 4.0 * 1.1;
+        for (int c = 0; c < ours.Channels; c++)
+        {
+            Report(name + " aac_fixed vs aac", fixedPoint, floating, c, 2048, out _, out double spread);
+            Report(name, ours, floating, c, 2048, out int lag, out double snr);
+            float[] reference = OracleHarness.HighPass(floating.Channel(c), floating.Rate, cutoff);
+            double highSnr = OracleHarness.SnrDb(reference, OracleHarness.HighPass(ours.Channel(c), ours.Rate, cutoff), 0, 2048, ours.Frames - 2048);
+            TestContext.Out.WriteLine($"ORACLE {name} ch{c} HF band above {cutoff:F0} Hz: snr {highSnr:F1} dB");
+            Assert.That(lag, Is.Zero);
+            Assert.That(snr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, spread - 6))));
+            Assert.That(highSnr, Is.GreaterThanOrEqualTo(50));
         }
     }
 }

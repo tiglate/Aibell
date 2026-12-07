@@ -469,7 +469,8 @@ public sealed class AacDecoder
     {
         // Independent-coupling SBR is S7.
         if (fill.Owner is not (OwnerKind.Single or OwnerKind.Pair)) return;
-        SbrElement element = sbr!.Element(fill.OwnerSlot);
+        if (sbr!.Claim(fill.OwnerSlot, fill.Owner)) Statistics.SbrElementIdentityChanges++;
+        SbrElement element = sbr.Element(fill.OwnerSlot);
         if (element.Accepted) return;
         BitReader reader = new(payload, fill.BitStart, fill.BitEnd, soft: true);
         if (fill.Type == 14)
@@ -499,6 +500,7 @@ public sealed class AacDecoder
             if (element.InvalidateRows()) Statistics.SbrHistoryClears++;
             return;
         }
+        if (element.Committed && element.Coupling != info.Coupling) Statistics.SbrCouplingSwitchFrames++;
         element.Commit(pair ? 2 : 1, info.Coupling);
         Statistics.SbrDataFrames++;
         Statistics.PsIgnoredPayloads += info.PsPayloads;
@@ -506,6 +508,7 @@ public sealed class AacDecoder
         if (element.Channels[0].AddHarmonicFlag || (pair && element.Channels[1].AddHarmonicFlag)) Statistics.SbrSinusoidFrames++;
         if (info.BitsLeft >= 8) Statistics.SbrLooseEnds++;
         if (info.Coupling) Statistics.SbrCoupledFrames++;
+        else if (pair) Statistics.SbrUncoupledCpeFrames++;
         for (int c = 0; c < (pair ? 2 : 1); c++)
         {
             SbrChannel channel = element.Channels[c];

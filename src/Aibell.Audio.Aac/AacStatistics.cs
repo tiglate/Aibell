@@ -130,6 +130,15 @@ public sealed class AacStatistics
     /// <summary>QMF slots of <see cref="SbrUncoveredHfFrames"/> whose HF band is zero (P35).</summary>
     public long SbrUncoveredHfSlots { get; internal set; }
 
+    /// <summary>Accepted channel-pair frames whose coupling mode differs from the element's previous accepted frame (P29: rows kept as raw indices).</summary>
+    public long SbrCouplingSwitchFrames { get; internal set; }
+
+    /// <summary>SBR elements reset because a different kind of element took their slot (P61).</summary>
+    public long SbrElementIdentityChanges { get; internal set; }
+
+    /// <summary>Accepted channel-pair frames without coupling.</summary>
+    public long SbrUncoupledCpeFrames { get; internal set; }
+
     /// <summary>PS extension payloads (bs_extension_id 2) skipped whole until the PS phase (Errata C1).</summary>
     public long PsIgnoredPayloads { get; internal set; }
 

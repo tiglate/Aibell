@@ -4,8 +4,8 @@ namespace Aibell.Audio.Aac;
 /// The SBR stage after the AAC core (ISO/IEC 14496-3 4.6.18, Figure 4.47 p723), allocated when a format with SBR is committed. Every core channel,
 /// including LFE, non-SBR and missing (zeroed) channels, goes through the 32-band analysis; each output channel has its own synthesis bank of the
 /// output mode (P23). A core channel owned by a single-channel element with accepted data this frame gets HF generation and adjustment
-/// (<see cref="SbrHfChannel"/>); every other channel takes the upsample-only path: X(k, l) = X_Low(k, l + t_HFAdj) for k &lt; 32, zero above
-/// (after the previous frame's overlap, P33). Channel pairs stay upsample-only until S7.
+/// (<see cref="SbrHfChannel"/>), and so do both channels of a channel pair; every other channel takes the upsample-only path: X(k, l) =
+/// X_Low(k, l + t_HFAdj) for k &lt; 32, zero above (after the previous frame's overlap, P33).
 /// </summary>
 /// <remarks>
 /// <para>X_Low holds 40 slots: slots 0..7 are the last 8 analysis slots of the previous frame (W′), slots 8..39 this frame's W (p719-720).
@@ -110,14 +110,20 @@ internal sealed class SbrProcessor
             }
         }
 
+        // HF for every channel of an element with accepted data (an SCE its slot, a CPE its slot and the next); every other core channel
+        // (LFE, a channel element without data, a missing element) takes the fallback path (P23).
         SbrHfReport report = default;
         for (int c = 0; c < coreChannels; c++)
         {
             SbrElement? element = c < 8 ? elements[c] : null;
-            if (element is { Accepted: true, HeaderSeen: true, ChannelCount: 1 })
+            if (element is { Accepted: true, HeaderSeen: true } && c + element.ChannelCount <= coreChannels)
             {
-                hf[c].Run(lowRe[c], lowIm[c], element.Tables, element.Header, element.Channels[0], element.PendingReset, ref report);
+                for (int e = 0; e < element.ChannelCount; e++)
+                {
+                    hf[c + e].Run(lowRe[c + e], lowIm[c + e], element.Tables, element.Header, element.Channels[e], element.PendingReset, ref report);
+                }
                 element.PendingReset = false;
+                c += element.ChannelCount - 1;
             }
             else hf[c].Fallback();
         }
@@ -178,6 +184,23 @@ internal sealed class SbrProcessor
         return cleared;
     }
 
+    /// <summary>
+    /// Keys the element at <paramref name="slot"/> to the kind of its owner (P61): a change of kind (SCE ↔ CPE) resets that element (no header,
+    /// untrusted rows) and the HF state of its channels. A tag change at the same slot and kind keeps history. True when it reset.
+    /// </summary>
+    public bool Claim(int slot, OwnerKind kind)
+    {
+        SbrElement element = Element(slot);
+        if (element.Kind == kind) return false;
+        bool changed = element.Kind != OwnerKind.None;
+        element.Kind = kind;
+        if (!changed) return false;
+        element.HeaderSeen = false;
+        element.InvalidateRows();
+        for (int c = slot; c < Math.Min(slot + 2, coreChannels); c++) hf[c].Reset();
+        return true;
+    }
+
     /// <summary>Starts a block: no element has accepted SBR data yet.</summary>
     public void BeginFrame()
     {
@@ -235,6 +258,12 @@ internal sealed class SbrElement
     /// <summary>The channel count of the accepted payload (1 for an SCE, 2 for a CPE).</summary>
     public int ChannelCount;
 
+    /// <summary>The kind of element that owns this slot's SBR data (P61).</summary>
+    public OwnerKind Kind;
+
+    /// <summary>Some payload of this element has been committed (for the coupling-switch count).</summary>
+    public bool Committed;
+
     /// <summary>A header reset since the last HF frame: the next HF frame refills G_Temp/Q_Temp and restarts the noise phase (p731-732).</summary>
     public bool PendingReset;
 
@@ -254,6 +283,7 @@ internal sealed class SbrElement
         Coupling = coupling;
         ChannelCount = channels;
         Accepted = true;
+        Committed = true;
     }
 
     /// <summary>Marks every channel's rows untrusted; true when some were trusted.</summary>

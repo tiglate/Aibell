@@ -7,20 +7,54 @@ namespace Aibell.Audio.Aac.Tests;
 /// </summary>
 internal static class SyntheticSbr
 {
-    internal static List<byte[]> Build(string core, SbrHeader header, int seed, double sinusoidChance = 0.15)
+    /// <summary>
+    /// SBR fills for every frame of the LC fixture <paramref name="core"/>; a stereo core gets channel-pair data, coupled when
+    /// <paramref name="coupling"/> (one grid, balance rows for the second channel), else with an independent grid per channel.
+    /// </summary>
+    internal static List<byte[]> Build(string core, SbrHeader header, int seed, double sinusoidChance = 0.15, bool coupling = false)
     {
         byte[] stream = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac", core + ".aac"));
         Assert.That(AdtsHeader.TryParse(stream, out AdtsHeader first), Is.True);
         int gridRate = 2 * first.SampleRate;
+        bool pair = first.ChannelConfiguration == 2;
         SbrFrequencyTables tables = SbrStreamWriter.Tables(gridRate, header);
         Random random = new(seed);
-        int trailing = 16;
+        int trailing0 = 16, trailing1 = 16;
         return SbrInjector.BeforeEnd(stream, i =>
         {
-            SbrStreamWriter.Grid grid = RandomGrid(random, trailing - 16, out trailing);
-            SbrStreamWriter.Channel channel = RandomChannel(random, tables, header.AmpRes, grid, sinusoidChance);
-            return [SbrStreamWriter.Fill(header, SbrStreamWriter.Data(tables, header.AmpRes, channel))];
+            SbrStreamWriter.Grid grid0 = RandomGrid(random, trailing0 - 16, out trailing0);
+            SbrStreamWriter.Channel ch0 = RandomChannel(random, tables, header.AmpRes, grid0, sinusoidChance);
+            SbrStreamWriter.Channel? ch1 = null;
+            if (pair && coupling)
+            {
+                trailing1 = trailing0;
+                ch1 = Balance(random, tables, header.AmpRes, grid0, sinusoidChance);
+            }
+            else if (pair)
+            {
+                SbrStreamWriter.Grid grid1 = RandomGrid(random, trailing1 - 16, out trailing1);
+                ch1 = RandomChannel(random, tables, header.AmpRes, grid1, sinusoidChance);
+            }
+            return [SbrStreamWriter.Fill(header, SbrStreamWriter.Data(tables, header.AmpRes, ch0, ch1, coupling && pair))];
         });
+    }
+
+    // The balance channel of a coupled pair: raw values around the pan offset (δ = 2 doubles them), within the D10 ranges.
+    private static SbrStreamWriter.Channel Balance(Random random, SbrFrequencyTables tables, int headerAmpRes, SbrStreamWriter.Grid grid,
+        double sinusoidChance)
+    {
+        bool coarse = SbrStreamWriter.EffectiveAmpRes(grid, headerAmpRes) != 0;
+        int le = grid.NumEnvelopes;
+        int[][] envelope = new int[le][];
+        for (int l = 0; l < le; l++)
+        {
+            int bands = grid.FreqRes[l] != 0 ? tables.NHigh : tables.NLow;
+            envelope[l] = coarse ? Walk(random, bands, random.Next(3, 9), 1, 12) : Walk(random, bands, random.Next(6, 18), 1, 24);
+        }
+        int[][] noise = new int[grid.NumNoiseFloors][];
+        for (int q = 0; q < noise.Length; q++) noise[q] = Walk(random, tables.NQ, random.Next(3, 9), 1, 12);
+        bool[]? harmonics = random.NextDouble() < sinusoidChance ? [.. Enumerable.Range(0, tables.NHigh).Select(_ => random.NextDouble() < 0.3)] : null;
+        return new SbrStreamWriter.Channel(grid, new int[le], new int[noise.Length], new int[tables.NQ], envelope, noise, harmonics);
     }
 
     private static int[] Res(Random random, int envelopes) => [.. Enumerable.Range(0, envelopes).Select(_ => random.Next(2))];

@@ -562,4 +562,39 @@ public sealed class SbrHfTests
             for (int c = 1; c < 4; c++) Assert.That(state.HistoryAt(c, i), Is.EqualTo(state.HistoryAt(0, i)), $"m {i}");
         }
     }
+
+    [Test]
+    public void AnotherKindOfElementAtTheSlot_ResetsTheElementAndItsHf()
+    {
+        // P61: history is keyed to the slot and the element kind; a pair taking a single element's slot starts over (no header, no rows, no HF
+        // history), while the same kind keeps everything.
+        AacDecoder decoder = Run(Frames(2, i => Fill(i == 0 ? Base : null, ThirtySlots())));
+        SbrProcessor sbr = decoder.SbrState!;
+        Assume.That(Hf(decoder).IndexSine, Is.Not.Zero);
+
+        Assert.That(sbr.Claim(0, OwnerKind.Single), Is.False);
+        Assert.That((sbr.Element(0).HeaderSeen, Hf(decoder).IndexSine), Is.EqualTo((true, Hf(decoder).IndexSine)));
+        Assert.That(sbr.Claim(0, OwnerKind.Pair), Is.True);
+        Assert.That((sbr.Element(0).HeaderSeen, sbr.Element(0).Channels[0].EnvelopeRowValid, Hf(decoder).IndexSine, Hf(decoder).IndexNoise),
+            Is.EqualTo((false, false, 0, 0)));
+    }
+
+    [Test]
+    public void CouplingSwitches_KeepHfOn_AndAreCounted()
+    {
+        // P29: a pair may switch between coupled and independent coding from frame to frame; with frequency-coded data every frame is accepted
+        // and both channels keep HF.
+        byte[] stream = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac", "ms_22k_stereo.aac"));
+        SbrFrequencyTables tables = Tables();
+        SbrStreamWriter.Channel flat = SbrStreamWriter.Flat(tables);
+        SbrStreamWriter.Channel balance = SbrStreamWriter.Flat(tables, envelopeStart: 12, noiseStart: 6);
+        List<byte[]> frames = SbrInjector.BeforeEnd(stream, i =>
+            [SbrStreamWriter.Fill(i == 0 ? Base : null, SbrStreamWriter.Data(tables, 0, flat, i % 2 == 0 ? flat : balance, coupling: i % 2 == 1))]);
+        AacDecoder decoder = Run(frames);
+        AacStatistics s = decoder.Statistics;
+
+        Assert.That(s.SbrHfChannelFrames, Is.EqualTo(2L * frames.Count));
+        Assert.That((s.SbrCouplingSwitchFrames, s.SbrCoupledFrames, s.SbrUncoupledCpeFrames), Is.EqualTo(((long)frames.Count - 1, frames.Count / 2L, (frames.Count + 1) / 2L)));
+        foreach (SbrInvalidReason reason in Enum.GetValues<SbrInvalidReason>()) Assert.That(s.SbrInvalidFrames(reason), Is.Zero, reason.ToString());
+    }
 }

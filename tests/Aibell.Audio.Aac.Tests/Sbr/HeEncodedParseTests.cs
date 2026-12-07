@@ -45,10 +45,11 @@ public sealed class HeEncodedParseTests
         }
         Assert.That(s.SbrResets, Is.EqualTo(1), "fdkaac repeats one header");
         Assert.That(s.PsIgnoredPayloads, Is.EqualTo(name.EndsWith("_ps", StringComparison.Ordinal) ? frames : 0), "Errata C1: PS is skipped whole");
-        // S5: a mono core (PS included) gets HF in every frame; channel pairs stay upsample-only until S7.
+        // Every core channel gets HF in every frame: one for a mono core (PS included), two for a channel pair (S7).
         bool mono = !name.Contains("stereo", StringComparison.Ordinal);
-        Assert.That(s.SbrHfChannelFrames, Is.EqualTo(mono ? frames : 0));
-        Assert.That(s.SbrUpsampleOnlyFrames, Is.EqualTo(mono ? 0 : frames));
+        Assert.That(s.SbrHfChannelFrames, Is.EqualTo((mono ? 1 : 2) * frames));
+        Assert.That((s.SbrUpsampleOnlyFrames, s.SbrElementIdentityChanges), Is.EqualTo((0L, 0L)));
+        Assert.That(s.SbrCoupledFrames + s.SbrUncoupledCpeFrames, Is.EqualTo(mono ? 0 : frames));
         Assert.That((s.SbrBorderMismatches, s.SbrUncoveredHfFrames), Is.EqualTo((0L, 0L)));
     }
 

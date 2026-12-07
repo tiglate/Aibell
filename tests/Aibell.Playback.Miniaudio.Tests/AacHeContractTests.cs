@@ -26,15 +26,18 @@ public sealed class AacHeContractTests
         return [.. all];
     }
 
-    [TestCase(48000u, 14880)]
-    [TestCase(44100u, 13671)]
-    public void Splice_22kTo24kCore_PresentsTheSumOfBothSegments(uint deviceRate, int expected)
+    [TestCase(48000u, 14880, false)]
+    [TestCase(44100u, 13671, false)]
+    [TestCase(48000u, 14880, true)]
+    [TestCase(44100u, 13671, true)]
+    public void Splice_22kTo24kCore_PresentsTheSumOfBothSegments(uint deviceRate, int expected, bool transport)
     {
+        // Review G4 as ADTS and as MPEG-TS (the HLS path):
         // A = 3 AUs at 44100/2048, B = 4 AUs at 48000/2048: 3·2048/44100 + 4·2048/48000 = 0.309986 s (Review G4), not 7·2048/48000 = 0.29867 s.
         // At 48 kHz: ⌈6144·48000/44100⌉ + 8192 = 6688 + 8192; at 44.1 kHz: 6144 + ⌈8192·44100/48000⌉ = 6144 + 7527. The old converter is
         // played out to its last input frame before the new one starts, so nothing is lost at the switch.
         List<byte[]> frames = [.. HeStreams.He("rate_22050_mono").Take(3), .. HeStreams.He("rate_24000_mono").Take(4)];
-        using AacPcmSource source = Open(frames, deviceRate);
+        using AacPcmSource source = Open(frames, deviceRate, transport);
 
         float[] played = ReadAll(source);
 

@@ -2,8 +2,8 @@ namespace Aibell.Audio.Aac;
 
 /// <summary>
 /// The parametric-stereo state of the one eligible SCE (P25, D15): the committed frame plus a work and a staged copy, so a payload is installed
-/// only when it parses validly and its enclosing SBR payload is accepted (P48, P51). Several id-2 payloads in one SBR payload are all parsed
-/// against the committed state and the last valid one controls (Review G17); a rejection applies only when none of them was valid.
+/// only when it parses validly and its enclosing SBR payload is accepted (P48, P51). Several id-2 payloads in one SBR payload are parsed in
+/// order, each on top of the last valid one, and the last valid one controls (Review G17); a rejection applies only when none was valid.
 /// </summary>
 internal sealed class PsState
 {
@@ -33,7 +33,8 @@ internal sealed class PsState
     public void Read(ref BitReader reader)
     {
         payloads++;
-        work.CopyFrom(committed);
+        // In order: a later payload reads with the header and rows the earlier valid one installed (Review G17 "last valid controls").
+        work.CopyFrom(hasStaged ? staged : committed);
         PsInvalidReason reason = PsReader.Read(ref reader, work, out PsReader.Outcome outcome);
         if (reason != PsInvalidReason.None)
         {
@@ -44,6 +45,12 @@ internal sealed class PsState
         {
             headerlessInactive++;
             return;
+        }
+        if (hasStaged)
+        {
+            // An activation by an earlier payload of this budget is still this frame's activation.
+            work.Activated |= staged.Activated;
+            work.StartupRuleBypass |= staged.StartupRuleBypass;
         }
         (staged, work) = (work, staged);
         hasStaged = true;
@@ -56,6 +63,8 @@ internal sealed class PsState
         Count(statistics);
         if (hasStaged)
         {
+            // A grid change is measured against the installed frame, not against an earlier duplicate.
+            staged.GridChanged = staged.StereoBands != committed.StereoBands;
             (committed, staged) = (staged, committed);
             statistics.PsDataFrames++;
             if (committed.Activated) statistics.PsActivations++;

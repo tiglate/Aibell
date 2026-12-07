@@ -225,6 +225,21 @@ public sealed class PsParseTests
     }
 
     [Test]
+    public void ErrataSection11_1_Example_Phase6Plus3Is1_Iid6Plus3IsOutOfRange()
+    {
+        Harness h = new();
+        P.Phase six = new([false], [[6, 0, 0, 0, 0]], [false], [[0, 0, 0, 0, 0]]);
+        h.Read(Iid(0, 1, P.Row(10, 6)) with { EnableExt = true, Phase = six });
+
+        P.Phase plus3 = new([true], [[3, 3, 3, 3, 3]], [true], [[0, 0, 0, 0, 0]]);
+        h.Read(Iid(0, 1, new int[10]) with { Header = false, EnableExt = true, IidDt = [true], Phase = plus3 });
+        Assert.That(h.Frame.Ipd[0][..5], Is.EqualTo(new[] { 1, 1, 1, 1, 1 }), "(6 + 3) mod 8");
+
+        h.Read(Iid(0, 1, P.Row(10, 3)) with { Header = false, EnableExt = true, IidDt = [true] });
+        Assert.That((h.Frame.Active, h.Invalid(PsInvalidReason.RangeCheck)), Is.EqualTo((false, 1L)), "coarse 6 + 3 = 9 > 7");
+    }
+
+    [Test]
     public void P55_AMissingPhaseExtension_IsEnableIpdOpdOff()
     {
         Harness h = new();

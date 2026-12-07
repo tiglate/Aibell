@@ -75,6 +75,9 @@ internal static class PsReader
             return PsInvalidReason.None;
         }
 
+        // A failure found after its syntax was read (a border order, a range or a prediction rule) is kept while the payload is read to its
+        // end, so a later id-2 payload in the same budget stays aligned (Review G17); only failures that leave the length unknown stop early.
+        PsInvalidReason deferred = PsInvalidReason.None;
         frame.FrameClass = reader.ReadBit();
         int numEnv = PsFrame.EnvelopeCount[4 * frame.FrameClass + (int)reader.ReadBits(2)];
         frame.NumEnv = numEnv;
@@ -86,7 +89,7 @@ internal static class PsReader
                 borders[e] = (int)reader.ReadBits(5);
                 if (e == 0) continue;
                 // Errata §12.1: equal endpoints are an empty mixing region and are accepted; decreasing ones cannot be rendered.
-                if (borders[e] < borders[e - 1]) return Reject(ref reader, PsInvalidReason.DecreasingBorder);
+                if (borders[e] < borders[e - 1]) Defer(ref deferred, PsInvalidReason.DecreasingBorder);
                 if (borders[e] == borders[e - 1]) frame.EqualBorders = true;
             }
         }
@@ -109,8 +112,7 @@ internal static class PsReader
                 PsInvalidReason reason = ReadRow(ref reader, iidDt[e] ? dt : df, low, frame.Iid[e], iidCount);
                 if (reason != PsInvalidReason.None) return Reject(ref reader, reason);
             }
-            PsInvalidReason decoded = Reconstruct(frame.Iid, iidDt, numEnv, iidCount, frame.IidBase, frame.IidBaseMode, frame.IidMode, -limit, limit, false);
-            if (decoded != PsInvalidReason.None) return Reject(ref reader, decoded);
+            Defer(ref deferred, Reconstruct(frame.Iid, iidDt, numEnv, iidCount, frame.IidBase, frame.IidBaseMode, frame.IidMode, -limit, limit, false));
         }
         if (frame.EnableIcc)
         {
@@ -120,8 +122,7 @@ internal static class PsReader
                 PsInvalidReason reason = ReadRow(ref reader, iccDt[e] ? IccDt : IccDf, IccLow, frame.Icc[e], iccCount);
                 if (reason != PsInvalidReason.None) return Reject(ref reader, reason);
             }
-            PsInvalidReason decoded = Reconstruct(frame.Icc, iccDt, numEnv, iccCount, frame.IccBase, frame.IccBaseMode, frame.IccMode, 0, 7, false);
-            if (decoded != PsInvalidReason.None) return Reject(ref reader, decoded);
+            Defer(ref deferred, Reconstruct(frame.Icc, iccDt, numEnv, iccCount, frame.IccBase, frame.IccBaseMode, frame.IccMode, 0, 7, false));
         }
 
         // A missing phase extension counts as enable_ipdopd = 0 for this frame (P55).
@@ -132,6 +133,7 @@ internal static class PsReader
             if (reason != PsInvalidReason.None) return Reject(ref reader, reason);
         }
         if (reader.Overrun) return PsInvalidReason.Truncated;
+        if (deferred != PsInvalidReason.None) return deferred;
         if (frame.EnableIpdOpd)
         {
             int count = frame.PhaseParameters;
@@ -156,7 +158,13 @@ internal static class PsReader
         return PsInvalidReason.None;
     }
 
-    // Every rejection consumes the rest of the id-2 budget: past the failure the payload's length is unknown.
+    private static void Defer(ref PsInvalidReason deferred, PsInvalidReason reason)
+    {
+        if (deferred == PsInvalidReason.None) deferred = reason;
+    }
+
+    // A reserved mode, a bad codeword, an overrun or phase data with a stale count leave the payload's length unknown: the rejection consumes
+    // the rest of the id-2 budget.
     private static PsInvalidReason Reject(ref BitReader reader, PsInvalidReason reason)
     {
         if (reader.Overrun) reason = PsInvalidReason.Truncated;

@@ -182,7 +182,7 @@ public sealed class AacHeContractTests
 
     // What the source should play: the frames decoded in order at the stream's output rate (no resampling), with the AUs in `concealed`
     // replaced by Conceal at the committed format.
-    private static float[] Expected(List<byte[]> frames, ISet<int> concealed)
+    private static float[] Expected(List<byte[]> frames, HashSet<int> concealed)
     {
         AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
         float[] mix = new float[2 * 2048];

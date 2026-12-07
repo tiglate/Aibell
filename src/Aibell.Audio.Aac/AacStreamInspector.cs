@@ -42,6 +42,10 @@ public static class AacStreamInspector
 {
     private const int FramesToDecode = 4;
 
+    // SBR is seen in any frame, but its data (and the PS data inside it) parses only after an SBR header, which many encoders repeat only every
+    // few frames: an HE stream is read on until one SBR payload parsed, up to this many frames.
+    private const int FramesToFindSbrData = 64;
+
     /// <summary>
     /// Looks at the first bytes of a stream. ADTS needs three consecutive consistent frame headers (a stream may begin mid-frame), so MP3,
     /// whose frames resemble ADTS only in the sync word, is not mistaken for it.
@@ -109,17 +113,19 @@ public static class AacStreamInspector
         int decoded = 0;
         AdtsHeader first = default;
         string? problem = null;
+        bool Wanted() => decoded < FramesToDecode ||
+                         decoded < FramesToFindSbrData && decoder.SbrSignaled && decoder.Statistics.SbrDataFrames == 0 && problem is null;
         string codec = "AAC";
         void Feed(ReadOnlySpan<byte> elementary)
         {
-            while (!elementary.IsEmpty && decoded < FramesToDecode)
+            while (!elementary.IsEmpty && Wanted())
             {
                 Span<byte> room = reader.GetWriteBuffer();
                 int copy = Math.Min(room.Length, elementary.Length);
                 elementary[..copy].CopyTo(room);
                 reader.Advance(copy);
                 elementary = elementary[copy..];
-                while (decoded < FramesToDecode && reader.TryRead(out AdtsHeader header, out ReadOnlySpan<byte> payload))
+                while (Wanted() && reader.TryRead(out AdtsHeader header, out ReadOnlySpan<byte> payload))
                 {
                     if (decoded == 0) first = header;
                     decoded++;
@@ -160,7 +166,7 @@ public static class AacStreamInspector
         }
         reader.Complete();
         Feed([]);
-        while (decoded < FramesToDecode && reader.TryRead(out AdtsHeader header, out ReadOnlySpan<byte> payload))
+        while (Wanted() && reader.TryRead(out AdtsHeader header, out ReadOnlySpan<byte> payload))
         {
             if (decoded == 0) first = header;
             decoded++;

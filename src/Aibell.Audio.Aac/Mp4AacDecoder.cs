@@ -2,8 +2,9 @@ namespace Aibell.Audio.Aac;
 
 /// <summary>
 /// Decodes AAC-LC (and Main without prediction) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
-/// order at the stream's own rate. The edit list is honoured: the encoder delay at the start and the padding at the end are not played, and
-/// <see cref="TotalFrames"/> is the length that remains. Seeking decodes the block before the target to rebuild the filterbank overlap, so it is
+/// order at the stream's own rate. The presented interval comes from the container (<see cref="Mp4Presentation"/>): a single media edit, else
+/// a balanced iTunSMPB record, else the whole media; with HE-AAC the SBR delay (962 samples) is added once, so the encoder delay at the start
+/// and the padding at the end are not played, and <see cref="TotalFrames"/> is the length that remains. Seeking decodes the block before the target to rebuild the filterbank overlap, so it is
 /// exact. A damaged block becomes silence of the same length; sixteen in a row end the stream with an <see cref="InvalidDataException"/>.
 /// HE-AAC and the other profiles are refused when the file is opened (<see cref="NotSupportedException"/>), or, for implicit SBR,
 /// when the first block is decoded. Decoding allocates nothing once the file is open.
@@ -30,6 +31,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     private readonly AacDecoder decoder = new();
     private readonly AacOutputFormat format;
     private readonly int scale;
+    private readonly Mp4Interval interval;
     private readonly int[] order;
     private readonly byte[] packet;
     private readonly float[] block;
@@ -47,9 +49,16 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         decoder.SbrHandling = handling;
         decoder.Configure(track.Config);
         if (handling == SbrHandling.Decode) decoder.ConfigureOutput(format);
-        // Output samples per core sample: the track's timeline is counted in 1024-sample core blocks. The SBR delay d and the exact two-track
-        // mapping of plan §4.4 land in S2b.
         scale = format.OutputFrameLength / AacDecoder.FrameLength;
+        // Plan §4.4: the container's ticks become output samples at Fo, and the SBR delay d (Table 1.27) is added once, so the first presented
+        // sample is the first source sample for HE and core-only alike (P10, P11).
+        int delay = format.Mode == SbrOutputMode.DualRate ? DualRateDelay : 0;
+        interval = Mp4Presentation.Map(track.Timing, format.OutputRate, format.CoreRate, delay, (long)track.PacketCount * PacketLength);
+        AacStatistics statistics = decoder.Statistics;
+        if (interval.TrimConflict) statistics.Mp4TrimConflicts++;
+        if (interval.GaplessUnrecognized) statistics.Mp4GaplessUnrecognized++;
+        statistics.Mp4TimingInconsistent = interval.TimingInconsistent;
+        statistics.Mp4TailDeficitSamples = interval.TailDeficit;
         // A mono core with SBR and PS not explicitly off outputs two channels (D15).
         order = format.OutputChannels == 2 && track.Config.ChannelConfiguration == 1 ? [0, 1] : WaveOrder[track.Config.ChannelConfiguration];
         packet = new byte[Math.Max(1, track.Sizes.Length == 0 ? 1 : track.Sizes.Max())];
@@ -60,7 +69,16 @@ public sealed class Mp4AacDecoder : IAudioDecoder
 
     public int Channels => order.Length;
 
-    public long TotalFrames => track.FrameCount * scale;
+    public long TotalFrames => interval.Length;
+
+    /// <summary>The decoder delay of dual-rate SBR in output samples: the QMF bank pair (578) plus the HF scheduling offset (384), Table 1.27.</summary>
+    internal const int DualRateDelay = 962;
+
+    /// <summary>The raw decoded sample (from the first AU, decoder delay included) that is presented first.</summary>
+    internal long PresentedStart => interval.Start;
+
+    /// <summary>The decoder's counters, including the MP4 mapping's (trim conflicts, unrecognised gapless data, inconsistent timing, tail deficit).</summary>
+    public AacStatistics Statistics => decoder.Statistics;
 
     private int PacketLength => AacDecoder.FrameLength * scale;
 
@@ -137,7 +155,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         blockPosition = blockLength = 0;
         position = frame;
         if (frame == TotalFrames) return true;
-        long timeline = frame + track.StartFrame * scale;
+        long timeline = frame + interval.Start;
         int index = (int)(timeline / PacketLength);
         if (index >= track.PacketCount) return false;
         // The filterbank overlaps consecutive blocks: the one before the target is decoded (and dropped) so the target block comes out whole.

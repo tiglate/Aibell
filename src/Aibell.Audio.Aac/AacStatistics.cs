@@ -79,6 +79,18 @@ public sealed class AacStatistics
     /// <summary>Protected ADTS blocks whose CRC could not be checked (the protected extent of some element was not parsed).</summary>
     public long AdtsCrcUnverifiable { get; internal set; }
 
+    /// <summary>MP4: an applicable edit and a valid iTunSMPB record disagreed; the edit was used (P10).</summary>
+    public long Mp4TrimConflicts { get; internal set; }
+
+    /// <summary>MP4: an iTunSMPB record whose priming, length and padding do not add up to the media duration, so it was not used (P10).</summary>
+    public long Mp4GaplessUnrecognized { get; internal set; }
+
+    /// <summary>MP4: the per-AU durations contradict 1024 core samples per AU; the authored clock is kept (P12).</summary>
+    public bool Mp4TimingInconsistent { get; internal set; }
+
+    /// <summary>MP4: output samples the container authorises past the end of the decoded PCM (P15).</summary>
+    public long Mp4TailDeficitSamples { get; internal set; }
+
     private readonly long[] ignoredFills = new long[Enum.GetValues<SbrIgnoreReason>().Length];
 
     /// <summary>SBR fills ignored for <paramref name="reason"/>.</summary>

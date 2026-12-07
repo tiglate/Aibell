@@ -422,7 +422,9 @@ public sealed class Mp4SbrTests
         using Mp4AacDecoder he = Mp4AacDecoder.Open(File("implicit_24k_mono.m4a"), SbrHandling.Decode);
 
         Assert.That((core.SampleRate, core.Channels), Is.EqualTo((24000, 1)));
-        Assert.That((he.SampleRate, he.Channels, he.TotalFrames), Is.EqualTo((48000, 2, 2 * core.TotalFrames)));
+        // No edit or iTunSMPB in this remux: media time zero is raw index d = 962 (P11), so the last 962 raw samples are past the media end.
+        Assert.That((he.SampleRate, he.Channels, he.TotalFrames, he.PresentedStart), Is.EqualTo((48000, 2, 2 * core.TotalFrames - 962, 962L)));
+        Assert.That(core.PresentedStart, Is.Zero);
         float[] samples = ReadAll(he);
         Assert.That(samples, Has.Length.EqualTo(he.TotalFrames * 2));
         for (int n = 0; n < samples.Length; n += 2) Assert.That(samples[n], Is.EqualTo(samples[n + 1]), "dual mono");
@@ -449,7 +451,9 @@ public sealed class Mp4SbrTests
         using Mp4AacDecoder lc = Mp4AacDecoder.Open(new MemoryStream(System.IO.File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-mp4", "stereo_44k.m4a"))));
         using Mp4AacDecoder he = Mp4AacDecoder.Open(new MemoryStream(data), SbrHandling.Decode);
 
-        Assert.That((he.SampleRate, he.Channels, he.TotalFrames), Is.EqualTo((88200, 2, 2 * lc.TotalFrames)));
+        // The edit maps to twice the LC interval plus d (P10); the part of it past the decoded PCM is cut and reported (P15).
+        Assert.That((he.SampleRate, he.Channels, he.PresentedStart), Is.EqualTo((88200, 2, 2 * lc.PresentedStart + 962)));
+        Assert.That(he.TotalFrames + he.Statistics.Mp4TailDeficitSamples, Is.EqualTo(2 * lc.TotalFrames));
         Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(data)), Throws.TypeOf<NotSupportedException>().With.Message.Contain("HE-AAC"));
     }
 

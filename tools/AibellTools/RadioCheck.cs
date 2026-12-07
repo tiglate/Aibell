@@ -159,7 +159,10 @@ internal static class RadioCheck
         line.StartsWith("#EXT-X-MAP", StringComparison.Ordinal) ? "fragmented MP4" :
         line.StartsWith("#EXT-X-BYTERANGE", StringComparison.Ordinal) ? "byte ranges" : null;
 
-    /// <summary>Picks the variant the built-in player would: audio-only first, then MP3, AAC-LC, anything else, HE-AAC last, then the lowest bandwidth.</summary>
+    /// <summary>
+    /// Picks the variant the built-in player would: audio-only first, then MP3, AAC-LC or HE-AAC v1, codecs absent, anything else, HE-AAC v2
+    /// last, then the lowest bandwidth.
+    /// </summary>
     internal static string? ChooseVariant(string[] lines)
     {
         string? best = null;
@@ -173,9 +176,9 @@ internal static class RadioCheck
             string codecs = Attribute(attributes, "CODECS") ?? "";
             bool video = attributes.Contains("RESOLUTION=", StringComparison.Ordinal) || codecs.Contains("avc", StringComparison.OrdinalIgnoreCase) ||
                 codecs.Contains("hvc", StringComparison.OrdinalIgnoreCase) || codecs.Contains("hev", StringComparison.OrdinalIgnoreCase);
-            int rank = codecs.Length == 0 ? 2 : codecs.Contains("mp4a.40.34", StringComparison.OrdinalIgnoreCase) ? 0 :
-                codecs.Contains("mp4a.40.2", StringComparison.OrdinalIgnoreCase) ? 1 :
-                codecs.Contains("mp4a.40.5", StringComparison.OrdinalIgnoreCase) || codecs.Contains("mp4a.40.29", StringComparison.OrdinalIgnoreCase) ? 4 : 3;
+            string[] list = [.. codecs.Split(',').Select(codec => codec.Trim())];
+            bool Has(string codec) => list.Contains(codec, StringComparer.OrdinalIgnoreCase);
+            int rank = codecs.Length == 0 ? 2 : Has("mp4a.40.34") ? 0 : Has("mp4a.40.2") || Has("mp4a.40.5") ? 1 : Has("mp4a.40.29") ? 4 : 3;
             long bandwidth = long.TryParse(Attribute(attributes, "BANDWIDTH"), out long declared) ? declared : 0;
             (int, int, long) key = (video ? 1 : 0, rank, bandwidth == 0 ? long.MaxValue : bandwidth);
             if (key.CompareTo(bestKey) < 0)

@@ -3,9 +3,9 @@ using Aibell.Audio.Aac;
 namespace Aibell.Playback.Core;
 
 /// <summary>
-/// Plays AAC-LC from a byte stream with the managed decoder: raw ADTS (Icecast/Shoutcast, packed-audio HLS) or MPEG-TS (HLS), converted
-/// to stereo at the device rate. Damaged frames become silence, never an exception; streams the decoder cannot play (HE-AAC, other
-/// codecs) are refused up front with the usual "choose VLC" message. Reads block, so it is only used from the decoding thread.
+/// Plays AAC-LC and HE-AAC from a byte stream with the managed decoder: raw ADTS (Icecast/Shoutcast, packed-audio HLS) or MPEG-TS (HLS),
+/// converted to stereo at the device rate. Damaged frames become silence, never an exception; streams the decoder cannot play (other AAC
+/// profiles, other codecs) are refused up front with the usual "choose VLC" message. Reads block, so it is only used from the decoding thread.
 /// </summary>
 internal sealed class AacPcmSource : IPcmSource
 {
@@ -64,11 +64,11 @@ internal sealed class AacPcmSource : IPcmSource
     }
 
     /// <summary>
-    /// Opens a source on <paramref name="stream"/> (which it then owns) after decoding the first frames, so HE-AAC and other refusals
+    /// Opens a source on <paramref name="stream"/> (which it then owns) after decoding the first frames, so unsupported profiles and other refusals
     /// surface as <see cref="NotSupportedException"/> before playback starts. Returns null (leaving the stream open) when the data is not AAC.
     /// </summary>
     public static AacPcmSource? TryOpen(Stream stream, uint outputRate, Func<long>? segmentCounter = null, AacContainer? knownContainer = null,
-        SbrHandling sbrHandling = SbrHandling.Reject)
+        SbrHandling sbrHandling = SbrHandling.Decode)
     {
         AacContainer container;
         if (knownContainer is { } known) container = known;

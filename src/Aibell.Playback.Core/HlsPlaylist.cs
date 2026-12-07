@@ -161,14 +161,15 @@ internal static class HlsPlaylistParser
         codec.StartsWith("hev", StringComparison.OrdinalIgnoreCase) || codec.StartsWith("vp", StringComparison.OrdinalIgnoreCase) ||
         codec.StartsWith("av01", StringComparison.OrdinalIgnoreCase) || codec.StartsWith("dvh", StringComparison.OrdinalIgnoreCase));
 
-    // MP3 and AAC-LC are what the built-in player decodes; HE-AAC (SBR) it does not, so it comes last.
+    // MP3 first, then AAC-LC and HE-AAC v1 (SBR, mp4a.40.5) together (P56), codecs absent, anything else, and HE-AAC v2 (mp4a.40.29) last
+    // until parametric stereo is decoded (P57): it plays, but without its stereo image. Any listed mp4a.40.2 ranks the variant as AAC.
     private static int CodecRank(string? codecs)
     {
         if (IsMp3Codec(codecs)) return 0;
         if (codecs is null) return 2;
         string[] list = codecs.Split(',').Select(codec => codec.Trim()).ToArray();
-        if (list.Any(codec => codec.Equals("mp4a.40.2", StringComparison.OrdinalIgnoreCase))) return 1;
-        if (list.Any(codec => codec.StartsWith("mp4a.40.5", StringComparison.OrdinalIgnoreCase) || codec.StartsWith("mp4a.40.29", StringComparison.OrdinalIgnoreCase))) return 4;
+        if (list.Any(codec => codec.Equals("mp4a.40.2", StringComparison.OrdinalIgnoreCase) || codec.Equals("mp4a.40.5", StringComparison.OrdinalIgnoreCase))) return 1;
+        if (list.Any(codec => codec.StartsWith("mp4a.40.29", StringComparison.OrdinalIgnoreCase))) return 4;
         return 3;
     }
 

@@ -91,10 +91,10 @@ public sealed class AacDecoder
     public bool SbrSignaled { get; private set; }
 
     /// <summary>
-    /// What a frame that signals SBR (HE-AAC) does: <see cref="SbrHandling.Reject"/> (the default) throws <see cref="AacUnsupportedException"/>,
-    /// <see cref="SbrHandling.CoreOnly"/> decodes the AAC core alone, <see cref="SbrHandling.Decode"/> runs the SBR stage.
+    /// What a frame that signals SBR (HE-AAC) does: <see cref="SbrHandling.Decode"/> (the default) runs the SBR stage,
+    /// <see cref="SbrHandling.CoreOnly"/> decodes the AAC core alone, <see cref="SbrHandling.Reject"/> throws <see cref="AacUnsupportedException"/>.
     /// </summary>
-    public SbrHandling SbrHandling { get; set; } = SbrHandling.Reject;
+    public SbrHandling SbrHandling { get; set; } = SbrHandling.Decode;
 
     /// <summary>The committed output format: the core's own unless SBR is active.</summary>
     public AacOutputFormat Format => sbrActive ? sbr!.Format : AacOutputFormat.Core(SampleRate, decodedChannels);

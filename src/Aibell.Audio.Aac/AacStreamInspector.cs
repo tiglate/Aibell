@@ -13,15 +13,24 @@ public enum AacContainer
 public sealed record AacStreamInfo(
     AacContainer Container, string Codec, int ObjectType, int SampleRate, int Channels, bool? Sbr, string? Problem)
 {
-    /// <summary>True when the stream is plain AAC-LC (or Main) that <see cref="AacDecoder"/> can decode.</summary>
-    public bool IsDecodable => Container is AacContainer.Adts or AacContainer.MpegTs && Sbr == false && Problem is null && Codec == "AAC";
+    /// <summary>True when the stream is AAC-LC (or Main), with or without SBR (HE-AAC), that <see cref="AacDecoder"/> can decode.</summary>
+    public bool IsDecodable => Container is AacContainer.Adts or AacContainer.MpegTs && Sbr is not null && Problem is null && Codec == "AAC";
+
+    /// <summary>The PCM rate the decoder plays: twice the core rate with implicit SBR (ADTS and MPEG-TS are always implicit), else the core rate.</summary>
+    public int OutputSampleRate => Sbr == true ? 2 * SampleRate : SampleRate;
+
+    /// <summary>The PCM channels the decoder plays: a mono SBR core is output as two channels (parametric stereo may follow, D15).</summary>
+    public int OutputChannels => Sbr == true && Channels == 1 ? 2 : Channels;
 
     public override string ToString()
     {
         if (Container == AacContainer.Unknown) return "unknown";
         string profile = Codec == "AAC" ? ObjectType switch { 1 => "Main", 2 => "LC", 3 => "SSR", 4 => "LTP", _ => "?" } : "";
         string kind = Codec == "AAC" ? "AAC-" + profile + (Sbr == true ? " + SBR (HE-AAC)" : "") : Codec;
-        string layout = SampleRate > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $" {SampleRate / 1000.0:0.###} kHz {Channels} ch") : "";
+        string layout = SampleRate <= 0 ? "" : Sbr == true
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $" core {SampleRate / 1000.0:0.###} kHz {Channels} ch → {OutputSampleRate / 1000.0:0.###} kHz {OutputChannels} ch")
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $" {SampleRate / 1000.0:0.###} kHz {Channels} ch");
         return $"{Container} {kind}{layout}" + (Problem is null ? "" : $" ({Problem})");
     }
 }
@@ -163,6 +172,7 @@ public static class AacStreamInspector
         }
         if (decoded == 0) return new AacStreamInfo(container, codec, 0, 0, 0, null, "no AAC frames found");
         bool sbr = decoder.SbrSignaled;
-        return new AacStreamInfo(container, codec, first.ObjectType, first.SampleRate, first.ChannelConfiguration, sbr, sbr ? null : problem);
+        // A core that fails to decode makes an HE stream undecodable as much as an LC one.
+        return new AacStreamInfo(container, codec, first.ObjectType, first.SampleRate, first.ChannelConfiguration, sbr, problem);
     }
 }

@@ -143,19 +143,35 @@ public sealed class Mp4AacTests
 
     // The fixture's ASC is 12 10 56 e5 00: AAC-LC 44.1 kHz stereo, then the 0x2B7 tail with sbrPresentFlag 0.
     // 2a 10 88 00 00: leading object type 5, extension index 1 (88200 Hz), core AAC-LC 44.1 kHz stereo.
-    [TestCase(new byte[] { 0x2a, 0x10, 0x88, 0x00, 0x00 }, "HE-AAC")]
+    [TestCase(new byte[] { 0x2a, 0x10, 0x88, 0x00, 0x00 })]
     // The tail with sbrPresentFlag 1 and extension index 1 (88200 Hz).
-    [TestCase(new byte[] { 0x12, 0x10, 0x56, 0xe5, 0x88 }, "HE-AAC")]
-    // The tail with sbrPresentFlag 1 and extension index 0: 96000 Hz is neither the core rate nor twice it (P40).
-    [TestCase(new byte[] { 0x12, 0x10, 0x56, 0xe5, 0x80 }, "extension sampling rate")]
-    public void Open_HeAac_IsRefused(byte[] config, string reason)
+    [TestCase(new byte[] { 0x12, 0x10, 0x56, 0xe5, 0x88 })]
+    public void Open_HeAac_Plays(byte[] config)
+    {
+        byte[] data = PatchConfig(config);
+        using Mp4AacDecoder decoder = Mp4AacDecoder.Open(new MemoryStream(data));
+        float[] buffer = new float[4096 * decoder.Channels];
+
+        Assert.That((decoder.SampleRate, decoder.Channels), Is.EqualTo((88200, 2)));
+        Assert.That(decoder.Read(buffer, 4096), Is.EqualTo(4096));
+        Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(data), SbrHandling.Reject), Throws.TypeOf<NotSupportedException>().With.Message.Contain("HE-AAC"));
+    }
+
+    [Test]
+    public void Open_UnsupportedExtensionRate_IsRefused()
+    {
+        // The tail with sbrPresentFlag 1 and extension index 0: 96000 Hz is neither the core rate nor twice it (P40).
+        byte[] data = PatchConfig([0x12, 0x10, 0x56, 0xe5, 0x80]);
+        Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(data)), Throws.TypeOf<NotSupportedException>().With.Message.Contain("extension sampling rate"));
+    }
+
+    private static byte[] PatchConfig(byte[] config)
     {
         byte[] data = File.ReadAllBytes(FixturePath("stereo_44k.m4a"));
         int at = data.AsSpan().IndexOf(new byte[] { 0x05, 0x80, 0x80, 0x80, 0x05, 0x12, 0x10, 0x56, 0xe5, 0x00 });
         Assert.That(at, Is.GreaterThan(0));
         config.CopyTo(data, at + 5);
-
-        Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(data)), Throws.TypeOf<NotSupportedException>().With.Message.Contain(reason));
+        return data;
     }
 
     [Test]

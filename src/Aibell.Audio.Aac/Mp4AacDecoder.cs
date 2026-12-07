@@ -1,13 +1,13 @@
 namespace Aibell.Audio.Aac;
 
 /// <summary>
-/// Decodes AAC-LC (and Main without prediction) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
+/// Decodes AAC-LC (and Main without prediction) and HE-AAC (SBR; parametric stereo not yet applied) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
 /// order at the stream's own rate. The presented interval comes from the container (<see cref="Mp4Presentation"/>): a single media edit, else
 /// a balanced iTunSMPB record, else the whole media; with HE-AAC the SBR delay (962 samples) is added once, so the encoder delay at the start
 /// and the padding at the end are not played, and <see cref="TotalFrames"/> is the length that remains. Seeking decodes the block before the target to rebuild the filterbank overlap, so it is
 /// exact. A damaged block becomes silence of the same length; sixteen in a row end the stream with an <see cref="InvalidDataException"/>.
-/// HE-AAC and the other profiles are refused when the file is opened (<see cref="NotSupportedException"/>), or, for implicit SBR,
-/// when the first block is decoded. Decoding allocates nothing once the file is open.
+/// The other profiles, and HE-AAC when <see cref="SbrHandling.Reject"/> is asked for, are refused when the file is opened
+/// (<see cref="NotSupportedException"/>). Decoding allocates nothing once the file is open.
 /// </summary>
 public sealed class Mp4AacDecoder : IAudioDecoder
 {
@@ -92,9 +92,9 @@ public sealed class Mp4AacDecoder : IAudioDecoder
 
     /// <summary>
     /// Reads the movie box of the file from <paramref name="stream"/> (seekable, positioned at its start). Throws <see cref="InvalidDataException"/> or
-    /// <see cref="NotSupportedException"/> (also for MP4 files without AAC, fragmented files and HE-AAC).
+    /// <see cref="NotSupportedException"/> (also for MP4 files without AAC and fragmented files). HE-AAC is decoded.
     /// </summary>
-    public static Mp4AacDecoder Open(Stream stream) => Open(stream, SbrHandling.Reject);
+    public static Mp4AacDecoder Open(Stream stream) => Open(stream, SbrHandling.Decode);
 
     /// <summary>
     /// <see cref="Open(Stream)"/> with a chosen SBR handling. With <see cref="SbrHandling.Decode"/> an implicit configuration is settled by a

@@ -69,13 +69,14 @@ public sealed class SbrPlumbingTests
     }
 
     [Test]
-    public void Reject_IsStillTheDefault()
+    public void Decode_IsTheDefault_AndRejectStillRefuses()
     {
         List<byte[]> frames = SbrInjector.BeforeEnd(Fixture("rate_24000_mono"), _ => [SbrInjector.Sbr()]);
         AacDecoder decoder = new();
 
-        Assert.That(decoder.SbrHandling, Is.EqualTo(SbrHandling.Reject));
-        Assert.That(() => DecodeAdts(frames.Take(1), decoder), Throws.TypeOf<AacUnsupportedException>());
+        Assert.That(decoder.SbrHandling, Is.EqualTo(SbrHandling.Decode));
+        Assert.That(DecodeAdts(frames.Take(1), decoder).Select(b => (b.Rate, b.Channels, b.Length)), Is.EqualTo(new[] { (48000, 2, 2048) }));
+        Assert.That(() => DecodeAdts(frames.Take(1), new AacDecoder { SbrHandling = SbrHandling.Reject }), Throws.TypeOf<AacUnsupportedException>());
     }
 
     [Test]
@@ -433,9 +434,11 @@ public sealed class Mp4SbrTests
     }
 
     [Test]
-    public void ImplicitMp4_DefaultStillRefuses()
+    public void ImplicitMp4_DefaultDecodes_AndRejectRefuses()
     {
-        Assert.That(() => Mp4AacDecoder.Open(File("implicit_24k_mono.m4a")), Throws.TypeOf<NotSupportedException>());
+        using Mp4AacDecoder decoder = Mp4AacDecoder.Open(File("implicit_24k_mono.m4a"));
+        Assert.That((decoder.SampleRate, decoder.Channels), Is.EqualTo((48000, 2)));
+        Assert.That(() => Mp4AacDecoder.Open(File("implicit_24k_mono.m4a"), SbrHandling.Reject), Throws.TypeOf<NotSupportedException>());
     }
 
     [Test]
@@ -477,7 +480,7 @@ public sealed class Mp4SbrTests
         // The edit maps to twice the LC interval plus d (P10); the part of it past the decoded PCM is cut and reported (P15).
         Assert.That((he.SampleRate, he.Channels, he.PresentedStart), Is.EqualTo((88200, 2, 2 * lc.PresentedStart + 962)));
         Assert.That(he.TotalFrames + he.Statistics.Mp4TailDeficitSamples, Is.EqualTo(2 * lc.TotalFrames));
-        Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(data)), Throws.TypeOf<NotSupportedException>().With.Message.Contain("HE-AAC"));
+        Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(data), SbrHandling.Reject), Throws.TypeOf<NotSupportedException>().With.Message.Contain("HE-AAC"));
     }
 
     [Test]

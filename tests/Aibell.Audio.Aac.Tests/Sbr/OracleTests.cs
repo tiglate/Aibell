@@ -85,4 +85,39 @@ public sealed class OracleTests
             Assert.That(snr, Is.GreaterThan(120));
         }
     }
+
+    /// <summary>
+    /// S5 gate (plan §6.3): mono HE with smoothing_mode 1 (every fdkaac header) against ffmpeg's float decoder: lag 0, full band ≥ min(50,
+    /// spread − 6) dB with a 30 dB floor, where the spread is ffmpeg's fixed-point decoder against its float one. The band above the core
+    /// Nyquist is also measured on its own (≥ 50 dB) so a missing HF band cannot hide under the core; a mono core gives L == R bit-exact.
+    /// </summary>
+    [TestCase("clicks_44k_mono")]
+    [TestCase("tone_32k_mono")]
+    [TestCase("noise_44k_mono")]
+    [TestCase("sweep_48k_mono")]
+    public async Task HfMono_AgainstFfmpeg(string name)
+    {
+        OracleHarness.RequireFfmpeg();
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", name + ".aac");
+        (OracleHarness.Pcm ours, OracleHarness.Pcm floating, OracleHarness.Pcm fixedPoint) = await RunAsync(path, SbrHandling.Decode);
+
+        Assert.That((ours.Rate, ours.Channels, ours.Frames), Is.EqualTo((floating.Rate, floating.Channels, floating.Frames)));
+        Report(name + " aac_fixed vs aac", fixedPoint, floating, 0, 2048, out _, out double spread);
+        for (int c = 0; c < ours.Channels; c++)
+        {
+            Report(name, ours, floating, c, 2048, out int lag, out double snr);
+            Assert.That(lag, Is.Zero);
+            Assert.That(snr, Is.GreaterThanOrEqualTo(Math.Max(30, Math.Min(50, spread - 6))));
+        }
+        Assert.That(ours.Channel(1), Is.EqualTo(ours.Channel(0)), "dual mono");
+        double cutoff = ours.Rate / 4.0 * 1.1;
+        float[] reference = OracleHarness.HighPass(floating.Channel(0), floating.Rate, cutoff);
+        float[] high = OracleHarness.HighPass(ours.Channel(0), ours.Rate, cutoff);
+        double energy = 0;
+        foreach (float v in reference) energy += v * v;
+        double level = 10 * Math.Log10(energy / reference.Length + 1e-30);
+        double highSnr = OracleHarness.SnrDb(reference, high, 0, 2048, high.Length - 2048);
+        TestContext.Out.WriteLine($"ORACLE {name} HF band above {cutoff:F0} Hz: level {level:F1} dBFS, snr {highSnr:F1} dB");
+        if (level > -80) Assert.That(highSnr, Is.GreaterThanOrEqualTo(50), "HF band");
+    }
 }

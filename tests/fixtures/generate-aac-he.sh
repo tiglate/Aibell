@@ -4,7 +4,7 @@
 # redistributed except these encoded test signals, which contain no third-party recording.
 #
 # Ubuntu's libfdk-aac has HE removed, so point AIBELL_FDK_LIB at the lib/ of a local upstream fdk-aac build (-DBUILD_SHARED_LIBS=ON).
-# References for the HF oracle gates (S5) are added by a later revision of this script.
+# The HF oracle gates (S5) decode these with ffmpeg as a black box at test time; no reference PCM is stored.
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,5 +33,7 @@ make clicks_44k_stereo_coupled 44100 2 5 24 "$clicks:s=44100"
 make clicks_44k_mono 44100 1 5 32 "$clicks:s=44100"
 make noise_44k_stereo 44100 2 5 64 "$noise:r=44100"
 make noise_44k_ps 44100 2 29 32 "$noise:r=44100"
+make noise_44k_mono 44100 1 5 32 "$noise:r=44100"
 make sweep_48k_stereo 48000 2 5 48 "$sweep:s=48000"
 make tone_32k_mono 32000 1 5 24 "$tone:r=32000,volume=0.5"
+make sweep_48k_mono 48000 1 5 32 "$sweep:s=48000"

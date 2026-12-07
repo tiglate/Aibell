@@ -434,9 +434,13 @@ public sealed class AacDecoder
         sbr.BeginFrame();
         for (int i = 0; i < stagedCount; i++) ReadSbrPayload(payload, staged[i]);
         Statistics.SbrHistoryClears += sbr.EndFrame();
-        sbr.Process(output);
+        SbrHfReport report = sbr.Process(output);
         Statistics.SbrFrames++;
-        Statistics.SbrUpsampleOnlyFrames++;
+        if (report.HfChannels == 0) Statistics.SbrUpsampleOnlyFrames++;
+        Statistics.SbrHfChannelFrames += report.HfChannels;
+        Statistics.SbrBorderMismatches += report.BorderMismatches;
+        Statistics.SbrUncoveredHfFrames += report.UncoveredFrames;
+        Statistics.SbrUncoveredHfSlots += report.UncoveredSlots;
         if (!headerFlagSeen) Statistics.SbrFramesBeforeFirstHeader++;
     }
 
@@ -448,15 +452,15 @@ public sealed class AacDecoder
         Statistics.SbrActivations++;
     }
 
+    /// <summary>The live SBR state, for tests (null while SBR is inactive).</summary>
+    internal SbrProcessor? SbrState => sbr;
+
     /// <summary>
     /// One committed SBR payload (Table 4.62, p517): the type-14 CRC as a diagnostic (Errata D6), bs_header_flag and sbr_header(), which
     /// resets and rebuilds the element's tables, rebuilds only the limiter, or leaves them (p700, Errata C3), then sbr_data(). The reader is
     /// bounded by the fill, so a truncated or random payload never escapes. The first accepted payload of an element wins (P20); a rejected
     /// one leaves the committed data untouched and the element's rows untrusted (P28, P31).
     /// </summary>
-    /// <summary>The live SBR state, for tests (null while SBR is inactive).</summary>
-    internal SbrProcessor? SbrState => sbr;
-
     private void ReadSbrPayload(ReadOnlySpan<byte> payload, in StagedFill fill)
     {
         // Independent-coupling SBR is S7.
@@ -537,6 +541,7 @@ public sealed class AacDecoder
             if ((old.NHigh != next.NHigh || old.NLow != next.NLow || old.NQ != next.NQ) && element.InvalidateRows()) Statistics.SbrHistoryClears++;
             element.Tables.CopyFrom(element.Staging);
             element.HeaderSeen = true;
+            element.PendingReset = true;
             Statistics.SbrResets++;
             if (element.Tables.SixPatches) Statistics.SbrSixPatchHeaders++;
         }

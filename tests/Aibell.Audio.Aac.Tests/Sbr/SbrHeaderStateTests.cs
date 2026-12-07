@@ -41,12 +41,13 @@ public sealed class SbrHeaderStateTests
     }
 
     [Test]
-    public void RepeatedIdenticalHeaders_ResetOnce_AndThePcmIsStillTheUpsampledCore()
+    public void RepeatedIdenticalHeaders_ResetOnce_AndThePcmEqualsASingleHeader()
     {
+        // With HF on (S5) the PCM is no longer the upsampled core; a repeated header that resets nothing must leave it exactly as one header does.
         List<byte[]> frames = WithFills(Mono, _ => Payload(Base, Base));
 
         (AacDecoder decoder, List<float[][]> pcm) = Decode(frames);
-        (_, List<float[][]> plain) = Decode(HeStreams.He(Mono));
+        (_, List<float[][]> plain) = Decode(WithFills(Mono, i => Payload(i == 0 ? Base : null, Base)));
 
         AacStatistics s = decoder.Statistics;
         Assert.That((s.SbrHeaders, s.SbrResets, s.SbrLimiterRebuilds, s.SbrCrcErrors), Is.EqualTo(((long)frames.Count, 1L, 0L, 0L)));
@@ -180,7 +181,8 @@ public sealed class SbrHeaderStateTests
         (AacDecoder decoder, List<float[][]> pcm) = Decode(frames);
         (_, List<float[][]> plain) = Decode(HeStreams.He(Mono));
 
-        Assert.That(decoder.Statistics.ConcealedFrames, Is.Zero);
+        // No random payload of this seed passes every check, so no frame gets HF and the output stays the upsampled core.
+        Assert.That((decoder.Statistics.ConcealedFrames, decoder.Statistics.SbrHfChannelFrames), Is.EqualTo((0L, 0L)));
         for (int i = 0; i < pcm.Count; i++) Assert.That(pcm[i], Is.EqualTo(plain[i]), $"block {i}");
     }
 

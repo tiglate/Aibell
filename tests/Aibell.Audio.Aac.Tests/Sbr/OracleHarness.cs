@@ -113,4 +113,28 @@ internal static partial class OracleHarness
         }
         return noise == 0 ? double.PositiveInfinity : 10 * Math.Log10(signal / noise);
     }
+
+    /// <summary>
+    /// An 8th-order Butterworth high-pass (four RBJ biquads) of <paramref name="signal"/> at <paramref name="cutoff"/> Hz: isolates the SBR band
+    /// above the core Nyquist so its SNR is measured on its own, not drowned by the core.
+    /// </summary>
+    internal static float[] HighPass(float[] signal, int rate, double cutoff)
+    {
+        double[] qs = [0.50979558, 0.60134489, 0.89997622, 2.5629154];
+        double[] x = Array.ConvertAll(signal, v => (double)v);
+        foreach (double q in qs)
+        {
+            double w = 2 * Math.PI * cutoff / rate, alpha = Math.Sin(w) / (2 * q), cos = Math.Cos(w);
+            double a0 = 1 + alpha;
+            double b0 = (1 + cos) / 2 / a0, b1 = -(1 + cos) / a0, b2 = (1 + cos) / 2 / a0, a1 = -2 * cos / a0, a2 = (1 - alpha) / a0;
+            double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+            for (int n = 0; n < x.Length; n++)
+            {
+                double y = b0 * x[n] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                (x2, x1, y2, y1) = (x1, x[n], y1, y);
+                x[n] = y;
+            }
+        }
+        return Array.ConvertAll(x, v => (float)v);
+    }
 }

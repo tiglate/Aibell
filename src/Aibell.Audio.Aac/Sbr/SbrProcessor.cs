@@ -3,7 +3,9 @@ namespace Aibell.Audio.Aac;
 /// <summary>
 /// The SBR stage after the AAC core (ISO/IEC 14496-3 4.6.18, Figure 4.47 p723), allocated when a format with SBR is committed. Every core channel,
 /// including LFE, non-SBR and missing (zeroed) channels, goes through the 32-band analysis; each output channel has its own synthesis bank of the
-/// output mode (P23). This slice (S2) produces the upsample-only path: X(k, l) = X_Low(k, l + t_HFAdj) for k &lt; 32, zero above.
+/// output mode (P23). A core channel owned by a single-channel element with accepted data this frame gets HF generation and adjustment
+/// (<see cref="SbrHfChannel"/>); every other channel takes the upsample-only path: X(k, l) = X_Low(k, l + t_HFAdj) for k &lt; 32, zero above
+/// (after the previous frame's overlap, P33). Channel pairs stay upsample-only until S7.
 /// </summary>
 /// <remarks>
 /// <para>X_Low holds 40 slots: slots 0..7 are the last 8 analysis slots of the previous frame (W′), slots 8..39 this frame's W (p719-720).
@@ -30,6 +32,7 @@ internal sealed class SbrProcessor
     private readonly QmfAnalysis32[] analysis;
     private readonly float[][] lowRe;
     private readonly float[][] lowIm;
+    private readonly SbrHfChannel[] hf;
     private readonly QmfSynthesis64[] synthesis;
     private readonly float[][] outputs;
     private readonly float[] xRe = new float[SynthesisBands];
@@ -52,9 +55,11 @@ internal sealed class SbrProcessor
         analysis = new QmfAnalysis32[coreChannels];
         lowRe = new float[coreChannels][];
         lowIm = new float[coreChannels][];
+        hf = new SbrHfChannel[coreChannels];
         for (int c = 0; c < coreChannels; c++)
         {
             analysis[c] = new QmfAnalysis32();
+            hf[c] = new SbrHfChannel();
             lowRe[c] = new float[LowSlots * AnalysisBands];
             lowIm[c] = new float[LowSlots * AnalysisBands];
         }
@@ -79,8 +84,14 @@ internal sealed class SbrProcessor
 
     public ReadOnlySpan<float> Output(int channel) => outputs[channel];
 
-    /// <summary>Runs one AAC frame (1024 core samples per channel in ±1) through analysis and the upsample-only synthesis.</summary>
-    public void Process(float[][] core)
+    /// <summary>The HF state of core channel <paramref name="channel"/>, for tests.</summary>
+    internal SbrHfChannel Hf(int channel) => hf[channel];
+
+    /// <summary>
+    /// Runs one AAC frame (1024 core samples per channel in ±1) through analysis, HF generation and adjustment where an element has accepted
+    /// data, and synthesis. The report says how many channels had HF.
+    /// </summary>
+    public SbrHfReport Process(float[][] core)
     {
         int history = SbrConstants.HfGenerationOffset * AnalysisBands;
         for (int c = 0; c < coreChannels; c++)
@@ -99,6 +110,18 @@ internal sealed class SbrProcessor
             }
         }
 
+        SbrHfReport report = default;
+        for (int c = 0; c < coreChannels; c++)
+        {
+            SbrElement? element = c < 8 ? elements[c] : null;
+            if (element is { Accepted: true, HeaderSeen: true, ChannelCount: 1 })
+            {
+                hf[c].Run(lowRe[c], lowIm[c], element.Tables, element.Header, element.Channels[0], element.PendingReset, ref report);
+                element.PendingReset = false;
+            }
+            else hf[c].Fallback();
+        }
+
         for (int l = 0; l < Slots; l++)
         {
             int previousSource = -1;
@@ -107,9 +130,7 @@ internal sealed class SbrProcessor
                 int source = sourceOf[oc];
                 if (source != previousSource)
                 {
-                    int at = (l + SbrConstants.HfAdjustmentOffset) * AnalysisBands;
-                    lowRe[source].AsSpan(at, AnalysisBands).CopyTo(xRe);
-                    lowIm[source].AsSpan(at, AnalysisBands).CopyTo(xIm);
+                    hf[source].Compose(l, lowRe[source], lowIm[source], xRe, xIm);
                     previousSource = source;
                 }
                 synthesis[oc].Process(xRe, xIm, synthesised);
@@ -117,6 +138,7 @@ internal sealed class SbrProcessor
                 for (int i = 0; i < SynthesisBands; i++) destination[i] = synthesised[i] * OutputScale;
             }
         }
+        return report;
     }
 
     /// <summary>Clears the decoder memory (QMF histories, W′), keeping the configuration (D11, P7).</summary>
@@ -125,6 +147,7 @@ internal sealed class SbrProcessor
         for (int c = 0; c < coreChannels; c++)
         {
             analysis[c].Reset();
+            hf[c].Reset();
             Array.Clear(lowRe[c]);
             Array.Clear(lowIm[c]);
         }
@@ -151,6 +174,7 @@ internal sealed class SbrProcessor
         {
             if (element is not null && element.InvalidateRows()) cleared++;
         }
+        foreach (SbrHfChannel channel in hf) channel.InvalidateHistory();
         return cleared;
     }
 
@@ -208,6 +232,12 @@ internal sealed class SbrElement
     /// <summary>A payload of this element was accepted in the current block (P20: later duplicates are skipped).</summary>
     public bool Accepted;
 
+    /// <summary>The channel count of the accepted payload (1 for an SCE, 2 for a CPE).</summary>
+    public int ChannelCount;
+
+    /// <summary>A header reset since the last HF frame: the next HF frame refills G_Temp/Q_Temp and restarts the noise phase (p731-732).</summary>
+    public bool PendingReset;
+
     /// <summary>Commits the working channels: they become the committed frame and the trusted predictor rows.</summary>
     public void Commit(int channels, bool coupling)
     {
@@ -222,6 +252,7 @@ internal sealed class SbrElement
             Work[c] = previous;
         }
         Coupling = coupling;
+        ChannelCount = channels;
         Accepted = true;
     }
 

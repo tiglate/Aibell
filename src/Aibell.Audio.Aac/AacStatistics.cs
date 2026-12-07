@@ -118,6 +118,18 @@ public sealed class AacStatistics
     /// <summary>Times an element's previous envelope and noise rows stopped being a trusted base for time deltas (loss, rejection, band-count change; P28).</summary>
     public long SbrHistoryClears { get; internal set; }
 
+    /// <summary>Channel frames whose HF band was generated and envelope-adjusted (4.6.18.6-4.6.18.7).</summary>
+    public long SbrHfChannelFrames { get; internal set; }
+
+    /// <summary>HF channel frames whose t_E(0) differs from the previous trailing border minus numTimeSlots (counted, never discarded; Errata C9).</summary>
+    public long SbrBorderMismatches { get; internal set; }
+
+    /// <summary>HF channel frames with current-frame slots covered neither by the previous overlap nor by this frame's grid (P35).</summary>
+    public long SbrUncoveredHfFrames { get; internal set; }
+
+    /// <summary>QMF slots of <see cref="SbrUncoveredHfFrames"/> whose HF band is zero (P35).</summary>
+    public long SbrUncoveredHfSlots { get; internal set; }
+
     /// <summary>PS extension payloads (bs_extension_id 2) skipped whole until the PS phase (Errata C1).</summary>
     public long PsIgnoredPayloads { get; internal set; }
 

@@ -32,6 +32,27 @@ internal sealed class SbrFrequencyTables
 
     /// <summary>For low band k, the high band i with fTableHigh(i) = fTableLow(k): a low-res row predicted from a high-res one (p710, Errata C7).</summary>
     public readonly int[] HighIndexOfLow = new int[MaxBands];
+
+    // Per-destination maps of the HF stages, by absolute QMF band k (Errata C5, C11): "source chooses p; noise table (by destination k) chooses
+    // bandwidth; limiter table (by destination k) groups gains".
+
+    /// <summary>The source band p of destination k in [kx, kx+M) (Fig 4.48, p725), or −1 for bins of a discarded final patch (Errata C5).</summary>
+    public readonly int[] SourceOf = new int[MaxBands];
+
+    /// <summary>g(k): the noise band with fTableNoise(g) ≤ k &lt; fTableNoise(g+1) (p725, p727).</summary>
+    public readonly int[] NoiseBandOf = new int[MaxBands];
+
+    /// <summary>The fTableHigh band containing k.</summary>
+    public readonly int[] HighBandOf = new int[MaxBands];
+
+    /// <summary>The fTableLow band containing k.</summary>
+    public readonly int[] LowBandOf = new int[MaxBands];
+
+    /// <summary>k(m) of the limiter: the limiter band containing k (p730).</summary>
+    public readonly int[] LimiterBandOf = new int[MaxBands];
+
+    /// <summary>The sinusoid bin INT((fTableHigh(i) + fTableHigh(i+1)) / 2) of high band i (p727).</summary>
+    public readonly int[] HarmonicBin = new int[MaxBands];
     private readonly int[] scratch0 = new int[MaxBands + 1];
     private readonly int[] scratch1 = new int[MaxBands + 1];
     private readonly int[] stopDk = new int[13];
@@ -159,6 +180,7 @@ internal sealed class SbrFrequencyTables
         if (patches != SbrInvalidReason.None) return failure == SbrInvalidReason.None ? patches : failure;
         BuildLimiter(header.LimiterBands);
         BuildIndexMaps();
+        BuildHfMaps();
         return failure;
     }
 
@@ -174,6 +196,7 @@ internal sealed class SbrFrequencyTables
         noise.CopyTo(tables.Noise, 0);
         (tables.NHigh, tables.NLow, tables.NQ, tables.Kx, tables.M) = (high.Length - 1, low.Length - 1, noise.Length - 1, high[0], high[^1] - high[0]);
         tables.BuildIndexMaps();
+        tables.BuildHfMaps();
         return tables;
     }
 
@@ -191,6 +214,33 @@ internal sealed class SbrFrequencyTables
         {
             while (h < NHigh && High[h] < Low[k]) h++;
             HighIndexOfLow[k] = h;
+        }
+    }
+
+    // The destination maps of the HF generator and adjuster (p725-730). Bins of a discarded final patch keep their noise, envelope and limiter
+    // bands but have no source (Errata C5: M is not shrunk).
+    private void BuildHfMaps()
+    {
+        Array.Fill(SourceOf, -1);
+        int k = Kx;
+        for (int i = 0; i < NumPatches; i++)
+        {
+            for (int x = 0; x < PatchNumSubbands[i] && k < MaxBands; x++, k++) SourceOf[k] = PatchStartSubband[i] + x;
+        }
+        int end = Math.Min(Kx + M, MaxBands);
+        FillBands(Noise, NQ, NoiseBandOf, end);
+        FillBands(High, NHigh, HighBandOf, end);
+        FillBands(Low, NLow, LowBandOf, end);
+        for (int i = 0; i < NHigh; i++) HarmonicBin[i] = (High[i + 1] + High[i]) / 2;
+    }
+
+    private static void FillBands(int[] borders, int count, int[] map, int end)
+    {
+        int band = 0;
+        for (int k = borders[0]; k < end; k++)
+        {
+            while (band + 1 < count && borders[band + 1] <= k) band++;
+            map[k] = band;
         }
     }
 
@@ -359,6 +409,7 @@ internal sealed class SbrFrequencyTables
             lim[0] = Low[0];
             lim[1] = Low[NLow];
             NL = 1;
+            FillLimiterMap();
             return;
         }
         double perOctave = SbrConstants.LimiterBandsPerOctave[limiterBands - 1];
@@ -388,6 +439,12 @@ internal sealed class SbrFrequencyTables
             nrLim--;
         }
         NL = nrLim;
+        FillLimiterMap();
+    }
+
+    private void FillLimiterMap()
+    {
+        if (NL > 0) FillBands(Limiter, NL, LimiterBandOf, Math.Min(Kx + M, MaxBands));
     }
 
     /// <summary>
@@ -417,6 +474,12 @@ internal sealed class SbrFrequencyTables
         other.PatchBorders.CopyTo(PatchBorders, 0);
         other.LowIndexOfHigh.CopyTo(LowIndexOfHigh, 0);
         other.HighIndexOfLow.CopyTo(HighIndexOfLow, 0);
+        other.SourceOf.CopyTo(SourceOf, 0);
+        other.NoiseBandOf.CopyTo(NoiseBandOf, 0);
+        other.HighBandOf.CopyTo(HighBandOf, 0);
+        other.LowBandOf.CopyTo(LowBandOf, 0);
+        other.LimiterBandOf.CopyTo(LimiterBandOf, 0);
+        other.HarmonicBin.CopyTo(HarmonicBin, 0);
         (SampleRate, K0, K2, NMaster, NHigh, NLow, NQ) = (other.SampleRate, other.K0, other.K2, other.NMaster, other.NHigh, other.NLow, other.NQ);
         (Kx, M, NumPatches, NL, LimiterBands, Failure) = (other.Kx, other.M, other.NumPatches, other.NL, other.LimiterBands, other.Failure);
     }

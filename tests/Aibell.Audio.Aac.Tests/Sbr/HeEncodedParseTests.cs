@@ -28,7 +28,9 @@ public sealed class HeEncodedParseTests
     [TestCase("clicks_44k_mono", 44100)]
     [TestCase("noise_44k_stereo", 44100)]
     [TestCase("noise_44k_ps", 44100)]
+    [TestCase("noise_44k_mono", 44100)]
     [TestCase("sweep_48k_stereo", 48000)]
+    [TestCase("sweep_48k_mono", 48000)]
     [TestCase("tone_32k_mono", 32000)]
     public void EveryPayloadParses_WithExactClosure(string name, int rate)
     {
@@ -43,6 +45,11 @@ public sealed class HeEncodedParseTests
         }
         Assert.That(s.SbrResets, Is.EqualTo(1), "fdkaac repeats one header");
         Assert.That(s.PsIgnoredPayloads, Is.EqualTo(name.EndsWith("_ps", StringComparison.Ordinal) ? frames : 0), "Errata C1: PS is skipped whole");
+        // S5: a mono core (PS included) gets HF in every frame; channel pairs stay upsample-only until S7.
+        bool mono = !name.Contains("stereo", StringComparison.Ordinal);
+        Assert.That(s.SbrHfChannelFrames, Is.EqualTo(mono ? frames : 0));
+        Assert.That(s.SbrUpsampleOnlyFrames, Is.EqualTo(mono ? 0 : frames));
+        Assert.That((s.SbrBorderMismatches, s.SbrUncoveredHfFrames), Is.EqualTo((0L, 0L)));
     }
 
     [Test]

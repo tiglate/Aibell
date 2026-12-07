@@ -55,6 +55,7 @@ internal sealed class SbrProcessor
         this.coreChannels = coreChannels;
         outputChannels = format.OutputChannels;
         sourceOf = new int[outputChannels];
+        if (coreChannels == 1 && outputChannels == 2) Ps = new PsState();
         // Dual mono (D15): a mono core feeds both output channels; otherwise output channel c is core channel c.
         for (int c = 0; c < outputChannels; c++) sourceOf[c] = Math.Min(c, coreChannels - 1);
         analysis = new QmfAnalysis32[coreChannels];
@@ -84,6 +85,9 @@ internal sealed class SbrProcessor
     }
 
     public AacOutputFormat Format { get; }
+
+    /// <summary>The PS state when a mono core is output as stereo (one eligible SCE with PS not explicitly off, P25, D15); null otherwise.</summary>
+    public PsState? Ps { get; }
 
     public int CoreChannels => coreChannels;
 
@@ -222,6 +226,7 @@ internal sealed class SbrProcessor
             synthesis32?[c].Reset();
             Array.Clear(outputs[c]);
         }
+        Ps?.Reset();
         // P7: the configuration (last header, tables) is kept, but HF waits for the next usable header, which is treated as a reset (D2);
         // the predictor rows go too (P28).
         foreach (SbrElement? element in elements)

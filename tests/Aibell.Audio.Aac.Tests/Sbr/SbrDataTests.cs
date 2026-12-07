@@ -465,7 +465,7 @@ public sealed class SbrDataTests
     [Test]
     public void Extension_EscapedSizeHasNoMinusOne_AndPsIsSkippedWhole()
     {
-        // bs_extension_size 15 + bs_esc_count 3 = 18 bytes (no −1); the PS payload (id 2) takes every remaining bit (Errata C1).
+        // bs_extension_size 15 + bs_esc_count 3 = 18 bytes (no −1); without an eligible PS owner the id-2 payload takes every remaining bit (Errata C1).
         SbrElement element = Element(Toy());
         (int, int)[] bits = W.Data(element.Tables, 0, Fix(1, 0, [0], [[40, 0, 0]], [0], [[10]]), extensions: [(2, 8 * 18 - 2)], extensionBytes: 18);
 

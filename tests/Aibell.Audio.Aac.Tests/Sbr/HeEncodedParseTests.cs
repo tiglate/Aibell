@@ -28,6 +28,7 @@ public sealed class HeEncodedParseTests
     [TestCase("clicks_44k_mono", 44100)]
     [TestCase("noise_44k_stereo", 44100)]
     [TestCase("noise_44k_ps", 44100)]
+    [TestCase("pan_44k_ps", 44100)]
     [TestCase("noise_44k_mono", 44100)]
     [TestCase("sweep_48k_stereo", 48000)]
     [TestCase("sweep_48k_mono", 48000)]
@@ -44,7 +45,9 @@ public sealed class HeEncodedParseTests
             Assert.That(s.SbrInvalidFrames(reason), Is.Zero, reason.ToString());
         }
         Assert.That(s.SbrResets, Is.EqualTo(1), "fdkaac repeats one header");
-        Assert.That(s.PsIgnoredPayloads, Is.EqualTo(name.EndsWith("_ps", StringComparison.Ordinal) ? frames : 0), "Errata C1: PS is skipped whole");
+        // PS1: the PS fixture's ps_data is parsed in its nested budget (Errata C2), so the exact closure above covers it too.
+        Assert.That(s.PsIgnoredPayloads, Is.Zero);
+        Assert.That(s.PsDataFrames, Is.EqualTo(name.EndsWith("_ps", StringComparison.Ordinal) ? frames : 0));
         // Every core channel gets HF in every frame: one for a mono core (PS included), two for a channel pair (S7).
         bool mono = !name.Contains("stereo", StringComparison.Ordinal);
         Assert.That(s.SbrHfChannelFrames, Is.EqualTo((mono ? 1 : 2) * frames));

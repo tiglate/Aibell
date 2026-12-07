@@ -493,16 +493,21 @@ public sealed class AacDecoder
         }
         bool pair = fill.Owner == OwnerKind.Pair;
         SbrDataInfo info = default;
-        SbrInvalidReason reason = SbrDataReader.Read(ref reader, element.Tables, element.Header.AmpRes, pair, element.Work, ref info);
+        // PS belongs to the one SCE of a mono core output as stereo (P25); its ps_data is staged behind this payload's success (P51).
+        PsState? ps = fill.Owner == OwnerKind.Single && fill.OwnerSlot == 0 ? sbr.Ps : null;
+        ps?.Begin();
+        SbrInvalidReason reason = SbrDataReader.Read(ref reader, element.Tables, element.Header.AmpRes, pair, element.Work, ref info, ps);
         if (reason == SbrInvalidReason.None) reason = SbrDataReader.Decode(element.Work, element.Channels, pair ? 2 : 1, element.Tables, ref info);
         if (reason != SbrInvalidReason.None)
         {
+            ps?.Discard(Statistics);
             Statistics.Invalid(reason);
             if (element.InvalidateRows()) Statistics.SbrHistoryClears++;
             return;
         }
         if (element.Committed && element.Coupling != info.Coupling) Statistics.SbrCouplingSwitchFrames++;
         element.Commit(pair ? 2 : 1, info.Coupling);
+        ps?.Commit(Statistics);
         Statistics.SbrDataFrames++;
         Statistics.PsIgnoredPayloads += info.PsPayloads;
         if (info.IsoDeparture) Statistics.SbrIsoRangeDepartures++;
@@ -577,7 +582,8 @@ public sealed class AacDecoder
     public void Reset()
     {
         foreach (Filterbank bank in filterbanks) bank.Reset();
-        // D11/P7: a seek clears decoder memory and keeps the configuration and the committed format.
+        // D11/P7: a seek clears decoder memory and keeps the configuration and the committed format, PS included.
+        if (sbr?.Ps is { Active: true }) Statistics.PsClearedBySeek++;
         sbr?.ResetMemory();
     }
 

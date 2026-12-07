@@ -93,8 +93,9 @@ internal static class SbrStreamWriter
 
     /// <summary>sbr_data() for an SCE (<paramref name="ch1"/> null) or a CPE.</summary>
     internal static (int Value, int Bits)[] Data(SbrFrequencyTables tables, int headerAmpRes, Channel ch0, Channel? ch1 = null, bool coupling = false,
-        (int Id, int Bits)[]? extensions = null, int extensionBytes = 0)
+        (int Id, int Bits)[]? extensions = null, int extensionBytes = 0, (int Id, (int Value, int Bits)[] Payload)[]? rawExtensions = null)
     {
+        if (rawExtensions is not null) extensions = [];
         List<(int, int)> bits = [(0, 1)]; // bs_data_extra
         int amp0 = EffectiveAmpRes(ch0.Grid, headerAmpRes);
         if (ch1 is null)
@@ -156,6 +157,12 @@ internal static class SbrStreamWriter
                 bits.Add((id, 2));
                 for (int left = payload; left > 0; left -= Math.Min(left, 16)) bits.Add((0, Math.Min(left, 16)));
                 written += 2 + payload;
+            }
+            foreach ((int id, (int Value, int Bits)[] payload) in rawExtensions ?? [])
+            {
+                bits.Add((id, 2));
+                bits.AddRange(payload);
+                written += 2 + payload.Sum(f => f.Bits);
             }
             for (int left = 8 * extensionBytes - written; left > 0; left -= Math.Min(left, 16)) bits.Add((0, Math.Min(left, 16)));
         }

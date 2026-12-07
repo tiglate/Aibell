@@ -1,0 +1,99 @@
+namespace Aibell.Audio.Aac;
+
+/// <summary>
+/// The parametric-stereo state of the one eligible SCE (P25, D15): the committed frame plus a work and a staged copy, so a payload is installed
+/// only when it parses validly and its enclosing SBR payload is accepted (P48, P51). Several id-2 payloads in one SBR payload are all parsed
+/// against the committed state and the last valid one controls (Review G17); a rejection applies only when none of them was valid.
+/// </summary>
+internal sealed class PsState
+{
+    private PsFrame committed = new();
+    private PsFrame work = new();
+    private PsFrame staged = new();
+    private bool hasStaged;
+    private PsInvalidReason pendingRejection;
+    private int payloads;
+    private int headerlessInactive;
+
+    /// <summary>The installed state: header, envelopes and prediction bases of the last accepted ps_data().</summary>
+    public PsFrame Committed => committed;
+
+    public bool Active => committed.Active;
+
+    /// <summary>Starts one SBR payload: nothing staged.</summary>
+    public void Begin()
+    {
+        hasStaged = false;
+        pendingRejection = PsInvalidReason.None;
+        payloads = 0;
+        headerlessInactive = 0;
+    }
+
+    /// <summary>Parses one id-2 payload from <paramref name="reader"/> (bounded by the extension's num_bits_left) into the stage.</summary>
+    public void Read(ref BitReader reader)
+    {
+        payloads++;
+        work.CopyFrom(committed);
+        PsInvalidReason reason = PsReader.Read(ref reader, work, out PsReader.Outcome outcome);
+        if (reason != PsInvalidReason.None)
+        {
+            if (!hasStaged) pendingRejection = reason;
+            return;
+        }
+        if (outcome == PsReader.Outcome.HeaderlessInactive)
+        {
+            headerlessInactive++;
+            return;
+        }
+        (staged, work) = (work, staged);
+        hasStaged = true;
+        pendingRejection = PsInvalidReason.None;
+    }
+
+    /// <summary>The enclosing SBR payload was accepted: install the stage, or apply a rejection (P48, P49).</summary>
+    public void Commit(AacStatistics statistics)
+    {
+        Count(statistics);
+        if (hasStaged)
+        {
+            (committed, staged) = (staged, committed);
+            statistics.PsDataFrames++;
+            if (committed.Activated) statistics.PsActivations++;
+            if (committed.StartupRuleBypass) statistics.PsStartupRuleBypass++;
+            if (committed.GridChanged) statistics.PsGridChanges++;
+            if (committed.EqualBorders) statistics.PsEqualBorders++;
+            if (committed.SyntheticTail) statistics.PsSyntheticTailEnvelopes++;
+        }
+        else if (pendingRejection != PsInvalidReason.None)
+        {
+            // The PS rejection rule: inactive, rows and header gone; the two-channel layout stays, a new valid header reactivates.
+            statistics.PsInvalid(pendingRejection);
+            committed.Clear();
+        }
+        Begin();
+    }
+
+    /// <summary>The enclosing SBR payload failed after the ps_data was read: nothing staged is installed (P51).</summary>
+    public void Discard(AacStatistics statistics)
+    {
+        if (hasStaged || pendingRejection != PsInvalidReason.None) statistics.PsDiscardedByOuterFailure++;
+        Count(statistics);
+        Begin();
+    }
+
+    private void Count(AacStatistics statistics)
+    {
+        if (payloads > 1) statistics.PsDuplicatePayloads += payloads - 1;
+        statistics.PsHeaderlessBeforeActivation += headerlessInactive;
+    }
+
+    /// <summary>Seek clearing (P7): every PS row, header and activation goes; true when PS had been active.</summary>
+    public bool Reset()
+    {
+        bool wasActive = committed.Active;
+        committed.Clear();
+        committed.StereoBands = 20;
+        Begin();
+        return wasActive;
+    }
+}

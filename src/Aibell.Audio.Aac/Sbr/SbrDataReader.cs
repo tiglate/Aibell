@@ -5,7 +5,7 @@ internal struct SbrDataInfo
 {
     public bool Coupling;
 
-    /// <summary>bs_extension_id 2 payloads skipped (PS, until the PS phase; Errata C1).</summary>
+    /// <summary>bs_extension_id 2 payloads skipped: no eligible PS owner (P25, Errata C1).</summary>
     public int PsPayloads;
 
     /// <summary>Some accepted value lies outside the 2009 ranges (Errata D10 vs 4.6.18.3.6).</summary>
@@ -35,7 +35,9 @@ internal static class SbrDataReader
     private const int MaxIsoBalanceNoise = 24;
 
     /// <summary>Reads one element's sbr_data() into <paramref name="work"/> (raw deltas; <see cref="Decode"/> reconstructs them).</summary>
-    public static SbrInvalidReason Read(ref BitReader reader, SbrFrequencyTables tables, int headerAmpRes, bool pair, SbrChannel[] work, ref SbrDataInfo info)
+    /// <remarks><paramref name="ps"/> is the PS state when this element is the eligible single SCE (P25); id-2 payloads are then parsed and staged.</remarks>
+    public static SbrInvalidReason Read(ref BitReader reader, SbrFrequencyTables tables, int headerAmpRes, bool pair, SbrChannel[] work, ref SbrDataInfo info,
+        PsState? ps = null)
     {
         SbrChannel ch0 = work[0];
         if (reader.ReadFlag()) reader.Skip(pair ? 8 : 4); // bs_data_extra, bs_reserved
@@ -91,15 +93,27 @@ internal static class SbrDataReader
             int count = (int)reader.ReadBits(4);
             if (count == 15) count += (int)reader.ReadBits(8);
             int left = 8 * count;
-            // Until PS lands, every sbr_extension() consumes all of num_bits_left, PS (id 2) included (Errata C1).
+            // Errata C2: a parsed ps_data (id 2) uses only the bits it read and the loop continues; a second id 2 is parsed like the first (the
+            // last valid one controls, Review G17). Any other id, and id 2 without an eligible owner, consumes all of num_bits_left.
             while (left > 7)
             {
                 int id = (int)reader.ReadBits(2);
                 left -= 2;
+                if (id == 2 && ps is not null)
+                {
+                    BitReader nested = reader.Slice(left);
+                    int start = nested.BitPosition;
+                    ps.Read(ref nested);
+                    int used = nested.Overrun ? left : nested.BitPosition - start;
+                    reader.Skip(used);
+                    left -= used;
+                    continue;
+                }
                 if (id == 2) info.PsPayloads++;
                 reader.Skip(left);
                 left = 0;
             }
+            reader.Skip(left); // bs_fill_bits
         }
         if (reader.Overrun) return SbrInvalidReason.Truncated;
         info.BitsLeft = reader.BitsLeft;

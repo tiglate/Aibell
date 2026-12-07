@@ -145,8 +145,45 @@ public sealed class AacStatistics
     /// <summary>Accepted channel-pair frames without coupling.</summary>
     public long SbrUncoupledCpeFrames { get; internal set; }
 
-    /// <summary>PS extension payloads (bs_extension_id 2) skipped whole until the PS phase (Errata C1).</summary>
+    /// <summary>PS extension payloads (bs_extension_id 2) skipped whole: no eligible single-SCE owner or PS explicitly off (P25, Errata C1).</summary>
     public long PsIgnoredPayloads { get; internal set; }
+
+    /// <summary>ps_data() payloads installed (parsed validly inside an accepted SBR payload).</summary>
+    public long PsDataFrames { get; internal set; }
+
+    /// <summary>Times PS became active through a valid PS header (Errata D15, Review G13).</summary>
+    public long PsActivations { get; internal set; }
+
+    /// <summary>Activations where the ISO start-up condition (8.6.5.1: num_env &gt; 0 and every enabled family frequency-coded) was not met.</summary>
+    public long PsStartupRuleBypass { get; internal set; }
+
+    /// <summary>Installed frames whose stereo band count (20/34, Table 8.44) changed.</summary>
+    public long PsGridChanges { get; internal set; }
+
+    /// <summary>Installed frames with equal consecutive VAR_BORDERS endpoints (an empty mixing region, Errata §12.1).</summary>
+    public long PsEqualBorders { get; internal set; }
+
+    /// <summary>Installed frames given a synthetic envelope at slot 31 (Errata C13).</summary>
+    public long PsSyntheticTailEnvelopes { get; internal set; }
+
+    /// <summary>Extra id-2 payloads inside one SBR payload (all parsed, the last valid one controls, Review G17).</summary>
+    public long PsDuplicatePayloads { get; internal set; }
+
+    /// <summary>Headerless ps_data() met while PS was inactive: never activates (Review G13).</summary>
+    public long PsHeaderlessBeforeActivation { get; internal set; }
+
+    /// <summary>Staged ps_data() dropped because the enclosing SBR payload failed afterwards (P51).</summary>
+    public long PsDiscardedByOuterFailure { get; internal set; }
+
+    /// <summary>Seeks (<c>Reset()</c>) that cleared an active PS state (P7).</summary>
+    public long PsClearedBySeek { get; internal set; }
+
+    private readonly long[] psInvalidFrames = new long[Enum.GetValues<PsInvalidReason>().Length];
+
+    /// <summary>ps_data() payloads rejected for <paramref name="reason"/> under the PS rejection rule (P48, P49).</summary>
+    public long PsInvalidFrames(PsInvalidReason reason) => psInvalidFrames[(int)reason];
+
+    internal void PsInvalid(PsInvalidReason reason) => psInvalidFrames[(int)reason]++;
 
     /// <summary>Accepted SBR payloads that left 8 or more unread bits in their fill (a syntax-closure diagnostic; Errata C2).</summary>
     internal long SbrLooseEnds { get; set; }

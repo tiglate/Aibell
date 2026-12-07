@@ -21,6 +21,8 @@ clicks="aevalsrc=if(lt(mod(t\,0.25)\,0.01)\,sin(2*PI*3000*t)*0.9\,0)+0.02*sin(2*
 noise="anoisesrc=c=pink:a=0.3:seed=7,aformat=channel_layouts=stereo"
 sweep="aevalsrc=0.4*sin(2*PI*(200+3000*t)*t)|0.4*sin(2*PI*(200+3000*t)*t+0.01)"
 tone="sine=f=1000"
+# Panned, partly correlated stereo: fdkaac sends IID and ICC (with coarse/fine mode switches) for this, unlike the decorrelated noise.
+pan="aevalsrc=exprs='0.5*sin(2*PI*440*t)+0.3*sin(2*PI*2500*t)*(0.5+0.5*sin(2*PI*0.7*t))+0.05*(random(0)-0.5)|0.2*sin(2*PI*440*t+0.8)+0.3*sin(2*PI*2500*t)*(0.5-0.5*sin(2*PI*0.7*t))+0.05*(random(1)-0.5)'"
 
 # name input-rate channels profile bitrate source
 make() {
@@ -33,6 +35,7 @@ make clicks_44k_stereo_coupled 44100 2 5 24 "$clicks:s=44100"
 make clicks_44k_mono 44100 1 5 32 "$clicks:s=44100"
 make noise_44k_stereo 44100 2 5 64 "$noise:r=44100"
 make noise_44k_ps 44100 2 29 32 "$noise:r=44100"
+make pan_44k_ps 44100 2 29 32 "$pan:s=44100"
 make noise_44k_mono 44100 1 5 32 "$noise:r=44100"
 make sweep_48k_stereo 48000 2 5 48 "$sweep:s=48000"
 make tone_32k_mono 32000 1 5 24 "$tone:r=32000,volume=0.5"

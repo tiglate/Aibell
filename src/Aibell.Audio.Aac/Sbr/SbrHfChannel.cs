@@ -226,10 +226,7 @@ internal sealed class SbrHfChannel
         for (int i = 0; i < nq; i++)
         {
             int invf = data.InvfMode[i];
-            double target = SbrConstants.NewBandwidth[previousInvf[i] * 4 + invf];
-            double old = bandwidth[i];
-            double temp = target < old ? 0.75 * target + 0.25 * old : 0.90625 * target + 0.09375 * old;
-            bandwidth[i] = temp < 0.015625 ? 0 : temp;
+            bandwidth[i] = NextBandwidth(previousInvf[i], invf, bandwidth[i]);
             previousInvf[i] = invf;
         }
         for (int i = nq; i < bandwidth.Length; i++)
@@ -239,33 +236,43 @@ internal sealed class SbrHfChannel
         }
     }
 
+    /// <summary>bwArray(i) from bs_invf_mode′, bs_invf_mode and bwArray′ (p724-725, Table 4.175): direction-dependent smoothing, then 1/64 suppression.</summary>
+    internal static double NextBandwidth(int previousInvf, int invf, double previous)
+    {
+        double target = SbrConstants.NewBandwidth[previousInvf * 4 + invf];
+        double temp = target < previous ? 0.75 * target + 0.25 * previous : 0.90625 * target + 0.09375 * previous;
+        return temp < 0.015625 ? 0 : temp;
+    }
+
     /// <summary>
     /// α0(k), α1(k) by the covariance method (p724) over n = 0..37 of X_Low(k, n − i + t_HFAdj), for every k &lt; k0 (all sources lie below k0).
     /// </summary>
     private void Predict(float[] lowRe, float[] lowIm, int k0)
     {
+        for (int k = 0; k < k0; k++) Predictor(lowRe, lowIm, k, out alpha0Re[k], out alpha0Im[k], out alpha1Re[k], out alpha1Im[k]);
+    }
+
+    /// <summary>α0 and α1 of band <paramref name="k"/> of a 40-slot, 32-band X_Low buffer (p724).</summary>
+    internal static void Predictor(float[] lowRe, float[] lowIm, int k, out double a0Re, out double a0Im, out double a1Re, out double a1Im)
+    {
         const int Terms = FrameSlots + 6;
-        for (int k = 0; k < k0; k++)
+        // x_s = X_Low(k, s): φ(i, j) = Σ_n x_{n+2−i}·conj(x_{n+2−j}).
+        double r11 = 0, r22 = 0, r01Re = 0, r01Im = 0, r02Re = 0, r02Im = 0, r12Re = 0, r12Im = 0;
+        for (int n = 0; n < Terms; n++)
         {
-            // x_s = X_Low(k, s): φ(i, j) = Σ_n x_{n+2−i}·conj(x_{n+2−j}).
-            double r11 = 0, r22 = 0, r01Re = 0, r01Im = 0, r02Re = 0, r02Im = 0, r12Re = 0, r12Im = 0;
-            for (int n = 0; n < Terms; n++)
-            {
-                double aRe = lowRe[(n + 2) * LowBands + k], aIm = lowIm[(n + 2) * LowBands + k];
-                double bRe = lowRe[(n + 1) * LowBands + k], bIm = lowIm[(n + 1) * LowBands + k];
-                double cRe = lowRe[n * LowBands + k], cIm = lowIm[n * LowBands + k];
-                r11 += bRe * bRe + bIm * bIm;
-                r22 += cRe * cRe + cIm * cIm;
-                r01Re += aRe * bRe + aIm * bIm;
-                r01Im += aIm * bRe - aRe * bIm;
-                r02Re += aRe * cRe + aIm * cIm;
-                r02Im += aIm * cRe - aRe * cIm;
-                r12Re += bRe * cRe + bIm * cIm;
-                r12Im += bIm * cRe - bRe * cIm;
-            }
-            Coefficients(r11, r22, r01Re, r01Im, r02Re, r02Im, r12Re, r12Im,
-                out alpha0Re[k], out alpha0Im[k], out alpha1Re[k], out alpha1Im[k]);
+            double aRe = lowRe[(n + 2) * LowBands + k], aIm = lowIm[(n + 2) * LowBands + k];
+            double bRe = lowRe[(n + 1) * LowBands + k], bIm = lowIm[(n + 1) * LowBands + k];
+            double cRe = lowRe[n * LowBands + k], cIm = lowIm[n * LowBands + k];
+            r11 += bRe * bRe + bIm * bIm;
+            r22 += cRe * cRe + cIm * cIm;
+            r01Re += aRe * bRe + aIm * bIm;
+            r01Im += aIm * bRe - aRe * bIm;
+            r02Re += aRe * cRe + aIm * cIm;
+            r02Im += aIm * cRe - aRe * cIm;
+            r12Re += bRe * cRe + bIm * cIm;
+            r12Im += bIm * cRe - bRe * cIm;
         }
+        Coefficients(r11, r22, r01Re, r01Im, r02Re, r02Im, r12Re, r12Im, out a0Re, out a0Im, out a1Re, out a1Im);
     }
 
     /// <summary>α0 and α1 from the covariance elements (p724), both zeroed when either magnitude reaches 4.</summary>
@@ -327,6 +334,8 @@ internal sealed class SbrHfChannel
         int laPrevious = previousEndedOnAttack ? 0 : -1;
         int hsl = SmoothingSupported && header.SmoothingMode == 0 ? History : 0;
         double limGain = SbrConstants.LimiterGain[header.LimiterGains];
+        // The reset flag restarts the noise sequence (p732); indexSine is never cleared.
+        if (reset) indexNoise = 0;
         Array.Clear(currentSine);
 
         for (int l = 0; l < le; l++)
@@ -341,7 +350,7 @@ internal sealed class SbrHfChannel
 
             Map(tables, data, l, la, bandOf, noiseFloor);
             Flag(borders, bands, kx);
-            Measure(header.InterpolFreq != 0, borders, bands, kx, m, start, stop);
+            Measure(highRe, highIm, header.InterpolFreq != 0, borders, bands, kx, m, start, stop, eCurr);
 
             // Levels and gain (p729, Errata §10.2: amplitude factors).
             double delta = attack ? 0 : 1;
@@ -353,7 +362,7 @@ internal sealed class SbrHfChannel
                 double denominator = SbrConstants.Epsilon + eCurr[i];
                 gain[i] = sineBand[i] ? Math.Sqrt(e * q / (denominator * (1 + q))) : Math.Sqrt(e / (denominator * (1 + delta * q)));
             }
-            Limit(tables, kx, attack, limGain);
+            Limit(eOrig, eCurr, gain, noiseLevel, sineLevel, tables.Limiter, tables.NL, kx, attack, limGain, SbrConstants.Epsilon0);
 
             // Smoothing columns (P36): history, then one column per assembled slot.
             if (reset && l == 0)
@@ -409,7 +418,7 @@ internal sealed class SbrHfChannel
     }
 
     // E_Curr over slots RATE·t_E(l) + 2 … RATE·t_E(l+1) + 1 (p729): per bin, or jointly over the envelope band (Errata C11).
-    private void Measure(bool interpolate, int[] borders, int bands, int kx, int m, int start, int stop)
+    internal static void Measure(float[] highRe, float[] highIm, bool interpolate, int[] borders, int bands, int kx, int m, int start, int stop, double[] eCurr)
     {
         for (int i = 0; i < m; i++)
         {
@@ -439,11 +448,10 @@ internal sealed class SbrHfChannel
     }
 
     // The limiter and boost per limiter band over destination bins (p730-731, Errata C5, §10.2, D11).
-    private void Limit(SbrFrequencyTables tables, int kx, bool attack, double limGain)
+    internal static void Limit(double[] eOrig, double[] eCurr, double[] gain, double[] noiseLevel, double[] sineLevel, int[] lim, int nl, int kx,
+        bool attack, double limGain, double eps0)
     {
-        const double Eps0 = SbrConstants.Epsilon0;
-        int[] lim = tables.Limiter;
-        for (int band = 0; band < tables.NL; band++)
+        for (int band = 0; band < nl; band++)
         {
             int lo = lim[band] - kx, hi = lim[band + 1] - kx;
             double sumOrig = 0, sumCurr = 0;
@@ -452,7 +460,7 @@ internal sealed class SbrHfChannel
                 sumOrig += eOrig[i];
                 sumCurr += eCurr[i];
             }
-            double max = Math.Min(Math.Sqrt((Eps0 + sumOrig) / (Eps0 + sumCurr)) * limGain, SbrConstants.GainMax);
+            double max = Math.Min(Math.Sqrt((eps0 + sumOrig) / (eps0 + sumCurr)) * limGain, SbrConstants.GainMax);
             double residual = 0;
             for (int i = lo; i < hi; i++)
             {
@@ -467,7 +475,7 @@ internal sealed class SbrHfChannel
                 residual += eCurr[i] * g * g + s * s;
                 if (s == 0 && !attack) residual += noiseLevel[i] * noiseLevel[i];
             }
-            double boost = Math.Min(Math.Sqrt((Eps0 + sumOrig) / (Eps0 + residual)), SbrConstants.BoostMax);
+            double boost = Math.Min(Math.Sqrt((eps0 + sumOrig) / (eps0 + residual)), SbrConstants.BoostMax);
             for (int i = lo; i < hi; i++)
             {
                 gain[i] *= boost;

@@ -55,6 +55,8 @@ internal sealed class PsStereo
     public void Process(ReadOnlySpan<float> xRe, ReadOnlySpan<float> xIm, PsFrame frame, int highBand, Span<float> leftRe, Span<float> leftIm,
         Span<float> rightRe, Span<float> rightIm)
     {
+        // Every slot is written: an active frame always ends on slot 31 (a synthetic tail envelope, Errata C13).
+        System.Diagnostics.Debug.Assert(frame.Envelopes > 0 && frame.Borders[frame.Envelopes - 1] == Slots - 1);
         if (frame.StereoBands != bands) ChangeGrid(frame.StereoBands);
         int count = PsHybrid.Bands(bands);
         hybrid.Analyse(xRe, xIm, bands, sRe, sIm);

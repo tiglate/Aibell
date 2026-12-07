@@ -207,6 +207,7 @@ public sealed class OracleTests
     /// plus the left/right energy balance. ffmpeg is a black box here; its PS output is a reference, not a specification.
     /// </summary>
     [TestCase("pan_44k_ps")]
+    [TestCase("noise_44k_ps")]
     public async Task ParametricStereo_AgainstFfmpeg(string name)
     {
         OracleHarness.RequireFfmpeg();

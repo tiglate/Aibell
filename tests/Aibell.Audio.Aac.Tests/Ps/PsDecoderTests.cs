@@ -117,6 +117,17 @@ public sealed class PsDecoderTests
     }
 
     [Test]
+    public void ErrataD15_OmittedPsDataReplaysTheCommittedFrame()
+    {
+        List<bool> stereo = [];
+        AacDecoder decoder = Decode(Inject(Mono, i => [Payload(i == 0, i is 1 or 2 ? [] : [Valid(5, header: i == 0)])]).Take(4),
+            (_, d) => stereo.Add(!d.GetChannel(0)[1024..].SequenceEqual(d.GetChannel(1)[1024..])));
+
+        Assert.That(stereo, Is.EqualTo(new[] { true, true, true, true }), "omission keeps PS active and rendering");
+        Assert.That((decoder.Statistics.PsDataFrames, decoder.SbrState!.Ps!.Active), Is.EqualTo((2L, true)));
+    }
+
+    [Test]
     public void P51_AnOuterSbrFailure_DiscardsTheStagedPsData()
     {
         AacDecoder decoder = Decode(Inject(Mono, i => [Payload(i == 0, [Valid(i + 1)], outerFailure: i == 1)]).Take(2));
@@ -148,6 +159,32 @@ public sealed class PsDecoderTests
 
         Assert.That(decoder.SbrState!.Ps, Is.Null);
         Assert.That((decoder.Statistics.PsIgnoredPayloads, decoder.Statistics.SbrDataFrames), Is.EqualTo((3L, 3L)));
+    }
+
+    /// <summary>The oracle fixture reaches the decorrelator (ICC below 1) and both IID grids; Rb (icc_mode ≥ 3) and 34 bands are unit-tested only.</summary>
+    [Test]
+    public void PanFixture_CoversDecorrelationAndBothIidGrids()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-he", "pan_44k_ps.aac");
+        AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
+        int[] icc = new int[8], iccModes = new int[6], iidModes = new int[6], bands = new int[35];
+        foreach (byte[] frame in HeStreams.Split(File.ReadAllBytes(path)))
+        {
+            Assert.That(AdtsHeader.TryParse(frame, out AdtsHeader header), Is.True);
+            int offset = header.HeaderLength;
+            decoder.DecodeBlock(frame, header, 0, ref offset, out _);
+            PsFrame f = decoder.SbrState!.Ps!.Committed;
+            if (!f.Active) continue;
+            bands[f.StereoBands]++;
+            iidModes[f.IidMode]++;
+            if (f.EnableIcc)
+            {
+                iccModes[f.IccMode]++;
+                for (int e = 0; e < f.Envelopes; e++) for (int b = 0; b < f.IccCount; b++) icc[f.Icc[e][b]]++;
+            }
+        }
+        Assert.That(icc[3] + icc[4] + icc[5], Is.GreaterThan(100), "ρ ≤ 0.6: d reaches the output");
+        Assert.That((iidModes[1] > 0, iidModes[4] > 0), Is.EqualTo((true, true)), "coarse and fine IID");
     }
 
     [Test]

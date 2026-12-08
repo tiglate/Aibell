@@ -4,6 +4,19 @@
     "net10.0": {
       "aibell.audio.core": {
         "type": "Project"
+      },
+      "aibell.audio.ogg": {
+        "type": "Project",
+        "dependencies": {
+          "Aibell.Audio.Core": "[1.0.0, )"
+        }
+      },
+      "aibell.audio.vorbis": {
+        "type": "Project",
+        "dependencies": {
+          "Aibell.Audio.Core": "[1.0.0, )",
+          "Aibell.Audio.Ogg": "[1.0.0, )"
+        }
       }
     }
   }

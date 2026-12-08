@@ -88,8 +88,8 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
   time-synced. You can search, edit and save them into the file. (Lyrics lookups are on by default and can be switched
   off in **Preferences → Online**.)
 - Formats: MP3, FLAC, Ogg Vorbis, Opus, WAV, AIFF, AAC, Apple Lossless (M4A) and Windows Media Audio (WMA 1 to 9 Standard),
-  plus **MIDI** (with the built-in synthesizer or a SoundFont you provide) and **Super Nintendo music** (`.spc` files and
-  `.rsn` archives). WMA Professional, Lossless and Voice and a few rarer encodings work through the VLC backend (or
+  plus **MIDI** (with the built-in synthesizer or a SoundFont you provide, `.sf2` or `.sf3`) and **Super Nintendo music** (`.spc`
+  files and `.rsn` archives). WMA Professional, Lossless and Voice and a few rarer encodings work through the VLC backend (or
   Windows' own codecs); copy-protected (DRM) WMA files cannot be played.
 - **Audio CDs** play straight from the drive, with an optional online lookup for track names.
 

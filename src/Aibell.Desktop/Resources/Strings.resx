@@ -1009,12 +1009,12 @@ Temporary edit: {1}</value></data>
   <data name="Shortcuts.Rate" xml:space="preserve"><value>Rate the selected episode (0 clears the rating)</value></data>
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>Delete the downloaded file of the selected episode</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont for MIDI (optional)</value></data>
-  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Without a SoundFont, MIDI files play with Aibell's built-in instruments. Choose a SoundFont 2 (.sf2) file for more realistic sounds; its license is yours to check. The change applies the next time Aibell starts.</value></data>
+  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Without a SoundFont, MIDI files play with Aibell's built-in instruments. Choose a SoundFont (.sf2 or .sf3) file for more realistic sounds; its license is yours to check. The change applies the next time Aibell starts.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>Built-in instruments</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>Use built-in</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>The SoundFont changes the next time Aibell starts.</value></data>
   <data name="Picker.SoundFont" xml:space="preserve"><value>Choose a SoundFont</value></data>
-  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>SoundFont 2 banks</value></data>
+  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>SoundFont banks</value></data>
   <data name="Main.ResizeSidebar" xml:space="preserve"><value>Resize sidebar</value></data>
   <data name="Main.ResizeSidebarSection" xml:space="preserve"><value>Resize sidebar section</value></data>
   <data name="Main.ResizeQueue" xml:space="preserve"><value>Resize play queue</value></data>

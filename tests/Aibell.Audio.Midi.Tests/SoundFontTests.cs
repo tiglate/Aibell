@@ -291,9 +291,9 @@ public class SoundFontTests
     }
 
     [Test]
-    public void Open_RejectsVersionThree_AndStructuralDamage()
+    public void Open_RejectsUnknownVersions_AndStructuralDamage()
     {
-        Assert.Throws<NotSupportedException>(() => Load(new SoundFontBuilder { Major = 3 }.Also(b => b.AddSine(100)).ToArray()));
+        Assert.Throws<NotSupportedException>(() => Load(new SoundFontBuilder { Major = 4 }.Also(b => b.AddSine(100)).ToArray()));
         byte[] good = OneSine();
         Assert.Throws<InvalidDataException>(() => Load(good.AsSpan(0, good.Length / 2).ToArray()));
         // A preset bag index beyond the bag list, a chunk of the wrong record size, a missing chunk.

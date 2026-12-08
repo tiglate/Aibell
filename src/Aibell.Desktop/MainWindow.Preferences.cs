@@ -50,7 +50,7 @@ public sealed partial class MainWindow
             }, async owner =>
             {
                 Uri? path = await filePicker.PickFileAsync(owner, new FilePickerOpenOptions
-                { Title = Loc.Get("Picker.SoundFont"), AllowMultiple = false, FileTypeFilter = [new FilePickerFileType(Loc.Get("Picker.SoundFontFiles")) { Patterns = ["*.sf2"] }] });
+                { Title = Loc.Get("Picker.SoundFont"), AllowMultiple = false, FileTypeFilter = [new FilePickerFileType(Loc.Get("Picker.SoundFontFiles")) { Patterns = ["*.sf2", "*.sf3"] }] });
                 return path is { IsFile: true } ? path.LocalPath : null;
             }).ShowDialog<bool>(this);
         }

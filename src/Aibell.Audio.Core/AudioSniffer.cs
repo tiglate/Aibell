@@ -1,6 +1,6 @@
 namespace Aibell.Audio;
 
-public enum AudioContainer { Unknown, Wav, Aiff, Flac, OggVorbis, OggOpus, OggOther, Mp4, Midi, Spc, Asf }
+public enum AudioContainer { Unknown, Wav, Aiff, Flac, OggVorbis, OggOpus, OggFlac, OggOther, Mp4, Midi, Spc, Asf }
 
 /// <summary>Recognizes the managed decoders' formats from their first bytes.</summary>
 public static class AudioSniffer
@@ -46,6 +46,7 @@ public static class AudioSniffer
         ReadOnlySpan<byte> packet = head[start..];
         if (packet.Length >= 7 && packet[0] == 1 && packet.Slice(1, 6).SequenceEqual("vorbis"u8)) return AudioContainer.OggVorbis;
         if (packet.Length >= 8 && packet[..8].SequenceEqual("OpusHead"u8)) return AudioContainer.OggOpus;
+        if (packet.Length >= 13 && packet[0] == 0x7F && packet.Slice(1, 4).SequenceEqual("FLAC"u8) && packet.Slice(9, 4).SequenceEqual("fLaC"u8)) return AudioContainer.OggFlac;
         return AudioContainer.OggOther;
     }
 }

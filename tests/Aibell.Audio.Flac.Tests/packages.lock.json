@@ -116,6 +116,13 @@
       "aibell.audio.flac": {
         "type": "Project",
         "dependencies": {
+          "Aibell.Audio.Core": "[1.0.0, )",
+          "Aibell.Audio.Ogg": "[1.0.0, )"
+        }
+      },
+      "aibell.audio.ogg": {
+        "type": "Project",
+        "dependencies": {
           "Aibell.Audio.Core": "[1.0.0, )"
         }
       }

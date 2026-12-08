@@ -82,6 +82,7 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Flac => FlacDecoder.Open(stream),
                 AudioContainer.OggVorbis => VorbisDecoder.Open(stream),
                 AudioContainer.OggOpus => OggOpusDecoder.Open(stream),
+                AudioContainer.OggFlac => OggFlacDecoder.Open(stream),
                 AudioContainer.Mp4 => OpenMp4(stream, audioStart),
                 AudioContainer.Midi => MidiDecoder.Open(stream, (int)outputRate, soundFont),
                 AudioContainer.Spc => SpcDecoder.Open(stream),

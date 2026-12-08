@@ -7,5 +7,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Aibell.Audio.Core/Aibell.Audio.Core.csproj" />
+    <ProjectReference Include="../Aibell.Audio.Ogg/Aibell.Audio.Ogg.csproj" />
   </ItemGroup>
 </Project>

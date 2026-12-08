@@ -83,4 +83,8 @@ for mode in left_side right_side mid_side indep; do
     ffmpeg -hide_banner -loglevel error -y -f s32le -ar 48000 -ac 2 -i "$work/s32_stereo_48k.s32" -sample_fmt s32 -strict experimental -ch_mode $mode "$out/s32_stereo_48k_$mode.flac"
 done
 cp "$work/s32_stereo_48k.pcm.gz" "$out/"
+# Ogg FLAC: the same frames repackaged in Ogg pages (FFmpeg's Ogg muxer, mapping 1.0); the references above apply unchanged.
+for name in s16_stereo_44k_mid_side s16_stereo_44k_block1000 s16_mono_8k s24_stereo_96k s16_surround_48k s32_stereo_48k_mid_side; do
+    ffmpeg -hide_banner -loglevel error -y -i "$out/$name.flac" -c:a copy -f ogg -fflags +bitexact -map_metadata -1 "$out/$name.oga"
+done
 echo "Generated FLAC fixtures in $out"

@@ -179,7 +179,7 @@ public class WavDecoderTests
     [Test]
     public void Unsupported_AndInvalidFiles_AreRefused()
     {
-        Assert.Throws<NotSupportedException>(() => WavDecoder.Open(new MemoryStream(WavBuilder.Build(2, 1, 8000, 4, [0, 0]))));
+        Assert.Throws<NotSupportedException>(() => WavDecoder.Open(new MemoryStream(WavBuilder.Build(0x31, 1, 8000, 0, [0, 0]))));
         Assert.Throws<InvalidDataException>(() => WavDecoder.Open(new MemoryStream("not a wave file at all"u8.ToArray())));
         Assert.Throws<InvalidDataException>(() => WavDecoder.Open(new MemoryStream("RIFF"u8.ToArray())));
         byte[] zeroChannels = WavBuilder.Build(1, 1, 8000, 16, WavBuilder.Pcm16(1));

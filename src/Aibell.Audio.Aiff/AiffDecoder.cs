@@ -6,9 +6,9 @@ namespace Aibell.Audio.Aiff;
 
 /// <summary>
 /// AIFF and AIFF-C reader: big-endian and little-endian (sowt) signed integer PCM (8 to 32 bits), unsigned 8-bit PCM (raw),
-/// IEEE float (32 and 64 bits), and A-law and mu-law. Works on forward-only streams (an unknown data size runs to the end of the
-/// stream) and seeks exactly when the stream can seek. Format reference: Apple Computer's Audio Interchange File Format (AIFF) v1.3,
-/// AIFF-C (1991), and ITU-T G.711.
+/// IEEE float (32 and 64 bits), A-law and mu-law, and Apple's IMA 4:1 ADPCM (ima4). Works on forward-only streams (an unknown data size runs
+/// to the end of the stream) and seeks exactly when the stream can seek. Format reference: Apple Computer's Audio Interchange File Format
+/// (AIFF) v1.3, AIFF-C (1991), Apple's Sound Manager documentation (ima4), the IMA ADPCM recommended practice and ITU-T G.711.
 /// </summary>
 public sealed class AiffDecoder : IAudioDecoder
 {
@@ -28,6 +28,7 @@ public sealed class AiffDecoder : IAudioDecoder
     private const uint TagALawUpper = 0x414C4157;
     private const uint TagMuLaw = 0x756C6177;
     private const uint TagMuLawUpper = 0x554C4157;
+    private const uint TagIma4 = 0x696D6134;
 
     private readonly Stream stream;
     private readonly int blockAlign;
@@ -41,9 +42,14 @@ public sealed class AiffDecoder : IAudioDecoder
     private int rawOffset;
     private bool disposed;
 
+    // ima4: blockAlign is one packet per channel and the codec holds the decoded packet.
+    private readonly BlockCodec? codec;
+    private readonly long dataLength;
+
     private enum SampleKind { Signed8, Unsigned8, Int16Be, Int16Le, Int24Be, Int24Le, Int32Be, Int32Le, Float32Be, Float64Be, ALaw, MuLaw }
 
-    private AiffDecoder(Stream stream, int sampleRate, int channels, int blockAlign, SampleKind kind, long dataStart, long dataLength, bool sizeKnown)
+    private AiffDecoder(Stream stream, int sampleRate, int channels, int blockAlign, SampleKind kind, long dataStart, long dataLength, bool sizeKnown,
+        BlockCodec? codec = null)
     {
         this.stream = stream;
         SampleRate = sampleRate;
@@ -53,9 +59,12 @@ public sealed class AiffDecoder : IAudioDecoder
         this.dataStart = dataStart;
         dataRemaining = dataLength;
         this.sizeKnown = sizeKnown;
-        raw = new byte[RawBufferBytes / blockAlign * blockAlign];
+        this.dataLength = dataLength;
+        this.codec = codec;
+        raw = new byte[Math.Max(1, RawBufferBytes / blockAlign) * blockAlign];
         canSeek = StreamLength.TryGet(stream, out long streamLength);
-        TotalFrames = sizeKnown ? dataLength / blockAlign : canSeek ? (streamLength - dataStart) / blockAlign : -1;
+        long blocks = sizeKnown ? dataLength / blockAlign : canSeek ? (streamLength - dataStart) / blockAlign : -1;
+        TotalFrames = blocks < 0 ? -1 : codec is null ? blocks : blocks * codec.FramesPerBlock;
     }
 
     public int SampleRate { get; }
@@ -150,6 +159,7 @@ public sealed class AiffDecoder : IAudioDecoder
     public int Read(Span<float> destination, int frames)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        if (codec is not null) return ReadBlocks(destination, frames);
         int produced = 0;
         while (produced < frames)
         {
@@ -167,6 +177,16 @@ public sealed class AiffDecoder : IAudioDecoder
     {
         if (!canSeek || frame < 0) return false;
         if (TotalFrames >= 0 && frame > TotalFrames) frame = TotalFrames;
+        if (codec is not null)
+        {
+            // Packets decode on their own: start at the packet holding the frame and drop the frames before it.
+            long block = frame / codec.FramesPerBlock;
+            stream.Seek(dataStart + block * blockAlign, SeekOrigin.Begin);
+            dataRemaining = sizeKnown ? Math.Max(0, dataLength - block * blockAlign) : long.MaxValue;
+            rawLength = rawOffset = 0;
+            codec.Reset(frame - block * codec.FramesPerBlock);
+            return true;
+        }
         long target = dataStart + frame * blockAlign;
         stream.Seek(target, SeekOrigin.Begin);
         dataRemaining = sizeKnown ? (TotalFrames - frame) * blockAlign : long.MaxValue;
@@ -203,10 +223,38 @@ public sealed class AiffDecoder : IAudioDecoder
         return true;
     }
 
+    private int ReadBlocks(Span<float> destination, int frames)
+    {
+        BlockCodec blocks = codec!;
+        int produced = 0;
+        while (produced < frames)
+        {
+            if (blocks.Available == 0)
+            {
+                if (rawOffset >= rawLength && !Refill()) break;
+                bool loaded = blocks.Load(raw.AsSpan(rawOffset, blockAlign));
+                rawOffset += blockAlign;
+                if (!loaded) break;
+                continue;
+            }
+            produced += blocks.Take(destination[(produced * Channels)..], frames - produced);
+        }
+        return produced;
+    }
+
     private static AiffDecoder Build(Stream stream, uint compression, int channels, int sampleRate, int bits, uint numSampleFrames, long dataStart, long ssndPayloadLength, bool known)
     {
         if (channels is < 1 or > 64 || sampleRate is < 1 or > 768000 || bits is < 1 or > 64)
             throw new InvalidDataException("The AIFF format is invalid.");
+        if (compression == TagIma4)
+        {
+            // numSampleFrames counts packets here: 64 frames of one 34-byte packet per channel.
+            int packet = Ima4Codec.PacketBytes * channels;
+            long length = ssndPayloadLength;
+            if (known && numSampleFrames is > 0 and < UnknownSize) length = Math.Min(length, (long)numSampleFrames * packet);
+            if (known && StreamLength.TryGet(stream, out long remaining)) length = Math.Clamp(length, 0, remaining - dataStart);
+            return new AiffDecoder(stream, sampleRate, channels, packet, default, dataStart, length, known, new Ima4Codec(channels));
+        }
         int bytes = (bits + 7) / 8;
         SampleKind kind;
         switch (compression)

@@ -53,3 +53,12 @@ leaves 0-127 (`EnvelopeRange`, Errata D10). ffmpeg's float and fixed decoders dr
 it, P28 restores HF from the next frequency-coded rows (two AUs later there) while ffmpeg waits for the next header (nine AUs later): with
 the Aibell policy the band returns about 0.3 s earlier. The longest wait for HF after a cut was 8 AUs at a 16 kHz core (0.51 s), 7 at
 22.05 kHz (0.33 s) and 9 at 24 kHz (0.38 s).
+
+## WMA fixtures
+
+`wma/` holds short WMA 1 and WMA 2 files encoded by FFmpeg from a synthetic signal by `generate-wma.sh`, each with FFmpeg's own decode
+(`<name>.s16.gz`) as the black-box reference; FFmpeg's encoder writes fixed blocks without the bit reservoir. `wma-spec/` holds the WMA
+Standard conformance fixtures of Annex B of the "Windows Media Audio bitstream specification" (its `WMA-Synthetic-Vectors.zip`): codec
+packets in RIFF/WAVE and in ASF with the measured PCM. The reservoir and variable block sizes are covered by synthetic streams built in
+`ReservoirTests`; for real encoder output, point `AIBELL_WMA_COMPARE_DIR` at a folder of `name.wma` files with `name.f32` reference decodes
+(for example `ffmpeg -i name.wma -f f32le name.f32`) and run `ReferenceComparisonTests`. Such files stay out of the repository.

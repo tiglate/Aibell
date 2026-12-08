@@ -11,7 +11,7 @@ nineties, [**Classic Player Mode**](#classic-player-mode) turns it into a compac
 with thousands of classic skins a click away.
 
 Under the hood, Aibell ships its own audio decoders for the most common formats (MP3, FLAC, Ogg Vorbis, Opus, WAV, AIFF,
-AAC and Apple Lossless), written in C#, so it plays your music without extra codecs or system libraries. You can choose
+AAC, Apple Lossless and WMA), written in C#, so it plays your music without extra codecs or system libraries. You can choose
 between several playback backends: the built-in player (PipeWire or ALSA on Linux, [miniaudio](https://miniaud.io/)
 elsewhere) or [VLC](https://www.videolan.org/vlc/libvlc.html), under **Preferences → Playback**.
 
@@ -87,9 +87,10 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
 - **Lyrics:** a tab beside the queue shows the lyrics of the playing track, highlighting the current line when they are
   time-synced. You can search, edit and save them into the file. (Lyrics lookups are on by default and can be switched
   off in **Preferences → Online**.)
-- Formats: MP3, FLAC, Ogg Vorbis, Opus, WAV, AIFF, AAC and Apple Lossless (M4A), plus **MIDI** (with the built-in synthesizer or a
-  SoundFont you provide) and **Super Nintendo music** (`.spc` files and `.rsn` archives). WMA and a few rarer
-  encodings work through the VLC backend.
+- Formats: MP3, FLAC, Ogg Vorbis, Opus, WAV, AIFF, AAC, Apple Lossless (M4A) and Windows Media Audio (WMA 1 to 9 Standard),
+  plus **MIDI** (with the built-in synthesizer or a SoundFont you provide) and **Super Nintendo music** (`.spc` files and
+  `.rsn` archives). WMA Professional, Lossless and Voice and a few rarer encodings work through the VLC backend (or
+  Windows' own codecs); copy-protected (DRM) WMA files cannot be played.
 - **Audio CDs** play straight from the drive, with an optional online lookup for track names.
 
 **Radio, podcasts and audiobooks**

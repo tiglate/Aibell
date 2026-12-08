@@ -49,6 +49,8 @@ make("s16_mono_8k", 8000, 1, 16, 0.5)
 make("s24_stereo_96k", 96000, 2, 24, 0.2)
 make("s16_surround_48k", 48000, 6, 16, 0.2)
 make("s16_wasted_44k", 44100, 2, 16, 0.3, wasted=3)
+# Full-scale 32-bit stereo: the two channels often pull apart by more than full scale, so the side channel needs 33 bits.
+make("s32_stereo_48k", 48000, 2, 32, 0.25)
 PY
 
 enc() { # name rate channels bits [extra ffmpeg args...]
@@ -76,4 +78,9 @@ ffmpeg -hide_banner -loglevel error -y -f s32le -ar 48000 -ac 6 -i "$work/s16_su
 cp "$work/s16_surround_48k.pcm.gz" "$out/"
 ffmpeg -hide_banner -loglevel error -y -f s32le -ar 44100 -ac 2 -i "$work/s16_wasted_44k.s32" -sample_fmt s16 "$out/s16_wasted_44k.flac"
 cp "$work/s16_wasted_44k.pcm.gz" "$out/"
+# 32-bit FLAC is still marked experimental in FFmpeg's encoder.
+for mode in left_side right_side mid_side indep; do
+    ffmpeg -hide_banner -loglevel error -y -f s32le -ar 48000 -ac 2 -i "$work/s32_stereo_48k.s32" -sample_fmt s32 -strict experimental -ch_mode $mode "$out/s32_stereo_48k_$mode.flac"
+done
+cp "$work/s32_stereo_48k.pcm.gz" "$out/"
 echo "Generated FLAC fixtures in $out"

@@ -50,6 +50,10 @@ public class FlacFixtureTests
     [TestCase("s24_stereo_96k")]
     [TestCase("s16_surround_48k")]
     [TestCase("s16_wasted_44k")]
+    [TestCase("s32_stereo_48k_indep")]
+    [TestCase("s32_stereo_48k_left_side")]
+    [TestCase("s32_stereo_48k_right_side")]
+    [TestCase("s32_stereo_48k_mid_side")]
     public void Decoding_ReproducesTheSourceBitForBit(string name)
     {
         string source = name.Replace("_indep", "").Replace("_left_side", "").Replace("_right_side", "").Replace("_mid_side", "").Replace("_level0", "")

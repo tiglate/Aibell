@@ -81,6 +81,15 @@ internal ref struct FlacBitReader
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ReadSigned(int bits) => (int)(ReadBits(bits) << (32 - bits)) >> (32 - bits);
 
+    /// <summary>Reads a two's-complement value of 1 to 33 bits (the side channel of 32-bit stereo, RFC 9639 section 9.2).</summary>
+    public long ReadSigned64(int bits)
+    {
+        if (bits <= 32) return ReadSigned(bits);
+        ulong high = ReadBits(bits - 32);
+        ulong value = high << 32 | ReadBits(32);
+        return (long)(value << (64 - bits)) >> (64 - bits);
+    }
+
     /// <summary>Counts zero bits up to and including the next one bit.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ReadUnary()

@@ -87,7 +87,7 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
 - **Lyrics:** a tab beside the queue shows the lyrics of the playing track, highlighting the current line when they are
   time-synced. You can search, edit and save them into the file. (Lyrics lookups are on by default and can be switched
   off in **Preferences → Online**.)
-- Formats: MP3, FLAC, Ogg Vorbis, Opus, WAV, AIFF, AAC and Apple Lossless (M4A), plus **MIDI** (with the built-in synthesizer or a
+- Formats: MP3, FLAC (also in Ogg), Ogg Vorbis, Opus, WAV, AIFF, AAC and Apple Lossless (M4A), plus **MIDI** (with the built-in synthesizer or a
   SoundFont you provide) and **Super Nintendo music** (`.spc` files and `.rsn` archives). WMA and a few rarer
   encodings work through the VLC backend.
 - **Audio CDs** play straight from the drive, with an optional online lookup for track names.

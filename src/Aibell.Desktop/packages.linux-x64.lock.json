@@ -555,7 +555,8 @@
       "aibell.audio.flac": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Audio.Core": "[1.2.0, )"
+          "Aibell.Audio.Core": "[1.2.0, )",
+          "Aibell.Audio.Ogg": "[1.0.0, )"
         }
       },
       "aibell.audio.midi": {

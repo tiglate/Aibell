@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Aibell.Audio.Flac/Aibell.Audio.Flac.csproj" />
     <Compile Include="../Aibell.Audio.Wav.Tests/WavBuilder.cs" Link="WavBuilder.cs" />
+    <Compile Include="../Aibell.Audio.Ogg.Tests/OggTestWriter.cs" Link="OggTestWriter.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

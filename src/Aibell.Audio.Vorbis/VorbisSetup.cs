@@ -30,7 +30,7 @@ internal sealed class VorbisSetup
 {
     public VorbisCodebook[] Codebooks { get; private init; } = [];
 
-    public VorbisFloor1[] Floors { get; private init; } = [];
+    public VorbisFloor[] Floors { get; private init; } = [];
 
     public VorbisResidue[] Residues { get; private init; } = [];
 
@@ -53,13 +53,16 @@ internal sealed class VorbisSetup
             if (reader.Read(16) != 0) throw new InvalidDataException("A Vorbis time transform is not zero.");
         }
 
-        VorbisFloor1[] floors = new VorbisFloor1[(int)reader.Read(6) + 1];
+        VorbisFloor[] floors = new VorbisFloor[(int)reader.Read(6) + 1];
         for (int i = 0; i < floors.Length; i++)
         {
             uint floorType = reader.Read(16);
-            if (floorType == 0) throw new NotSupportedException("This Vorbis stream uses floor type 0, which is not supported.");
-            if (floorType != 1) throw new InvalidDataException("A Vorbis floor type is invalid.");
-            floors[i] = VorbisFloor1.Read(ref reader, codebooks.Length);
+            floors[i] = floorType switch
+            {
+                0 => VorbisFloor0.Read(ref reader, codebooks),
+                1 => VorbisFloor1.Read(ref reader, codebooks.Length),
+                _ => throw new InvalidDataException("A Vorbis floor type is invalid.")
+            };
         }
 
         VorbisResidue[] residues = new VorbisResidue[(int)reader.Read(6) + 1];

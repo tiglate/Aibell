@@ -64,3 +64,12 @@ Standard conformance fixtures of Annex B of the "Windows Media Audio bitstream s
 packets in RIFF/WAVE and in ASF with the measured PCM. The reservoir and variable block sizes are covered by synthetic streams built in
 `ReservoirTests`; for real encoder output, point `AIBELL_WMA_COMPARE_DIR` at a folder of `name.wma` files with `name.f32` reference decodes
 (for example `ffmpeg -i name.wma -f f32le name.f32`) and run `ReferenceComparisonTests`. Such files stay out of the repository.
+
+## Vorbis floor 0 fixture
+
+No encoder has written Vorbis floor type 0 since libVorbis 1.0, so `vorbis/floor0_stereo.ogg` is built by the test project
+(`VorbisFloor0Tests.BuildFixture`, from a fixed seed; a test checks the committed bytes still match). Like the encoders of that time, it puts the
+first audio packets on the setup header's page. `floor0_stereo.f32.gz` is libvorbis's decode of it, made as a black box with
+`gst-launch-1.0 filesrc location=floor0_stereo.ogg ! oggdemux ! vorbisdec ! audio/x-raw,format=F32LE ! filesink location=floor0_stereo.f32`
+and then `gzip -9 -n`. (`oggdec` stops early on such streams; GStreamer decodes them in full.) A real floor-0 recording from 2000
+(libVorbis beta 1/2, 5 min 7 s) was also checked against the same decoder during development: same length, 92 dB SNR. It is not committed.

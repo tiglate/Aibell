@@ -147,6 +147,7 @@ public sealed class ConformanceTests
     [TestCase(8000)]
     [TestCase(11025)]
     [TestCase(12000)]
+    [TestCase(7350)]
     [TestCase(16000)]
     [TestCase(22050)]
     [TestCase(24000)]

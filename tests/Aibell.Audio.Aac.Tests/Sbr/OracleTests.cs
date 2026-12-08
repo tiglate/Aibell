@@ -53,6 +53,7 @@ public sealed class OracleTests
     }
 
     [TestCase("aac/rate_24000_mono")]
+    [TestCase("aac/rate_7350_mono")]
     [TestCase("aac/ms_22k_stereo")]
     public async Task Calibration_LcAgainstFfmpeg(string name)
     {
@@ -66,6 +67,41 @@ public sealed class OracleTests
         Assert.That(fixedLag, Is.Zero);
         Assert.That(snr, Is.GreaterThan(120));
         Assert.That(fixedSnr, Is.GreaterThan(80));
+    }
+
+    /// <summary>
+    /// P43: a 7,350 Hz core with implicit SBR (a header in every payload) builds its SBR tables at 16,000 Hz (Table 4.82 maps 7,350 Hz to the 8,000 Hz
+    /// tables) and outputs 14,700 Hz with real HF. Compared with ffmpeg's float decoder over the whole band and above the core Nyquist.
+    /// </summary>
+    [Test]
+    public async Task Core7350_HeAgainstFfmpeg()
+    {
+        OracleHarness.RequireFfmpeg();
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-he7350-{Guid.NewGuid():N}.aac");
+        File.WriteAllBytes(path, HeStreams.Join(HeStreams.He("rate_7350_mono")));
+        try
+        {
+            (OracleHarness.Pcm ours, OracleHarness.Pcm floating, _) = await RunAsync(path, SbrHandling.Decode);
+            Assert.That((ours.Rate, floating.Rate), Is.EqualTo((14700, 14700)));
+            Assert.That((ours.Channels, ours.Frames), Is.EqualTo((floating.Channels, floating.Frames)));
+            Report("he 7350", ours, floating, 0, 2048, out int lag, out double snr);
+            Assert.That(lag, Is.Zero);
+            Assert.That(snr, Is.GreaterThan(50));
+            double cutoff = ours.Rate / 4.0 * 1.1;
+            float[] reference = OracleHarness.HighPass(floating.Channel(0), floating.Rate, cutoff);
+            float[] high = OracleHarness.HighPass(ours.Channel(0), ours.Rate, cutoff);
+            double energy = 0;
+            foreach (float v in high) energy += v * v;
+            double level = 10 * Math.Log10(energy / high.Length + 1e-30);
+            double highSnr = OracleHarness.SnrDb(reference, high, 0, 2048, high.Length - 2048);
+            TestContext.Out.WriteLine($"ORACLE he 7350 HF band above {cutoff:F0} Hz: level {level:F1} dBFS, snr {highSnr:F1} dB");
+            Assert.That(level, Is.GreaterThan(-80), "the HF band is generated");
+            Assert.That(highSnr, Is.GreaterThan(50), "HF band");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [TestCase("implicit_24k_mono")]

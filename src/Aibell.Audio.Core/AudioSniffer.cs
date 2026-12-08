@@ -1,6 +1,6 @@
 namespace Aibell.Audio;
 
-public enum AudioContainer { Unknown, Wav, Aiff, Flac, OggVorbis, OggOpus, OggFlac, OggOther, Mp4, Midi, Spc }
+public enum AudioContainer { Unknown, Wav, Aiff, Flac, OggVorbis, OggOpus, OggFlac, OggOther, Mp4, Midi, Spc, Asf }
 
 /// <summary>Recognizes the managed decoders' formats from their first bytes.</summary>
 public static class AudioSniffer
@@ -20,6 +20,9 @@ public static class AudioSniffer
         return 10 + size + ((head[5] & 0x10) != 0 ? 10 : 0);
     }
 
+    // The ASF Header Object GUID 75B22630-668E-11CF-A6D9-00AA0062CE6C as it is serialized.
+    private static ReadOnlySpan<byte> AsfHeaderGuid => [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C];
+
     public static AudioContainer Detect(ReadOnlySpan<byte> head)
     {
         if (head.Length >= 4 && head[..4].SequenceEqual("MThd"u8)) return AudioContainer.Midi;
@@ -30,6 +33,7 @@ public static class AudioSniffer
         if (head.Length >= 4 && head[..4].SequenceEqual("fLaC"u8)) return AudioContainer.Flac;
         if (head.Length >= 4 && head[..4].SequenceEqual("OggS"u8)) return DetectOgg(head);
         if (head.Length >= 12 && head.Slice(4, 4).SequenceEqual("ftyp"u8)) return AudioContainer.Mp4;
+        if (head.Length >= 16 && head[..16].SequenceEqual(AsfHeaderGuid)) return AudioContainer.Asf;
         return AudioContainer.Unknown;
     }
 

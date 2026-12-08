@@ -9,6 +9,7 @@ using Aibell.Audio.Opus;
 using Aibell.Audio.Spc;
 using Aibell.Audio.Vorbis;
 using Aibell.Audio.Wav;
+using Aibell.Audio.Wma;
 
 namespace Aibell.Playback.Core;
 
@@ -85,6 +86,7 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Mp4 => OpenMp4(stream, audioStart),
                 AudioContainer.Midi => MidiDecoder.Open(stream, (int)outputRate, soundFont),
                 AudioContainer.Spc => SpcDecoder.Open(stream),
+                AudioContainer.Asf => WmaDecoder.Open(stream),
                 AudioContainer.Unknown when Mp3Decoder.StartsWithFrame(head[..filled]) => Mp3Decoder.Open(stream),
                 _ => null
             };

@@ -65,6 +65,10 @@
       "linePercentMinimum": 81,
       "branchPercentMinimum": 65
     },
+    "Aibell.Audio.Wma": {
+      "linePercentMinimum": 88,
+      "branchPercentMinimum": 71
+    },
     "Aibell.Desktop": {
       "linePercentMinimum": 65,
       "branchPercentMinimum": 52.5

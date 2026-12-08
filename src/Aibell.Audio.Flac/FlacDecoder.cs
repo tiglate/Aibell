@@ -31,6 +31,9 @@ public sealed class FlacDecoder : IAudioDecoder
     private bool endOfInput;
     private int lookahead;
     private int[][] channelData;
+    // The 33-bit side channel of a 32-bit stereo frame, decoded apart so the 32-bit paths stay in int.
+    private long[] wideSide = [];
+    private bool wideFrame;
     private int blockCapacity;
     private int frameLength;
     private int frameRead;
@@ -341,11 +344,18 @@ public sealed class FlacDecoder : IAudioDecoder
         ParseHeader(ref reader, data, out FrameHeader header);
         blockSize = header.BlockSize;
         EnsureCapacity(blockSize);
+        wideFrame = false;
         for (int c = 0; c < header.Channels; c++)
         {
             int depth = header.BitsPerSample;
             if (header.Assignment switch { 8 => c == 1, 9 => c == 0, 10 => c == 1, _ => false }) depth++;
-            DecodeSubframe(ref reader, channelData[c], blockSize, depth);
+            if (depth > 32)
+            {
+                if (wideSide.Length < blockCapacity) wideSide = new long[blockCapacity];
+                DecodeWideSubframe(ref reader, wideSide.AsSpan(0, blockSize), channelData[c].AsSpan(0, blockSize), depth);
+                wideFrame = true;
+            }
+            else DecodeSubframe(ref reader, channelData[c], blockSize, depth);
         }
         reader.AlignToByte();
         int end = reader.BytePosition;
@@ -416,7 +426,6 @@ public sealed class FlacDecoder : IAudioDecoder
             7 => 32,
             _ => throw new InvalidDataException("The FLAC sample size is reserved.")
         };
-        if (assignment != 0 && depth >= 32) throw new NotSupportedException("32-bit stereo FLAC with decorrelation is not supported.");
 
         int headerEnd = reader.BytePosition;
         uint crc = reader.ReadBits(8);
@@ -472,6 +481,67 @@ public sealed class FlacDecoder : IAudioDecoder
         if (wasted > 0)
         {
             for (int i = 0; i < data.Length; i++) data[i] <<= wasted;
+        }
+    }
+
+    // DecodeSubframe for a channel of 33 bits; residuals still fit 32 bits (RFC 9639 section 9.2.7), so they are read into `scratch` first.
+    private void DecodeWideSubframe(ref FlacBitReader reader, Span<long> data, Span<int> scratch, int depth)
+    {
+        if (reader.ReadBits(1) != 0) throw new InvalidDataException("The FLAC subframe header is invalid.");
+        int type = (int)reader.ReadBits(6);
+        int wasted = 0;
+        if (reader.ReadBits(1) == 1) wasted = reader.ReadUnary() + 1;
+        depth -= wasted;
+        if (depth < 1) throw new InvalidDataException("The FLAC subframe has no usable bits.");
+        int blockSize = data.Length;
+
+        if (type == 0) data.Fill(reader.ReadSigned64(depth));
+        else if (type == 1)
+        {
+            for (int i = 0; i < blockSize; i++) data[i] = reader.ReadSigned64(depth);
+        }
+        else if (type is >= 8 and <= 12)
+        {
+            int order = type - 8;
+            if (order > blockSize) throw new InvalidDataException("The FLAC predictor order exceeds the block size.");
+            for (int i = 0; i < order; i++) data[i] = reader.ReadSigned64(depth);
+            DecodeResidual(ref reader, scratch, order);
+            for (int i = order; i < blockSize; i++)
+            {
+                long prediction = order switch
+                {
+                    0 => 0,
+                    1 => data[i - 1],
+                    2 => 2 * data[i - 1] - data[i - 2],
+                    3 => 3 * (data[i - 1] - data[i - 2]) + data[i - 3],
+                    _ => 4 * (data[i - 1] + data[i - 3]) - 6 * data[i - 2] - data[i - 4]
+                };
+                data[i] = prediction + scratch[i];
+            }
+        }
+        else if (type >= 32)
+        {
+            int order = type - 31;
+            if (order > blockSize) throw new InvalidDataException("The FLAC predictor order exceeds the block size.");
+            for (int i = 0; i < order; i++) data[i] = reader.ReadSigned64(depth);
+            int precision = (int)reader.ReadBits(4) + 1;
+            if (precision == 16) throw new InvalidDataException("The FLAC coefficient precision is invalid.");
+            int shift = reader.ReadSigned(5);
+            for (int i = 0; i < order; i++) coefficients[order - 1 - i] = reader.ReadSigned(precision);
+            DecodeResidual(ref reader, scratch, order);
+            // 15-bit coefficients times 33-bit samples over 32 taps stay well inside 64 bits.
+            for (int i = order; i < blockSize; i++)
+            {
+                long sum = 0;
+                for (int j = 0; j < order; j++) sum += coefficients[j] * data[i - order + j];
+                data[i] = (shift >= 0 ? sum >> shift : sum << -shift) + scratch[i];
+            }
+        }
+        else throw new InvalidDataException("The FLAC subframe type is reserved.");
+
+        if (wasted > 0)
+        {
+            for (int i = 0; i < blockSize; i++) data[i] <<= wasted;
         }
     }
 
@@ -566,6 +636,11 @@ public sealed class FlacDecoder : IAudioDecoder
         if (assignment == 0) return;
         Span<int> a = channelData[0].AsSpan(0, blockSize);
         Span<int> b = channelData[1].AsSpan(0, blockSize);
+        if (wideFrame)
+        {
+            DecorrelateWide(assignment, a, b, wideSide.AsSpan(0, blockSize));
+            return;
+        }
         switch (assignment)
         {
             case 8: // left + side
@@ -581,6 +656,28 @@ public sealed class FlacDecoder : IAudioDecoder
                     int mid = (a[i] << 1) | (side & 1);
                     a[i] = (mid + side) >> 1;
                     b[i] = (mid - side) >> 1;
+                }
+                break;
+        }
+    }
+
+    // The same as Decorrelate with a 33-bit side channel; every result is a 32-bit sample again.
+    private static void DecorrelateWide(int assignment, Span<int> a, Span<int> b, ReadOnlySpan<long> side)
+    {
+        switch (assignment)
+        {
+            case 8: // left + side
+                for (int i = 0; i < a.Length; i++) b[i] = (int)(a[i] - side[i]);
+                break;
+            case 9: // side + right
+                for (int i = 0; i < a.Length; i++) a[i] = (int)(side[i] + b[i]);
+                break;
+            default: // mid + side
+                for (int i = 0; i < a.Length; i++)
+                {
+                    long mid = (long)a[i] << 1 | (side[i] & 1);
+                    a[i] = (int)((mid + side[i]) >> 1);
+                    b[i] = (int)((mid - side[i]) >> 1);
                 }
                 break;
         }

@@ -61,11 +61,67 @@ public class FlacRoundTripTests
         AssertRoundTrip(Signal(2, 3000, 32, 4), new FlacEncodeOptions { BitsPerSample = 32, Kind = SubframeKind.Verbatim });
     }
 
-    [Test]
-    public void ThirtyTwoBitStereoDecorrelation_IsRefusedClearly()
+    [TestCase(StereoMode.LeftSide)]
+    [TestCase(StereoMode.SideRight)]
+    [TestCase(StereoMode.MidSide)]
+    public void ThirtyTwoBitStereoDecorrelation_CarriesA33BitSideChannel(StereoMode mode)
     {
-        byte[] file = FlacTestEncoder.Encode(Signal(2, 2000, 32, 5), new FlacEncodeOptions { BitsPerSample = 32, Stereo = StereoMode.MidSide, OmitHeaderRateAndDepth = false });
-        Assert.Throws<NotSupportedException>(() => FlacDecoder.Open(new MemoryStream(file)));
+        // Full-scale opposite extremes make the side channel need all 33 bits (RFC 9639 section 4.2).
+        int[] left = new int[4096], right = new int[4096];
+        Random random = new(33);
+        for (int i = 0; i < left.Length; i++)
+        {
+            (left[i], right[i]) = (i % 4) switch
+            {
+                0 => (int.MaxValue, int.MinValue),
+                1 => (int.MinValue, int.MaxValue),
+                2 => (int.MinValue, int.MinValue),
+                _ => (random.Next(int.MinValue, int.MaxValue), random.Next(int.MinValue, int.MaxValue))
+            };
+        }
+        AssertRoundTrip([left, right], new FlacEncodeOptions { BitsPerSample = 32, Stereo = mode, Kind = SubframeKind.Verbatim, OmitHeaderRateAndDepth = false });
+    }
+
+    [TestCase(SubframeKind.Constant)]
+    [TestCase(SubframeKind.Fixed0)]
+    [TestCase(SubframeKind.Fixed1)]
+    [TestCase(SubframeKind.Fixed2)]
+    [TestCase(SubframeKind.Fixed3)]
+    [TestCase(SubframeKind.Fixed4)]
+    [TestCase(SubframeKind.Lpc)]
+    [TestCase(SubframeKind.Auto)]
+    public void ThirtyTwoBitStereoDecorrelation_EverySubframeType(SubframeKind kind)
+    {
+        // A slow full-scale tone against its inverse: the side channel spans 33 bits while predictor residuals stay inside the 32 bits the
+        // format allows. Fixed0 sends the samples themselves as residuals, so its side channel must stay within 32 bits.
+        double amplitude = kind == SubframeKind.Fixed0 ? 1 << 29 : int.MaxValue * 0.99;
+        int[] left = new int[5000], right = new int[5000];
+        for (int i = 0; i < left.Length; i++)
+        {
+            left[i] = (int)Math.Round(amplitude * Math.Sin(2 * Math.PI * 0.0007 * i + 0.3));
+            right[i] = (int)Math.Round(-amplitude * Math.Sin(2 * Math.PI * 0.0005 * i + 0.1));
+        }
+        int[][] data = [left, right];
+        if (kind == SubframeKind.Constant) data = [Enumerable.Repeat(int.MaxValue, 3000).ToArray(), Enumerable.Repeat(int.MinValue, 3000).ToArray()];
+        foreach (StereoMode mode in new[] { StereoMode.LeftSide, StereoMode.SideRight, StereoMode.MidSide })
+        {
+            AssertRoundTrip(data, new FlacEncodeOptions
+            {
+                BitsPerSample = 32,
+                Stereo = mode,
+                Kind = kind,
+                BlockSizes = [1152, 4608, 777],
+                LpcCoefficients = [2, -1],
+                LpcPrecision = 4
+            });
+        }
+    }
+
+    [Test]
+    public void ThirtyTwoBitStereoDecorrelation_WithWastedBits()
+    {
+        int[][] data = Signal(2, 4000, 32, 9, lowZeroBits: 3);
+        AssertRoundTrip(data, new FlacEncodeOptions { BitsPerSample = 32, Stereo = StereoMode.MidSide, Kind = SubframeKind.Verbatim, WastedBits = 2 });
     }
 
     [TestCase(SubframeKind.Constant)]

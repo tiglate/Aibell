@@ -987,12 +987,12 @@
   <data name="Shortcuts.Rate" xml:space="preserve"><value>選択したエピソードを評価(0 で評価を消去)</value></data>
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>選択したエピソードのダウンロード済みファイルを削除</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>MIDI 用 SoundFont（任意）</value></data>
-  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>SoundFont がない場合、MIDI ファイルは Aibell 内蔵の楽器で再生されます。よりリアルな音にするには SoundFont 2（.sf2）ファイルを選んでください。ライセンスの確認はご自身で行ってください。変更は次回 Aibell を起動したときに反映されます。</value></data>
+  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>SoundFont がない場合、MIDI ファイルは Aibell 内蔵の楽器で再生されます。よりリアルな音にするには SoundFont（.sf2 または .sf3）ファイルを選んでください。ライセンスの確認はご自身で行ってください。変更は次回 Aibell を起動したときに反映されます。</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>内蔵の楽器</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>内蔵を使う</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>SoundFont は次回 Aibell を起動したときに変更されます。</value></data>
   <data name="Picker.SoundFont" xml:space="preserve"><value>SoundFont を選択</value></data>
-  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>SoundFont 2 バンク</value></data>
+  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>SoundFont バンク</value></data>
   <data name="Main.ResizeSidebar" xml:space="preserve"><value>サイドバーのサイズを変更</value></data>
   <data name="Main.ResizeSidebarSection" xml:space="preserve"><value>サイドバーのセクションのサイズを変更</value></data>
   <data name="Main.ResizeQueue" xml:space="preserve"><value>再生キューのサイズを変更</value></data>

@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Aibell.Audio.Midi.Tests;
 
-/// <summary>Writes small SoundFont 2 banks for the tests, straight from the structures of the specification.</summary>
+/// <summary>Writes small SoundFont 2 banks for the tests, straight from the structures of the specification, and SoundFont 3 banks with compressed samples.</summary>
 internal sealed class SoundFontBuilder
 {
     public const int Instrument = 41, KeyRange = 43, VelRange = 44, SampleId = 53;
@@ -10,6 +10,9 @@ internal sealed class SoundFontBuilder
     private readonly List<short> pcm = [];
     private readonly List<byte> low = [];
     private readonly List<(string Name, int Start, int End, int LoopStart, int LoopEnd, int Rate, int Pitch, int Correction, int Type)> samples = [];
+    // Compressed streams, written after the 16-bit points; a compressed sample's Start is the index of its stream here.
+    private readonly List<byte[]> streams = [];
+    private readonly HashSet<int> compressed = [];
     private readonly List<(string Name, List<ZoneSpec> Zones)> instruments = [];
     private readonly List<(string Name, int Program, int Bank, List<ZoneSpec> Zones)> presets = [];
 
@@ -53,6 +56,20 @@ internal sealed class SoundFontBuilder
         return samples.Count - 1;
     }
 
+    /// <summary>
+    /// A compressed sample (SoundFont 3): <paramref name="stream"/> is stored after the 16-bit points, the header's start and end give the first and last
+    /// byte of it in smpl (one past the last with <paramref name="endPastLastByte"/>), and the loop points count from the start of the decoded sample.
+    /// <paramref name="shareStreamOf"/> points the new header at the stream of an earlier compressed sample instead.
+    /// </summary>
+    public int AddCompressed(byte[] stream, int loopStart, int loopEnd, int rate = 44100, int pitch = 60, int type = 1 | 0x10, bool endPastLastByte = false, int shareStreamOf = -1)
+    {
+        int index = shareStreamOf >= 0 ? samples[shareStreamOf].Start : streams.Count;
+        if (shareStreamOf < 0) streams.Add(stream);
+        samples.Add(("ogg", index, endPastLastByte ? 1 : 0, loopStart, loopEnd, rate, pitch, 0, type));
+        compressed.Add(samples.Count - 1);
+        return samples.Count - 1;
+    }
+
     public int AddInstrument(string name, params ZoneSpec[] zones)
     {
         instruments.Add((name, [.. zones]));
@@ -69,6 +86,12 @@ internal sealed class SoundFontBuilder
         var info = Concat(Chunk("ifil", [(byte)Major, 0, (byte)Minor, 0]), Chunk("INAM", ZString("Test bank")));
         var smpl = new byte[pcm.Count * 2];
         for (int i = 0; i < pcm.Count; i++) { smpl[i * 2] = (byte)pcm[i]; smpl[i * 2 + 1] = (byte)(pcm[i] >> 8); }
+        var streamOffsets = new List<int>();
+        foreach (byte[] stream in streams)
+        {
+            streamOffsets.Add(smpl.Length);
+            smpl = Concat(smpl, stream);
+        }
         var sdta = Chunk("smpl", smpl);
         if (With24Bit) sdta = Concat(sdta, Chunk("sm24", [.. low]));
 
@@ -105,8 +128,15 @@ internal sealed class SoundFontBuilder
         imod.AddRange(new byte[10]);
 
         var shdr = new List<byte>();
-        foreach ((string name, int start, int end, int ls, int le, int rate, int pitch, int correction, int type) in samples)
+        for (int s = 0; s < samples.Count; s++)
         {
+            (string name, int start, int end, int ls, int le, int rate, int pitch, int correction, int type) = samples[s];
+            if (compressed.Contains(s))
+            {
+                int first = streamOffsets[start];
+                int last = first + streams[start].Length - 1;
+                (start, end) = (first, last + end);
+            }
             shdr.AddRange(Fixed(name, 20));
             foreach (int v in new[] { start, end, ls, le, rate }) shdr.AddRange(D(v));
             shdr.Add((byte)pitch); shdr.Add((byte)(sbyte)correction); shdr.AddRange(W(0)); shdr.AddRange(W(type));

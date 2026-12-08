@@ -9,7 +9,10 @@ namespace Aibell.Audio.Aac;
 /// <list type="bullet">
 /// <item>Errata D1: the tail is looked for bit by bit (first 0x2B7 wins) from the end of the complete GASpecificConfig, not only at the ISO
 /// position; <see cref="ExtensionSearchOffsetBits"/> is the number of bits skipped. Only with a known ASC length (P44).</item>
-/// <item>Errata D3: a core rate given by the 24-bit escape is refused, even when it equals an indexed rate (ISO would map it to nominal tables).</item>
+/// <item>Errata D3, revised 2026-12-07: a core rate given by the 24-bit escape is accepted when it equals one of the twelve indexed rates of
+/// Table 4.82 (96,000 to 8,000 Hz) and is then decoded exactly like its index (<see cref="LiteralCoreRate"/>). Any other literal, 7,350 Hz
+/// included (Table 4.82 maps it to the 8,000 Hz tables), is refused for now, since the core clock would have to differ from the table rate; a
+/// literal 0 is damaged.</item>
 /// <item>P40: a present explicit extension rate must equal the core rate or twice it; P41: literal 0 and the reserved indices 13 and 14 are damaged.</item>
 /// <item>P45: 0x548 is read only positionally, as the child of a positive SBR extension; an explicit SBR-off keeps PS off.</item>
 /// <item>P46: a tail extension of object type 22 (ER BSAC) is refused; P47: a recognised tail that does not fit the ASC length is damaged.</item>
@@ -22,6 +25,9 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
     private const int BsacObjectType = 22;
     private const uint SbrSyncExtension = 0x2B7;
     private const uint PsSyncExtension = 0x548;
+
+    /// <summary>True when the core rate came from the 24-bit escape; <see cref="SamplingIndex"/> is then the index of that same rate.</summary>
+    public bool LiteralCoreRate { get; init; }
 
     /// <summary>The object type of the AAC core: <see cref="ObjectType"/> unless the leading object type is 5 or 29.</summary>
     public int CoreObjectType { get; init; } = ObjectType;
@@ -64,7 +70,8 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
             Reader reader = new(data, limit);
             int objectType = reader.ReadObjectType();
             int samplingIndex = (int)reader.Read(4);
-            if (samplingIndex == 15) throw new NotSupportedException("The AAC stream uses an explicit sampling rate.");
+            bool literalCore = samplingIndex == 15;
+            if (literalCore) samplingIndex = reader.ReadLiteralCoreRate();
             int channels = (int)reader.Read(4);
             int coreType = objectType;
             bool? sbr = null, ps = null;
@@ -121,6 +128,7 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
                 throw new NotSupportedException($"The HE-AAC extension sampling rate {extensionRate} Hz is not supported with a {coreRate} Hz core.");
             return new AudioSpecificConfig(objectType, samplingIndex, coreRate, channels)
             {
+                LiteralCoreRate = literalCore,
                 CoreObjectType = coreType,
                 Sbr = sbr,
                 Ps = ps,
@@ -158,6 +166,18 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
         {
             int type = (int)Read(5);
             return type == 31 ? 32 + (int)Read(6) : type;
+        }
+
+        /// <summary>Reads the 24-bit core rate after index 15 and returns the index of the same rate (revised Errata D3).</summary>
+        public int ReadLiteralCoreRate()
+        {
+            int rate = (int)Read(24);
+            if (rate == 0) throw new AacException("The AAC core sampling rate is zero.");
+            int index = SamplingRates.ToIndex(rate);
+            if (index == 12) throw new NotSupportedException("A 7,350 Hz AAC core rate given by the 24-bit escape is not supported yet.");
+            if (index < 0)
+                throw new NotSupportedException($"The AAC stream gives its sampling rate as {rate} Hz, which is not one of the standard rates; such rates are not supported yet.");
+            return index;
         }
 
         public (int Index, int Rate) ReadExtensionRate()

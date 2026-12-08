@@ -1009,12 +1009,12 @@ Temporäre Änderung: {1}</value></data>
   <data name="Shortcuts.Rate" xml:space="preserve"><value>Ausgewählte Folge bewerten (0 löscht die Bewertung)</value></data>
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>Heruntergeladene Datei der ausgewählten Folge löschen</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont für MIDI (optional)</value></data>
-  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Ohne SoundFont spielen MIDI-Dateien mit den integrierten Instrumenten von Aibell. Wählen Sie eine SoundFont-2-Datei (.sf2) für realistischere Klänge; ihre Lizenz liegt in Ihrer Verantwortung. Die Änderung gilt beim nächsten Start von Aibell.</value></data>
+  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Ohne SoundFont spielen MIDI-Dateien mit den integrierten Instrumenten von Aibell. Wählen Sie eine SoundFont-Datei (.sf2 oder .sf3) für realistischere Klänge; ihre Lizenz liegt in Ihrer Verantwortung. Die Änderung gilt beim nächsten Start von Aibell.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>Integrierte Instrumente</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>Integrierte verwenden</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>Der SoundFont ändert sich beim nächsten Start von Aibell.</value></data>
   <data name="Picker.SoundFont" xml:space="preserve"><value>SoundFont auswählen</value></data>
-  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>SoundFont-2-Bänke</value></data>
+  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>SoundFont-Bänke</value></data>
   <data name="Main.ResizeSidebar" xml:space="preserve"><value>Seitenleiste in der Größe ändern</value></data>
   <data name="Main.ResizeSidebarSection" xml:space="preserve"><value>Bereich der Seitenleiste in der Größe ändern</value></data>
   <data name="Main.ResizeQueue" xml:space="preserve"><value>Wiedergabewarteschlange in der Größe ändern</value></data>

@@ -57,7 +57,9 @@ the Aibell policy the band returns about 0.3 s earlier. The longest wait for HF 
 ## WMA fixtures
 
 `wma/` holds short WMA 1 and WMA 2 files encoded by FFmpeg from a synthetic signal by `generate-wma.sh`, each with FFmpeg's own decode
-(`<name>.s16.gz`) as the black-box reference; FFmpeg's encoder writes fixed blocks without the bit reservoir. `wma-spec/` holds the WMA
+(`<name>.s16.gz`) as the black-box reference; FFmpeg's encoder writes fixed blocks without the bit reservoir. The two `crafted_*` files
+there are written by the test project's `CraftedStreams` from fixed seeds (v1 without noise mode, and variable blocks without the reservoir)
+and decoded by FFmpeg the same way. `wma-spec/` holds the WMA
 Standard conformance fixtures of Annex B of the "Windows Media Audio bitstream specification" (its `WMA-Synthetic-Vectors.zip`): codec
 packets in RIFF/WAVE and in ASF with the measured PCM. The reservoir and variable block sizes are covered by synthetic streams built in
 `ReservoirTests`; for real encoder output, point `AIBELL_WMA_COMPARE_DIR` at a folder of `name.wma` files with `name.f32` reference decodes

@@ -18,7 +18,7 @@ public class AsfBuilderTests
     private static readonly Guid NoCorrection = new("20FB5700-5B55-11CF-A8FD-00805F5C442B");
     private static readonly Guid AudioSpread = new("BFC3CD50-618F-11CF-8BB2-00AA00B4E220");
 
-    private sealed record Options(int PacketSize = 512, int StreamFlags = 1, bool Encryption = false, int Span = 1, int ObjectPackets = 1, bool Compressed = false,
+    internal sealed record Options(int PacketSize = 512, int StreamFlags = 1, bool Encryption = false, int Span = 1, int ObjectPackets = 1, bool Compressed = false,
         byte[]? Descriptor = null);
 
     private static byte[] Object(Guid id, ReadOnlySpan<byte> body)
@@ -45,7 +45,7 @@ public class AsfBuilderTests
     }
 
     /// <summary>Writes an ASF file carrying <paramref name="codecPackets"/> as stream 1.</summary>
-    private static byte[] Build(WmaFormat format, byte[] codecPackets, Options options)
+    internal static byte[] Build(WmaFormat format, byte[] codecPackets, Options options)
     {
         int b = format.BlockAlign;
         int objectSize = b * options.ObjectPackets;

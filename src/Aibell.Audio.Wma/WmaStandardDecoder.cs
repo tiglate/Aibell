@@ -158,6 +158,33 @@ internal sealed class WmaStandardDecoder
     /// <summary>B: bytes in one codec packet.</summary>
     public int PacketBytes => packetBytes;
 
+    // Stream geometry, for tests that write bitstreams.
+    internal int Version => version;
+
+    internal int MaxBlockIndex => maxBlockIndex;
+
+    internal int BlockIndexBits => blockIndexBits;
+
+    internal bool NoiseMode => noiseMode;
+
+    internal int Bank => bank;
+
+    internal int CodedStart => codedStart;
+
+    internal bool DifferentialExponents => differentialExponents;
+
+    internal (int[] BandEdges, int CodedEnd, int[] NoiseStart, int[] NoiseEnd) Layout(int h) =>
+        (layouts[h].BandEdges, layouts[h].CodedEnd, layouts[h].NoiseBandStart, layouts[h].NoiseBandEnd);
+
+    /// <summary>
+    /// True for variable blocks without the reservoir: the block length state is sent only at the stream start and then carries from frame to
+    /// frame, so resuming at a packet needs the <see cref="BlockState"/> recorded there.
+    /// </summary>
+    public bool CarriesBlockState => variableBlocks && !reservoir;
+
+    /// <summary>The block length state the next frame starts from (current and next block index), or -1 when the next frame sends it.</summary>
+    public int BlockState => blockReset ? -1 : currentIndex << 8 | nextIndex;
+
     /// <summary>W: the width of a superframe's continuation length (6.2).</summary>
     public int ContinuationBits => continuationBits;
 
@@ -172,16 +199,28 @@ internal sealed class WmaStandardDecoder
     /// <summary>
     /// Forgets every carried state (overlap, envelopes, block lengths, reservoir tail), as after a seek: the next <see cref="OutputDelay"/> frames
     /// are dropped again, so the first frame decoded after the reset is presented from its own start (sample 0 of the next output).
+    /// <paramref name="blockState"/>, a <see cref="BlockState"/> recorded at the packet decoding resumes from, restores the block lengths of a
+    /// stream that only sends them at its start (<see cref="CarriesBlockState"/>).
     /// </summary>
-    public void Reset()
+    public void Reset(int blockState = -1)
     {
         for (int c = 0; c < channels; c++)
         {
             Array.Clear(frame[c]);
             envelopeValid[c] = false;
         }
-        previousIndex = currentIndex = nextIndex = 0;
-        blockReset = true;
+        previousIndex = 0;
+        if (blockState >= 0)
+        {
+            currentIndex = blockState >> 8;
+            nextIndex = blockState & 0xFF;
+            blockReset = false;
+        }
+        else
+        {
+            currentIndex = nextIndex = 0;
+            blockReset = true;
+        }
         noisePosition = 0;
         framesToDrop = OutputDelay;
         drained = false;
@@ -220,8 +259,8 @@ internal sealed class WmaStandardDecoder
         int packetEnd = packetBytes * 8;
         if (!reservoir)
         {
+            // Without the reservoir the block length state carries from frame to frame; only the stream start (or a reset) sends it in full.
             WmaBitReader single = new(packet, 0, packetEnd);
-            blockReset = true;
             DecodeFrame(ref single, 0);
             return;
         }
@@ -520,7 +559,9 @@ internal sealed class WmaStandardDecoder
         {
             MapSpan(c, layout.Index, 0, n, 0);
             Array.Clear(x, 0, n);
-            for (int i = start; i < end; i++) x[i] = (float)(q[i - start] * mapped[i] * d);
+            // The envelope pointer starts at the first coded bin, so v1 (coded from bin 3) scales coefficient j by envelope value j, not j + 3:
+            // the reference decoder's behaviour, which the spec's "q_i E_i D" does not spell out (docs/modernization/wma.md, D-v1-pointer).
+            for (int i = start; i < end; i++) x[i] = (float)(q[i - start] * mapped[i - start] * d);
             return;
         }
 

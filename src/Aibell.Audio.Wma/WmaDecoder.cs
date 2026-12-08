@@ -19,6 +19,9 @@ public sealed class WmaDecoder : IAudioDecoder
     // For reservoir streams: the index of the first new frame of each codec packet read so far (the running sum of the counts K, Table 12).
     private readonly List<long> firstFrames = [0];
 
+    // For streams that send the block lengths only at their start: the block state at the start of each codec packet decoded so far.
+    private readonly List<int> blockStates = [-1];
+
     private int outputOffset;
     private int discard;
     private bool ended;
@@ -117,20 +120,49 @@ public sealed class WmaDecoder : IAudioDecoder
             if (reader.Discontinuity)
             {
                 reader.Discontinuity = false;
-                codec.Reset();
+                codec.Reset(codec.CarriesBlockState ? codec.BlockState : -1);
             }
             outputOffset = 0;
             try
             {
                 codec.DecodePacket(packet);
+                RecordBlockState(index);
                 return true;
             }
             catch (InvalidDataException)
             {
-                // A damaged packet: drop what it carried and start again cleanly from the next one.
-                codec.Reset();
+                // A damaged packet: drop what it carried and start again cleanly from the next one (keeping the block lengths where they carry).
+                codec.Reset(codec.CarriesBlockState ? codec.BlockState : -1);
+                RecordBlockState(index);
                 if (++errors >= MaxConsecutiveErrors) throw;
             }
+        }
+    }
+
+    private void RecordBlockState(long index)
+    {
+        if (codec.CarriesBlockState && index == blockStates.Count - 1) blockStates.Add(codec.BlockState);
+    }
+
+    // Decodes forward from the last packet whose block state is known until packet target's is (or the data ends).
+    private void LearnBlockStates(long target)
+    {
+        int start = blockStates.Count - 1;
+        if (!reader.SeekToCodecPacket(start, packet)) return;
+        codec.Reset(blockStates[start]);
+        while (blockStates.Count - 1 < target)
+        {
+            long index = reader.CodecPacketIndex;
+            if (!reader.ReadCodecPacket(packet)) return;
+            try
+            {
+                codec.DecodePacket(packet);
+            }
+            catch (InvalidDataException)
+            {
+                codec.Reset(codec.BlockState);
+            }
+            RecordBlockState(index);
         }
     }
 
@@ -149,6 +181,7 @@ public sealed class WmaDecoder : IAudioDecoder
         if (!codec.UsesReservoir)
         {
             packetIndex = target;
+            if (codec.CarriesBlockState && blockStates.Count - 1 < packetIndex) LearnBlockStates(packetIndex);
         }
         else
         {
@@ -184,7 +217,7 @@ public sealed class WmaDecoder : IAudioDecoder
             return true;
         }
         long first = codec.UsesReservoir ? firstFrames[(int)packetIndex] : packetIndex;
-        codec.Reset();
+        codec.Reset(codec.CarriesBlockState && packetIndex < blockStates.Count ? blockStates[(int)packetIndex] : -1);
         outputOffset = 0;
         // After a reset the codec drops its first frames again, so its output starts at the first new frame's own start.
         discard = (int)Math.Min(int.MaxValue, frame - first * codec.FrameLength);

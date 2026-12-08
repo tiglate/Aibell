@@ -3,7 +3,7 @@ using System.IO.Compression;
 namespace Aibell.Audio.Wma.Tests;
 
 /// <summary>
-/// FFmpeg-encoded WMA 1 and WMA 2 files against FFmpeg's own decode (tests/fixtures/generate-wma.sh). The managed decoder works in floats and the
+/// FFmpeg-encoded (and two crafted) WMA 1 and WMA 2 files against FFmpeg's own decode (tests/fixtures/generate-wma.sh). The managed decoder works in floats and the
 /// reference is 16-bit, so every sample must be within a little over one rounding step.
 /// </summary>
 public class FixtureTests
@@ -12,7 +12,10 @@ public class FixtureTests
 
     private static readonly string[] Names =
     [
-        "v2_stereo_44k_128", "v2_stereo_44k_32_noise", "v1_stereo_44k_64", "v2_mono_22k_32", "v1_mono_32k_48_noise", "v2_mono_16k_24_noise"
+        "v2_stereo_44k_128", "v2_stereo_44k_32_noise", "v1_stereo_44k_64", "v2_mono_22k_32", "v1_mono_32k_48_noise", "v2_mono_16k_24_noise",
+        // Crafted (CraftedStreams.Fixtures): v1 without noise mode with a stepped envelope (D-v1-pointer), and variable blocks without the
+        // reservoir, whose block lengths are sent only at the stream start (D-block-carry).
+        "crafted_v1_mono_44k_diff", "crafted_v2_stereo_44k_var"
     ];
 
     private static WmaDecoder Open(string name) => WmaDecoder.Open(File.OpenRead(SpecVectorTests.FixturePath("wma", name + ".wma")));
@@ -71,6 +74,7 @@ public class FixtureTests
     [TestCase("v2_stereo_44k_128")]
     [TestCase("v1_stereo_44k_64")]
     [TestCase("v2_mono_22k_32")]
+    [TestCase("crafted_v2_stereo_44k_var")]
     public void SeeksExactly(string name)
     {
         float[] reference = Reference(name);

@@ -30,4 +30,13 @@ enc s44 wmav1 64k v1_stereo_44k_64
 enc m22 wmav2 32k v2_mono_22k_32
 enc m32 wmav1 48k v1_mono_32k_48_noise
 enc m16 wmav2 24k v2_mono_16k_24_noise
+
+# Crafted streams for branches FFmpeg's encoder never writes (v1 without noise mode and a non-flat envelope; variable blocks without the
+# reservoir), written by the test project from fixed seeds and decoded by FFmpeg the same way.
+AIBELL_WMA_CRAFT_DIR="$work/crafted" dotnet test "$here/../Aibell.Audio.Wma.Tests" --filter "FullyQualifiedName~CraftedStreams.WriteFixtures" >/dev/null
+for f in "$work"/crafted/*.wma; do
+    name="$(basename "$f" .wma)"
+    cp "$f" "$out/$name.wma"
+    ffmpeg -hide_banner -loglevel error -y -i "$out/$name.wma" -f s16le -c:a pcm_s16le - | gzip -n -9 > "$out/$name.s16.gz"
+done
 echo "Generated WMA fixtures in $out"

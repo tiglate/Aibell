@@ -25,6 +25,31 @@ public sealed class ManagedPcmSourceTests
         return source!;
     }
 
+    [Test]
+    public async Task Factory_PlaysWmaWithTheManagedDecoder()
+    {
+        // On Windows the default engine hands .wma to Media Foundation; the managed engine setting (or any other system) uses the C# decoder.
+        using HttpClient client = new();
+        using IPcmSource source = await new AudioSourceFactory(client, managedCodecs: true).OpenAsync(new Uri(Fixture("wma.wma")), 44100, CancellationToken.None);
+        Assert.That(source, Is.InstanceOf<ManagedPcmSource>());
+        float[] buffer = new float[2 * 4410];
+        Assert.That(source.Read(buffer, 4410), Is.EqualTo(4410));
+        Assert.That(buffer.Max(Math.Abs), Is.GreaterThan(0.05f));
+        Assert.That(source.Seek(11025), Is.True);
+        Assert.That(source.Read(buffer, 4410), Is.EqualTo(4410));
+    }
+
+    [Test]
+    public async Task Factory_PlaysWmaOffWindowsWithoutTheManagedEngineSetting()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Ignore("Windows plays .wma with Media Foundation by default.");
+        using HttpClient client = new();
+        using IPcmSource source = await new AudioSourceFactory(client).OpenAsync(new Uri(Fixture("wma.wma")), 48000, CancellationToken.None);
+        float[] buffer = new float[2 * 4800];
+        Assert.That(source.Read(buffer, 4800), Is.EqualTo(4800));
+        Assert.That(buffer.Max(Math.Abs), Is.GreaterThan(0.05f));
+    }
+
     [TestCase("fixture.wav")]
     [TestCase("fixture.flac")]
     [TestCase("fixture.ogg")]

@@ -34,8 +34,9 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
     // MP4 audio files: the managed decoders read them on every system; Media Foundation is the Windows fallback (and the default engine's first choice there).
     private static readonly HashSet<string> Mp4Extensions = new(StringComparer.OrdinalIgnoreCase) { ".m4a", ".m4b", ".mp4", ".3gp", ".3g2" };
 
-    // Only Media Foundation can play these.
-    private static readonly HashSet<string> WindowsOnlyExtensions = new(StringComparer.OrdinalIgnoreCase) { ".wma" };
+    // Windows Media Audio in ASF: the managed decoder reads WMA 1 to 9 Standard on every system; Media Foundation is the Windows fallback (for
+    // WMA Professional, Lossless, Voice and protected files) and the default engine's first choice there.
+    private static readonly HashSet<string> WmaExtensions = new(StringComparer.OrdinalIgnoreCase) { ".wma" };
 
     private const string ChooseVlc = " Choose VLC under Preferences > Playback to play this.";
 
@@ -54,8 +55,10 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
 
         // Local ADTS files keep going to Media Foundation on Windows (it can seek them); streams and every other system use the built-in decoder.
         bool adtsExtension = extension.Equals(".aac", StringComparison.OrdinalIgnoreCase) || extension.Equals(".adts", StringComparison.OrdinalIgnoreCase);
-        bool mp4Extension = Mp4Extensions.Contains(extension);
-        if (WindowsOnlyExtensions.Contains(extension) || (adtsExtension && !network && OperatingSystem.IsWindows()) || (mp4Extension && OperatingSystem.IsWindows() && !managedCodecs))
+        // MP4 and WMA files go to the managed decoders first (nothing else plays them off Windows), or to Media Foundation on Windows unless the
+        // managed engine is chosen.
+        bool managedFirst = Mp4Extensions.Contains(extension) || WmaExtensions.Contains(extension);
+        if ((adtsExtension && !network && OperatingSystem.IsWindows()) || (managedFirst && OperatingSystem.IsWindows() && !managedCodecs))
         {
             if (!OperatingSystem.IsWindows())
                 throw new NotSupportedException(UnsupportedMessage($"The built-in player cannot decode {extension} files on this system."));
@@ -70,7 +73,7 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
         IPcmSource? opened;
         try
         {
-            opened = await Task.Run(() => OpenDecoder(stream, extension, mp4Extension, sampleRate), cancellationToken).ConfigureAwait(false);
+            opened = await Task.Run(() => OpenDecoder(stream, extension, managedFirst, sampleRate), cancellationToken).ConfigureAwait(false);
         }
         catch (NotSupportedException) when (OperatingSystem.IsWindows() && !hls)
         {
@@ -84,7 +87,7 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
             throw;
         }
         if (opened is not null) return opened;
-        if (mp4Extension && !OperatingSystem.IsWindows())
+        if (managedFirst && !OperatingSystem.IsWindows())
         {
             stream.Dispose();
             throw new NotSupportedException(UnsupportedMessage($"The built-in player cannot decode the audio in this {extension} file on this system."));
@@ -95,17 +98,17 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
             : "The built-in player does not recognize this audio format."));
     }
 
-    // The managed decoders first when asked for (and always for MP4, AIFF, MIDI and SPC, which nothing else plays off Windows), then the managed AAC reader and miniaudio.
+    // The managed decoders first when asked for (and always for MP4, WMA, AIFF, MIDI and SPC, which nothing else plays off Windows), then the managed AAC reader and miniaudio.
     // The stream stays open when nothing recognizes it.
-    private IPcmSource? OpenDecoder(Stream stream, string extension, bool mp4Extension, uint sampleRate)
+    private IPcmSource? OpenDecoder(Stream stream, string extension, bool managedFirst, uint sampleRate)
     {
         bool midi = MidiExtensions.Contains(extension);
-        if (managedCodecs || mp4Extension || midi || SpcExtensions.Contains(extension) || AiffExtensions.Contains(extension))
+        if (managedCodecs || managedFirst || midi || SpcExtensions.Contains(extension) || AiffExtensions.Contains(extension))
         {
             IPcmSource? managed = ManagedPcmSource.TryOpen(stream, sampleRate, midi ? soundFont.Value : null);
             if (managed is not null) return managed;
         }
-        if (mp4Extension) return null;
+        if (managedFirst) return null;
         return (IPcmSource?)TryOpenManaged(stream, sampleRate) ?? nativeDecoderFallback?.Invoke(stream, sampleRate);
     }
 

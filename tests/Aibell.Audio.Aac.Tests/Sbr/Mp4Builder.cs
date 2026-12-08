@@ -30,6 +30,9 @@ internal sealed class Mp4Builder
 
     public int SecondFrom { get; init; } = -1;
 
+    /// <summary>The ASC of the sample description, or null for the 2-byte ASC of the first frame's ADTS header.</summary>
+    public byte[]? Asc { get; init; }
+
     /// <summary>AUs at the end whose bytes are cut from the file (a truncated download): the tables still list them.</summary>
     public int TruncatedPackets { get; init; }
 
@@ -96,8 +99,9 @@ internal sealed class Mp4Builder
 
     private byte[] Movie(List<byte[]> payloads, long dataStart)
     {
-        byte[] asc = AscOf(Frames[0]);
-        int channels = (asc[1] >> 3) & 15;
+        Assert.That(AdtsHeader.TryParse(Frames[0], out AdtsHeader first), Is.True);
+        byte[] asc = Asc ?? AscOf(Frames[0]);
+        int channels = first.ChannelConfiguration;
         long[] offsets = new long[payloads.Count];
         long offset = dataStart;
         for (int i = 0; i < payloads.Count; i++)

@@ -89,12 +89,13 @@ public sealed partial class EmbeddedCuratedStationCatalogTests
     [Test]
     public void ShippedFile_FlagsTheStationsTheBuiltInPlayerCannotPlay()
     {
-        // From ./make.sh radio-check on 2026-10-25: 24 HE-AAC (SBR) stations, one Opus and one fragmented-MP4 HLS stream.
+        // From ./make.sh radio-check on 2026-12-07: one Opus and one fragmented-MP4 HLS stream. The 24 stations once flagged HE-AAC play in
+        // the built-in player since SBR and parametric stereo are decoded, so they carry no flag.
         IReadOnlyList<CuratedStation> stations = new EmbeddedCuratedStationCatalog().Stations;
         Dictionary<string, int> counts = stations.Where(station => station.UnsupportedFormat is not null)
             .GroupBy(station => station.UnsupportedFormat!).ToDictionary(group => group.Key, group => group.Count());
-        Assert.That(counts, Is.EqualTo(new Dictionary<string, int> { ["HE-AAC"] = 24, ["Opus"] = 1, ["fMP4"] = 1 }));
-        Assert.That(stations.Single(station => station.Name == "Radio Deejay").UnsupportedFormat, Is.EqualTo("HE-AAC"));
+        Assert.That(counts, Is.EqualTo(new Dictionary<string, int> { ["Opus"] = 1, ["fMP4"] = 1 }));
+        Assert.That(stations.Single(station => station.Name == "Radio Deejay").UnsupportedFormat, Is.Null);
         Assert.That(stations.Single(station => station.Name == "Europe 1").UnsupportedFormat, Is.Null);
     }
 

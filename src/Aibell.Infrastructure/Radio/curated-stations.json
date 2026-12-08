@@ -21,7 +21,6 @@
    "genre": "Eclectic",
    "description": "Araçatuba's popular eclectic station, mixing pop hits, regional music and local talk and news.",
    "stream": "https://stm01.virtualcast.com.br:8636/clubearacatuba",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "https://i0.wp.com/lr1.com.br/wp-content/uploads/2018/11/cropped-logo.png",
    "homepage": "https://lr1.com.br/"
@@ -34,7 +33,6 @@
    "genre": "Adult Contemporary",
    "description": "Andradina's 101.3 FM adult-oriented station, playing a mix of popular hits.",
    "stream": "https://stm01.virtualcast.com.br:8672/clubeclassicandradina",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "https://clube-classic-fm.meuradinho.com/"
@@ -47,7 +45,6 @@
    "genre": "News",
    "description": "Belo Horizonte news, talk and sports station, a flagship of Minas Gerais radio.",
    "stream": "https://8903.brasilstream.com.br/stream",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "https://img.radios.com.br/radio/lg/radio14_1646746883.jpeg",
    "homepage": "https://www.itatiaia.com.br/"
@@ -72,7 +69,6 @@
    "genre": "Rock",
    "description": "São Paulo's long-running rock station playing classic and alternative rock.",
    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_89FM_ADP.aac?dist=site-89fm",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "https://www.radiorock.com.br/"
@@ -85,7 +81,6 @@
    "genre": "Oldies",
    "description": "International and national hits from the 70s to 90s.",
    "stream": "http://hd.matutos.com.br:8008/;stream.mp3",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "http://flashbackfmst.com.br/"
@@ -98,7 +93,6 @@
    "genre": "Adult Contemporary",
    "description": "Light, sophisticated adult music for São Paulo listeners.",
    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_ALPHAFM_ADP.aac",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "https://cdn-profiles.tunein.com/s8129/images/logod.jpg",
    "homepage": "https://www.alphafm.com.br/"
@@ -111,7 +105,6 @@
    "genre": "News",
    "description": "All-news and commentary from the CBN network in São Paulo.",
    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/CBN_SPAAC.aac",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "https://cbn.globoradio.globo.com/programas/cbn-sao-paulo/CBN-SAO-PAULO.htm"
@@ -124,7 +117,6 @@
    "genre": "Rock",
    "description": "Classic rock station from São Paulo.",
    "stream": "https://26593.live.streamtheworld.com/RADIO_KISSFM_ADP.aac",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "https://kissfm.com.br/aovivo/"
@@ -137,7 +129,6 @@
    "genre": "News",
    "description": "Veteran São Paulo news, talk and sports station from the Band group.",
    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/RadioBandeirantesAAC.aac",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "https://www.band.uol.com.br/radios/radio-bandeirantes/sao-paulo"
@@ -150,7 +141,6 @@
    "genre": "News",
    "description": "All-news station from the Band group with traffic and headlines around the clock.",
    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/BANDNEWSFM_SPAAC.aac",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "https://img.radios.com.br/radio/lg/radio24477_1579261235.jpg",
    "homepage": "https://www.band.uol.com.br/radios/bandnews-fm/sao-paulo"
@@ -163,7 +153,6 @@
    "genre": "Jazz",
    "description": "Bossa-flavoured jazz and Brazilian jazz vocals in a relaxed mix.",
    "stream": "https://centova5.transmissaodigital.com:20104/live",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "https://bossajazzbrasil.com/wp-content/uploads/2020/12/cropped-bjs-app-180x180.png",
    "homepage": "https://bossajazzbrasil.com/"
@@ -188,7 +177,6 @@
    "genre": "Pop",
    "description": "New York's flagship Top 40 hit-music station, streamed through iHeart.",
    "stream": "https://stream.revma.ihrhls.com/zc1469",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "https://www.iheart.com/favicon.ico",
    "homepage": "https://www.iheart.com/live/z100-1469/"
@@ -201,7 +189,6 @@
    "genre": "Pop",
    "description": "Los Angeles flagship Top 40 station and one of the best-known US hit-radio brands.",
    "stream": "https://stream.revma.ihrhls.com/zc185",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "https://www.iheart.com/favicon.ico",
    "homepage": "https://www.iheart.com/live/1027-kiis-fm-185/"
@@ -322,7 +309,6 @@
    "genre": "Pop",
    "description": "Lively national network of pop music, comedy and personality-led shows.",
    "stream": "https://4c4b867c89244861ac216426883d1ad0.msvdn.net/radiodeejay/radiodeejay/master_ma.m3u8",
-   "unsupportedFormat": "HE-AAC",
    "hls": true,
    "logo": "https://www.deejay.it/favicon.ico",
    "homepage": "https://www.deejay.it/"
@@ -335,7 +321,6 @@
    "genre": "Pop",
    "description": "National station playing only Italian-language music.",
    "stream": "https://radioitaliasmi.akamaized.net/hls/live/2093120/RISMI/stream01/streamPlaylist.m3u8",
-   "unsupportedFormat": "HE-AAC",
    "hls": true,
    "logo": "https://www.radioitalia.it/images/logo-radioitalia.png",
    "homepage": "https://www.radioitalia.it/"
@@ -396,7 +381,6 @@
    "genre": "Adult Contemporary",
    "description": "Adult contemporary network playing pop and soft hits.",
    "stream": "http://icecast.unitedradio.it/r101",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "http://www.r101.it/"
@@ -889,7 +873,6 @@
    "genre": "Pop",
    "description": "Tel Aviv-area regional station with pop hits and a popular morning show.",
    "stream": "https://eco-live.mediacast.co.il/99fm_aac",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "http://eco99fm.maariv.co.il/"
@@ -926,7 +909,6 @@
    "genre": "Pop",
    "description": "Tel Aviv regional station playing Israeli and international pop.",
    "stream": "http://102.livecdn.biz/102fm_aac",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "http://102fm.co.il/favicon.ico",
    "homepage": "http://102fm.co.il/"
@@ -987,7 +969,6 @@
    "genre": "Pop",
    "description": "MBC Group's youth-oriented channel playing Arabic and international pop and hip-hop.",
    "stream": "https://radio-loud-fm.mbc.net/radio-loud-fm.m3u8",
-   "unsupportedFormat": "HE-AAC",
    "hls": true,
    "logo": null,
    "homepage": null
@@ -1218,7 +1199,6 @@
    "genre": "Pop",
    "description": "High-quality AAC+ music channel from the Asia FM network.",
    "stream": "http://asiafm.hk:8000/asiahd",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "http://www.asiafm.net/index.php#page1"
@@ -1231,7 +1211,6 @@
    "genre": "Oldies",
    "description": "Asia FM channel focused on classic hits.",
    "stream": "http://goldfm.cn:8000/goldfm",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "http://pic.qtfm.cn/2022/0712/20220712122112.jpeg!200",
    "homepage": "http://www.asiafm.net/index.php#page1"
@@ -1724,7 +1703,6 @@
    "genre": "Adult Contemporary",
    "description": "Popular French adult-contemporary station playing pop and rock hits.",
    "stream": "http://stream.rfm.fr/rfm.mp3",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "https://www.rfm.fr/"
@@ -1797,7 +1775,6 @@
    "genre": "News",
    "description": "Toronto all-news station with traffic, weather and headlines.",
    "stream": "https://rogers-hls.leanstream.co/rogers/tor680.stream/icy",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": null,
    "homepage": "https://www.680news.com/"
@@ -1858,7 +1835,6 @@
    "genre": "Rock",
    "description": "Toronto classic rock station.",
    "stream": "http://live.leanstream.co/CILQFM",
-   "unsupportedFormat": "HE-AAC",
    "hls": false,
    "logo": "https://q107.com/wp-content/uploads/sites/12/2017/12/cropped-favicon_q107_square_transparent.png",
    "homepage": "https://q107.com/"

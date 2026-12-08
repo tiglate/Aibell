@@ -53,6 +53,11 @@ public sealed class InspectorTests
         Assert.That((v2.Sbr, v2.Ps, v2.Channels, v2.OutputChannels, v2.IsDecodable), Is.EqualTo(((bool?)true, true, 1, 2, true)));
         Assert.That(v2.ToString(), Does.Contain("HE-AAC v2"));
 
+        // Joined mid-stream: the first SBR header (and so the first parsable ps_data) arrives only in the sixth frame.
+        List<byte[]> late = PsDecoderTests.Inject("rate_22050_mono", i => [PsDecoderTests.Payload(i == 5, [PsSynthetic.Constant(1, 2, 1, 1, 1, 2)])]);
+        AacStreamInfo joined = AacStreamInspector.Inspect([.. late.SelectMany(f => f)]);
+        Assert.That((joined.Sbr, joined.Ps), Is.EqualTo(((bool?)true, true)), "read on past the first four frames to the SBR header");
+
         AacStreamInfo v1 = AacStreamInspector.Inspect(HeStreams.Join(HeStreams.He("rate_24000_mono")));
         Assert.That((v1.Sbr, v1.Ps), Is.EqualTo(((bool?)true, false)));
         Assert.That(v1.ToString(), Does.Contain("(HE-AAC)").And.Not.Contain("v2"));

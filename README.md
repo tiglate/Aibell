@@ -88,7 +88,7 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
   time-synced. You can search, edit and save them into the file. (Lyrics lookups are on by default and can be switched
   off in **Preferences → Online**.)
 - Formats: MP3, FLAC (also in Ogg), Ogg Vorbis, Opus, WAV, AIFF, AAC and Apple Lossless (M4A), plus **MIDI** (with the built-in synthesizer or a
-  SoundFont you provide) and **Super Nintendo music** (`.spc` files and `.rsn` archives). WMA and a few rarer
+  SoundFont you provide, `.sf2` or `.sf3`) and **Super Nintendo music** (`.spc` files and `.rsn` archives). WMA and a few rarer
   encodings work through the VLC backend.
 - **Audio CDs** play straight from the drive, with an optional online lookup for track names.
 
@@ -135,7 +135,7 @@ Otherwise, build from source.
 - Optional: a native **LibVLC 3** runtime for VLC playback and formats that the managed decoders do not support.
 
 On Linux the built-in player prefers PipeWire, then falls back to ALSA and miniaudio, and finally to VLC if none is
-available. On Windows the default uses miniaudio. The C# decoders cover AAC-LC and HE-AAC (HE-AAC v2 plays without its parametric stereo image), but
+available. On Windows the default uses miniaudio. The C# decoders cover AAC-LC and HE-AAC v1 and v2 (with parametric stereo), but
 not encrypted or fragmented MP4 and a few rare codec variants; select VLC for those. The equalizer and pitch-preserving speed control work in the built-in players.
 
 To use VLC on Ubuntu and compatible distributions:

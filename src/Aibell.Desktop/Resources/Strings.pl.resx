@@ -1053,12 +1053,12 @@ Edycja tymczasowa: {1}</value></data>
   <data name="Shortcuts.Rate" xml:space="preserve"><value>Oceń wybrany odcinek (0 usuwa ocenę)</value></data>
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>Usuń pobrany plik wybranego odcinka</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont dla MIDI (opcjonalnie)</value></data>
-  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Bez SoundFontu pliki MIDI grają na wbudowanych instrumentach Aibell. Wybierz plik SoundFont 2 (.sf2), aby uzyskać bardziej realistyczne brzmienie; jego licencja jest Twoją sprawą. Zmiana zadziała po następnym uruchomieniu Aibell.</value></data>
+  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Bez SoundFontu pliki MIDI grają na wbudowanych instrumentach Aibell. Wybierz plik SoundFont (.sf2 lub .sf3), aby uzyskać bardziej realistyczne brzmienie; jego licencja jest Twoją sprawą. Zmiana zadziała po następnym uruchomieniu Aibell.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>Wbudowane instrumenty</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>Użyj wbudowanych</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>SoundFont zmieni się po następnym uruchomieniu Aibell.</value></data>
   <data name="Picker.SoundFont" xml:space="preserve"><value>Wybierz SoundFont</value></data>
-  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>Banki SoundFont 2</value></data>
+  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>Banki SoundFont</value></data>
   <data name="Main.ResizeSidebar" xml:space="preserve"><value>Zmień rozmiar panelu bocznego</value></data>
   <data name="Main.ResizeSidebarSection" xml:space="preserve"><value>Zmień rozmiar sekcji panelu bocznego</value></data>
   <data name="Main.ResizeQueue" xml:space="preserve"><value>Zmień rozmiar kolejki odtwarzania</value></data>

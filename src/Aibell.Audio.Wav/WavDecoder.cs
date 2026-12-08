@@ -6,8 +6,9 @@ namespace Aibell.Audio.Wav;
 
 /// <summary>
 /// RIFF/WAVE and RF64 reader: integer PCM (8 to 32 bits), IEEE float (32 and 64 bits), A-law and mu-law, including
-/// WAVE_FORMAT_EXTENSIBLE. Works on forward-only streams (an unknown data size runs to the end of the stream) and seeks exactly when the
-/// stream can seek. Format reference: Microsoft's WAVE format documentation, EBU Tech 3306 (RF64) and ITU-T G.711.
+/// WAVE_FORMAT_EXTENSIBLE, and the 4-bit IMA ADPCM (0x0011) and Microsoft ADPCM (0x0002) block codecs. Works on forward-only streams (an
+/// unknown data size runs to the end of the stream) and seeks exactly when the stream can seek. Format reference: Microsoft's WAVE format
+/// documentation and multimedia format notes, EBU Tech 3306 (RF64), ITU-T G.711 and the IMA ADPCM recommended practice.
 /// </summary>
 public sealed class WavDecoder : IAudioDecoder
 {
@@ -26,9 +27,16 @@ public sealed class WavDecoder : IAudioDecoder
     private int rawOffset;
     private bool disposed;
 
+    // Block codecs (ADPCM): blockAlign is the block size and the codec holds the decoded block; frameLimit is the fact chunk's length, or -1.
+    private readonly BlockCodec? codec;
+    private readonly long dataLength;
+    private readonly long frameLimit = -1;
+    private long position;
+
     private enum SampleKind { Unsigned8, Int16, Int24, Int32, Float32, Float64, ALaw, MuLaw }
 
-    private WavDecoder(Stream stream, int sampleRate, int channels, int blockAlign, SampleKind kind, long dataStart, long dataLength, bool sizeKnown)
+    private WavDecoder(Stream stream, int sampleRate, int channels, int blockAlign, SampleKind kind, long dataStart, long dataLength, bool sizeKnown,
+        BlockCodec? codec = null, long factFrames = -1)
     {
         this.stream = stream;
         SampleRate = sampleRate;
@@ -38,9 +46,23 @@ public sealed class WavDecoder : IAudioDecoder
         this.dataStart = dataStart;
         dataRemaining = dataLength;
         this.sizeKnown = sizeKnown;
-        raw = new byte[RawBufferBytes / blockAlign * blockAlign];
+        this.dataLength = dataLength;
+        raw = new byte[Math.Max(1, RawBufferBytes / blockAlign) * blockAlign];
         canSeek = StreamLength.TryGet(stream, out long streamLength);
-        TotalFrames = sizeKnown ? dataLength / blockAlign : canSeek ? (streamLength - dataStart) / blockAlign : -1;
+        long bytes = sizeKnown ? dataLength : canSeek ? streamLength - dataStart : -1;
+        if (codec is null)
+        {
+            TotalFrames = bytes >= 0 ? bytes / blockAlign : -1;
+            return;
+        }
+        this.codec = codec;
+        TotalFrames = bytes >= 0 ? bytes / blockAlign * codec.FramesPerBlock + codec.FramesIn((int)(bytes % blockAlign)) : -1;
+        // The fact chunk gives the exact length: the last block is usually padded. A fact longer than the data (a cut file) is not trusted.
+        if (factFrames >= 0 && (TotalFrames < 0 || factFrames <= TotalFrames))
+        {
+            TotalFrames = factFrames;
+            frameLimit = factFrames;
+        }
     }
 
     public int SampleRate { get; }
@@ -66,6 +88,8 @@ public sealed class WavDecoder : IAudioDecoder
         ushort tag = 0;
         int channels = 0, sampleRate = 0, align = 0, bits = 0;
         long ds64DataSize = -1;
+        long factFrames = -1;
+        byte[] format = [];
         Span<byte> chunk = stackalloc byte[8];
         Span<byte> body = stackalloc byte[40];
         while (true)
@@ -82,15 +106,16 @@ public sealed class WavDecoder : IAudioDecoder
                 if (size32 == UnknownSize && rf64 && ds64DataSize >= 0) size = ds64DataSize;
                 else if (size32 == UnknownSize || size32 == 0) { known = false; size = long.MaxValue; }
                 if (known && StreamLength.TryGet(stream, out long available)) size = Math.Min(size, available - position);
-                return Build(stream, tag, channels, sampleRate, align, bits, position, size, known);
+                return Build(stream, tag, channels, sampleRate, align, bits, position, size, known, format, factFrames);
             }
             if (id.SequenceEqual("fmt "u8))
             {
                 if (size < 16 || size > 4096) throw new InvalidDataException("The WAVE format chunk is invalid.");
-                int toRead = (int)Math.Min(size, body.Length);
+                // Whole chunk: the ADPCM formats keep their block layout and coefficients after the first 18 bytes.
+                format = new byte[size];
+                ReadExactly(stream, format);
                 body.Clear();
-                ReadExactly(stream, body[..toRead]);
-                Skip(stream, size - toRead);
+                format.AsSpan(0, (int)Math.Min(size, body.Length)).CopyTo(body);
                 tag = BinaryPrimitives.ReadUInt16LittleEndian(body);
                 channels = BinaryPrimitives.ReadUInt16LittleEndian(body[2..]);
                 sampleRate = (int)BinaryPrimitives.ReadUInt32LittleEndian(body[4..]);
@@ -102,6 +127,13 @@ public sealed class WavDecoder : IAudioDecoder
                     tag = BinaryPrimitives.ReadUInt16LittleEndian(body[24..]);
                 }
                 haveFormat = true;
+                position += size;
+            }
+            else if (id.SequenceEqual("fact"u8) && size >= 4)
+            {
+                ReadExactly(stream, body[..4]);
+                Skip(stream, size - 4);
+                factFrames = BinaryPrimitives.ReadUInt32LittleEndian(body);
                 position += size;
             }
             else if (id.SequenceEqual("ds64"u8) && size >= 24)
@@ -127,6 +159,7 @@ public sealed class WavDecoder : IAudioDecoder
     public int Read(Span<float> destination, int frames)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        if (codec is not null) return ReadBlocks(destination, frames);
         int produced = 0;
         while (produced < frames)
         {
@@ -144,6 +177,17 @@ public sealed class WavDecoder : IAudioDecoder
     {
         if (!canSeek || frame < 0) return false;
         if (TotalFrames >= 0 && frame > TotalFrames) frame = TotalFrames;
+        if (codec is not null)
+        {
+            // Blocks decode on their own: start at the block holding the frame and drop the frames before it.
+            long block = frame / codec.FramesPerBlock;
+            stream.Seek(dataStart + block * blockAlign, SeekOrigin.Begin);
+            dataRemaining = sizeKnown ? Math.Max(0, dataLength - block * blockAlign) : long.MaxValue;
+            rawLength = rawOffset = 0;
+            position = frame;
+            codec.Reset(frame - block * codec.FramesPerBlock);
+            return true;
+        }
         long target = dataStart + frame * blockAlign;
         stream.Seek(target, SeekOrigin.Begin);
         dataRemaining = sizeKnown ? (TotalFrames - frame) * blockAlign : long.MaxValue;
@@ -169,7 +213,8 @@ public sealed class WavDecoder : IAudioDecoder
             if (read <= 0) break;
             total += read;
         }
-        total -= total % blockAlign;
+        // A block codec keeps a short last block; the read only falls short of a whole block at the end of the data.
+        if (codec is null) total -= total % blockAlign;
         if (total == 0)
         {
             dataRemaining = 0;
@@ -180,9 +225,39 @@ public sealed class WavDecoder : IAudioDecoder
         return true;
     }
 
-    private static WavDecoder Build(Stream stream, ushort tag, int channels, int sampleRate, int align, int bits, long dataStart, long dataLength, bool known)
+    private int ReadBlocks(Span<float> destination, int frames)
+    {
+        BlockCodec blocks = codec!;
+        int produced = 0;
+        while (produced < frames)
+        {
+            long left = frameLimit >= 0 ? frameLimit - position : long.MaxValue;
+            if (left <= 0) break;
+            if (blocks.Available == 0)
+            {
+                if (rawOffset >= rawLength && !Refill()) break;
+                int length = Math.Min(blockAlign, rawLength - rawOffset);
+                bool loaded = blocks.Load(raw.AsSpan(rawOffset, length));
+                rawOffset += length;
+                if (!loaded) break;
+                continue;
+            }
+            int count = blocks.Take(destination[(produced * Channels)..], (int)Math.Min(frames - produced, left));
+            produced += count;
+            position += count;
+        }
+        return produced;
+    }
+
+    private static WavDecoder Build(Stream stream, ushort tag, int channels, int sampleRate, int align, int bits, long dataStart, long dataLength, bool known,
+        byte[] format, long factFrames)
     {
         if (channels is < 1 or > 64 || sampleRate is < 1 or > 768000) throw new InvalidDataException("The WAVE format is invalid.");
+        if (tag is ImaAdpcmTag or MsAdpcmTag)
+        {
+            BlockCodec codec = AdpcmCodec(tag, channels, align, bits, format);
+            return new WavDecoder(stream, sampleRate, channels, align, default, dataStart, dataLength, known, codec, factFrames);
+        }
         int bytes = (bits + 7) / 8;
         SampleKind kind;
         switch (tag)
@@ -199,6 +274,32 @@ public sealed class WavDecoder : IAudioDecoder
         }
         if (align != bytes * channels) align = bytes * channels;
         return new WavDecoder(stream, sampleRate, channels, align, kind, dataStart, dataLength, known);
+    }
+
+    private const ushort MsAdpcmTag = 0x0002;
+    private const ushort ImaAdpcmTag = 0x0011;
+
+    // The 4-bit ADPCM formats: blockAlign is the block size; the format chunk extension gives the frames per block (and, for Microsoft ADPCM,
+    // the coefficient pairs) after a 2-byte size at offset 16.
+    private static BlockCodec AdpcmCodec(ushort tag, int channels, int align, int bits, byte[] format)
+    {
+        if (bits != 4) throw new NotSupportedException($"WAVE format {tag} with {bits} bits per sample is not supported.");
+        int layoutFrames = tag == ImaAdpcmTag ? ImaAdpcmWavCodec.FramesFor(align, channels) : MsAdpcmCodec.FramesFor(align, channels);
+        if (layoutFrames < 2 || align > 65536) throw new InvalidDataException("The ADPCM block size is invalid.");
+        int extension = format.Length >= 18 ? Math.Min(BinaryPrimitives.ReadUInt16LittleEndian(format.AsSpan(16)), format.Length - 18) : 0;
+        ReadOnlySpan<byte> extra = format.AsSpan(18, extension);
+        int framesPerBlock = extra.Length >= 2 ? BinaryPrimitives.ReadUInt16LittleEndian(extra) : layoutFrames;
+        if (framesPerBlock < 1 || framesPerBlock > layoutFrames) throw new InvalidDataException("The ADPCM frames per block do not fit the block size.");
+        if (tag == ImaAdpcmTag) return new ImaAdpcmWavCodec(channels, framesPerBlock);
+        short[] coefficients = MsAdpcmCodec.StandardCoefficients;
+        if (extra.Length >= 4)
+        {
+            int count = BinaryPrimitives.ReadUInt16LittleEndian(extra[2..]);
+            if (count < 1 || extra.Length < 4 + 4 * count) throw new InvalidDataException("The Microsoft ADPCM coefficient table is invalid.");
+            coefficients = new short[2 * count];
+            for (int i = 0; i < coefficients.Length; i++) coefficients[i] = BinaryPrimitives.ReadInt16LittleEndian(extra[(4 + 2 * i)..]);
+        }
+        return new MsAdpcmCodec(channels, framesPerBlock, coefficients);
     }
 
     private void Convert(ReadOnlySpan<byte> source, Span<float> destination)

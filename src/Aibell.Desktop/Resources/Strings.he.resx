@@ -1031,12 +1031,12 @@
   <data name="Shortcuts.Rate" xml:space="preserve"><value>דירוג הפרק שנבחר (0 מנקה את הדירוג)</value></data>
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>מחיקת הקובץ שהורד של הפרק שנבחר</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont ל-MIDI (לא חובה)</value></data>
-  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>ללא SoundFont, קובצי MIDI מנוגנים בכלי הנגינה המובנים של Aibell. בחרו קובץ SoundFont 2 ‏(.sf2) לצלילים ריאליסטיים יותר; הרישיון שלו באחריותכם. השינוי ייכנס לתוקף בהפעלה הבאה של Aibell.</value></data>
+  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>ללא SoundFont, קובצי MIDI מנוגנים בכלי הנגינה המובנים של Aibell. בחרו קובץ SoundFont ‏(.sf2 או .sf3) לצלילים ריאליסטיים יותר; הרישיון שלו באחריותכם. השינוי ייכנס לתוקף בהפעלה הבאה של Aibell.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>כלי נגינה מובנים</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>השתמש במובנים</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>ה-SoundFont ישתנה בהפעלה הבאה של Aibell.</value></data>
   <data name="Picker.SoundFont" xml:space="preserve"><value>בחירת SoundFont</value></data>
-  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>מאגרי SoundFont 2</value></data>
+  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>מאגרי SoundFont</value></data>
   <data name="Main.ResizeSidebar" xml:space="preserve"><value>שינוי גודל סרגל הצד</value></data>
   <data name="Main.ResizeSidebarSection" xml:space="preserve"><value>שינוי גודל מקטע סרגל הצד</value></data>
   <data name="Main.ResizeQueue" xml:space="preserve"><value>שינוי גודל תור הניגון</value></data>

@@ -242,14 +242,18 @@ public sealed class AudioSpecificConfigTests
     }
 
     [Test]
-    public void ErrataD3_LiteralCoreRate_IsRefused()
+    public void ErrataD3Revised_LiteralCoreRate_ResolvesToItsIndex()
     {
+        // The Annex A vector of the plan (AOT 2, escape 15, literal 24000, mono) now parses exactly like index 6 (revised D3, 2026-12-07).
         byte[] vector = [0x17, 0x80, 0x2E, 0xE0, 0x08];
         Assert.That(Build([(2, 5), (15, 4), (24000, 24), (1, 4), (0, 3)]).Bytes, Is.EqualTo(vector));
 
-        Assert.That(() => AudioSpecificConfig.Parse(vector, 40), Throws.TypeOf<NotSupportedException>().With.Message.Contain("explicit sampling rate"));
-        Assert.That(() => ParseExact([(5, 5), (15, 4), (24000, 24), (1, 4), (3, 4), (2, 5), (0, 3)]),
-            Throws.TypeOf<NotSupportedException>().With.Message.Contain("explicit sampling rate"));
+        AudioSpecificConfig literal = AudioSpecificConfig.Parse(vector, 40);
+        AssertFields(literal, 2, 2, 24000, 1, null, null, -1, 0, -1, 24000);
+        Assert.That((literal.SamplingIndex, literal.LiteralCoreRate), Is.EqualTo((6, true)));
+        AudioSpecificConfig leading = ParseExact([(5, 5), (15, 4), (24000, 24), (1, 4), (3, 4), (2, 5), (0, 3)]);
+        AssertFields(leading, 5, 2, 24000, 1, true, null, 3, 48000, -1, 48000);
+        Assert.That((leading.SamplingIndex, leading.LiteralCoreRate), Is.EqualTo((6, true)));
     }
 
     [Test]

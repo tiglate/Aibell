@@ -214,7 +214,7 @@ public class AiffDecoderTests
     [Test]
     public void Unsupported_AndInvalidFiles_AreRefused()
     {
-        Assert.Throws<NotSupportedException>(() => AiffDecoder.Open(new MemoryStream(AiffBuilder.Build(1, 8000, 16, [0, 0], compression: "ima4"))));
+        Assert.Throws<NotSupportedException>(() => AiffDecoder.Open(new MemoryStream(AiffBuilder.Build(1, 8000, 16, [0, 0], compression: "MAC3"))));
         Assert.Throws<InvalidDataException>(() => AiffDecoder.Open(new MemoryStream("not an aiff file at all"u8.ToArray())));
         Assert.Throws<InvalidDataException>(() => AiffDecoder.Open(new MemoryStream("FORM"u8.ToArray())));
         byte[] zeroChannels = AiffBuilder.Build(1, 8000, 16, AiffBuilder.Pcm16Be(1));

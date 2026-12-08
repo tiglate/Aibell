@@ -1009,12 +1009,12 @@ Modification temporaire : {1}</value></data>
   <data name="Shortcuts.Rate" xml:space="preserve"><value>Noter l’épisode sélectionné (0 efface la note)</value></data>
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>Supprimer le fichier téléchargé de l’épisode sélectionné</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont pour le MIDI (facultatif)</value></data>
-  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Sans SoundFont, les fichiers MIDI utilisent les instruments intégrés d'Aibell. Choisissez un fichier SoundFont 2 (.sf2) pour des sons plus réalistes ; sa licence relève de votre responsabilité. Le changement s'applique au prochain démarrage d'Aibell.</value></data>
+  <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Sans SoundFont, les fichiers MIDI utilisent les instruments intégrés d'Aibell. Choisissez un fichier SoundFont (.sf2 ou .sf3) pour des sons plus réalistes ; sa licence relève de votre responsabilité. Le changement s'applique au prochain démarrage d'Aibell.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>Instruments intégrés</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>Utiliser les intégrés</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>Le SoundFont change au prochain démarrage d'Aibell.</value></data>
   <data name="Picker.SoundFont" xml:space="preserve"><value>Choisir un SoundFont</value></data>
-  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>Banques SoundFont 2</value></data>
+  <data name="Picker.SoundFontFiles" xml:space="preserve"><value>Banques SoundFont</value></data>
   <data name="Main.ResizeSidebar" xml:space="preserve"><value>Redimensionner la barre latérale</value></data>
   <data name="Main.ResizeSidebarSection" xml:space="preserve"><value>Redimensionner la section de la barre latérale</value></data>
   <data name="Main.ResizeQueue" xml:space="preserve"><value>Redimensionner la file de lecture</value></data>

@@ -628,7 +628,8 @@
       "aibell.audio.midi": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Audio.Core": "[1.2.0, )"
+          "Aibell.Audio.Core": "[1.2.0, )",
+          "Aibell.Audio.Vorbis": "[1.0.0, )"
         }
       },
       "aibell.audio.mp3": {

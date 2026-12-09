@@ -6,7 +6,8 @@ namespace Aibell.Audio.Alac;
 
 /// <summary>
 /// Decodes Apple Lossless audio in MP4 / M4A files (the first ALAC track): 16, 20, 24 and 32 bit, one to eight channels, any sample rate.
-/// Output is interleaved float in the WAVE channel order; integers up to 24 bits convert exactly. Every packet stands alone, so seeking is
+/// Output is interleaved float in the WAVE channel order; integers up to 24 bits convert exactly. A track that switches sample entries decodes
+/// each packet with its own magic cookie (all at one rate and channel count). Every packet stands alone, so seeking is
 /// exact and needs no pre-roll. A damaged packet is replaced by silence of the same length; sixteen in a row end the stream with an
 /// <see cref="InvalidDataException"/>. Decoding allocates nothing once the file is open.
 /// </summary>
@@ -17,6 +18,8 @@ public sealed class AlacDecoder : IAudioDecoder
     private readonly Stream stream;
     private readonly Mp4AlacTrack track;
     private readonly AlacFrameDecoder decoder;
+    // One frame decoder per magic cookie of a track that switches sample entries; packets stand alone, so switching needs nothing else.
+    private readonly AlacFrameDecoder[] decoders;
     private readonly byte[] packet;
     private readonly float[] block;
     private int blockPosition;
@@ -28,9 +31,10 @@ public sealed class AlacDecoder : IAudioDecoder
     {
         this.stream = stream;
         this.track = track;
-        decoder = new AlacFrameDecoder(track.Cookie);
+        decoders = [.. track.Cookies.Select(cookie => new AlacFrameDecoder(cookie))];
+        decoder = decoders[0];
         packet = new byte[track.Sizes.Max()];
-        block = new float[decoder.Config.FrameLength * decoder.Config.Channels];
+        block = new float[decoders.Max(d => d.Config.FrameLength) * decoder.Config.Channels];
     }
 
     public int SampleRate => decoder.Config.SampleRate;
@@ -94,6 +98,7 @@ public sealed class AlacDecoder : IAudioDecoder
         while (nextPacket < track.PacketCount)
         {
             int index = nextPacket++;
+            AlacFrameDecoder decoder = decoders[track.CookieOf(index)];
             int expected = (int)Math.Min(track.StartFrames[index + 1] - track.StartFrames[index], decoder.Config.FrameLength);
             int size = track.Sizes[index];
             try

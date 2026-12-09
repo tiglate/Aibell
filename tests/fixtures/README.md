@@ -81,3 +81,7 @@ Matroska audio and MP4 (`generate-xiph-containers.sh`). The packets are the Ogg 
 what the Ogg decoders give. Shapes FFmpeg does not write (laced blocks, BlockGroups, unknown sizes, header stripping, encryption) are built
 from the same frames by the Matroska test project's `MatroskaBuilder`. `opus_long_frag.mp4` and `opus_6ch_frag.mp4` are fragmented MP4 (an empty sample
 table, then fragments of about 100 ms) and must decode exactly like their Ogg sources too.
+
+`alac-apple/a16_stereo_switch.m4a` and `a16_stereo_switch_frag.m4a` join `a16_stereo_frame1000.m4a` and `a16_stereo_frame16384.m4a` into one
+track with two sample entries (`alac-splice.py`, run by `generate-alac-apple.sh`): the second half's chunk, or its movie fragment's `tfhd`, names
+the second entry. They must decode as the two references joined end to end. FFmpeg decodes only the first half of them.

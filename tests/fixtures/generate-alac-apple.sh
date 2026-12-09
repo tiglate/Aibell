@@ -69,4 +69,7 @@ enc a32_mono_noise 48000 1 32
 enc a16_stereo_frame1000 44100 2 16 1000
 enc a16_stereo_frame16384 44100 2 16 16384
 enc a24_6ch_44k 44100 6 24
+# One track that switches sample entries: the two frame-size streams joined, in the sample table and as movie fragments.
+python3 -I "$here/alac-splice.py" "$out/a16_stereo_frame1000.m4a" "$out/a16_stereo_frame16384.m4a" "$out/a16_stereo_switch.m4a"
+python3 -I "$here/alac-splice.py" "$out/a16_stereo_frame1000.m4a" "$out/a16_stereo_frame16384.m4a" "$out/a16_stereo_switch_frag.m4a" fragmented
 ls -l "$out"

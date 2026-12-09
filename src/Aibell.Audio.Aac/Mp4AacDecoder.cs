@@ -111,7 +111,36 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     internal static Mp4AacDecoder Open(Stream stream, SbrHandling handling)
     {
         if (!stream.CanSeek) throw new NotSupportedException("MP4 decoding needs a seekable stream.");
-        Mp4AacTrack track = Mp4AacTrack.Read(stream);
+        return Open(stream, Mp4AacTrack.Read(stream), handling);
+    }
+
+    /// <summary>
+    /// Plays raw AAC data blocks that another container located (Matroska's A_AAC): block i is <paramref name="sizes"/>[i] bytes at
+    /// <paramref name="offsets"/>[i] of <paramref name="stream"/> (seekable), decoded with <paramref name="audioSpecificConfig"/>. The first
+    /// <paramref name="priming"/> and the last <paramref name="padding"/> ticks of <paramref name="timescale"/> are not played (Matroska's
+    /// CodecDelay and DiscardPadding, in nanoseconds); with HE-AAC the SBR delay is accounted for as in MP4. Throws
+    /// <see cref="NotSupportedException"/> for a profile this decoder does not play and <see cref="InvalidDataException"/> for a damaged configuration.
+    /// </summary>
+    public static Mp4AacDecoder Open(Stream stream, ReadOnlySpan<byte> audioSpecificConfig, long[] offsets, int[] sizes, long priming, long padding, uint timescale)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(offsets);
+        ArgumentNullException.ThrowIfNull(sizes);
+        if (!stream.CanSeek) throw new NotSupportedException("AAC decoding needs a seekable stream.");
+        if (offsets.Length != sizes.Length || timescale == 0) throw new ArgumentException("The block tables do not match.");
+        if (offsets.Length == 0) throw new NotSupportedException("The AAC track holds no audio.");
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(timescale, (uint)int.MaxValue);
+        AudioSpecificConfig config = AudioSpecificConfig.Parse(audioSpecificConfig);
+        long total = Mp4Presentation.Scale((long)offsets.Length * AacDecoder.FrameLength, (int)timescale, (uint)config.SampleRate);
+        priming = Math.Max(0, priming);
+        padding = Math.Max(0, padding);
+        Mp4Edit? edit = (priming > 0 || padding > 0) && total - priming - padding > 0 ? new Mp4Edit(priming, total - priming - padding) : null;
+        Mp4Timing timing = new(timescale, timescale, total, -1, edit, null);
+        return Open(stream, Mp4AacTrack.Create(config, offsets, sizes, timing), SbrHandling.Decode);
+    }
+
+    private static Mp4AacDecoder Open(Stream stream, Mp4AacTrack track, SbrHandling handling)
+    {
         AudioSpecificConfig config = track.Config;
         if (config.Sbr == true && handling != SbrHandling.Decode) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
         AacOutputFormat format = AacOutputFormat.Core(config.SampleRate, config.Channels);

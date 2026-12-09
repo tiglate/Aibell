@@ -14,6 +14,7 @@ internal sealed class MatroskaTrack
     private const long TrackEntry = 0xAE, TrackNumber = 0xD7, TrackType = 0x83, CodecIdElement = 0x86, CodecPrivate = 0x63A2, CodecDelay = 0x56AA;
     private const long ContentEncodings = 0x6D80, ContentEncoding = 0x6240, ContentEncodingScope = 0x5032, ContentCompression = 0x5034;
     private const long ContentCompAlgo = 0x4254, ContentCompSettings = 0x4255, ContentEncryption = 0x5035;
+    private const long Audio = 0xE1, SamplingFrequency = 0xB5, OutputSamplingFrequency = 0x78B5, ChannelsElement = 0x9F, BitDepthElement = 0x6264;
     private const long SimpleBlock = 0xA3, BlockGroup = 0xA0, Block = 0xA1, DiscardPadding = 0x75A2;
     private const int MaxHeaderBytes = 16 << 20;
     private const int MaxLacedFrames = 256;
@@ -27,6 +28,23 @@ internal sealed class MatroskaTrack
     }
 
     public string CodecId { get; }
+
+    /// <summary>The sampling frequency the track's Audio element gives (8000 when it gives none).</summary>
+    public double SampleRate { get; private init; } = 8000;
+
+    /// <summary>The OutputSamplingFrequency (the SBR rate of legacy HE-AAC IDs); equal to <see cref="SampleRate"/> when absent.</summary>
+    public double OutputSampleRate { get; private init; }
+
+    /// <summary>The channel count the Audio element gives (1 when it gives none).</summary>
+    public int Channels { get; private init; } = 1;
+
+    /// <summary>The bits per sample the Audio element gives (0 when it gives none).</summary>
+    public int BitDepth { get; private init; }
+
+    /// <summary>True for a codec ID this reader takes: Opus, Vorbis, AAC (A_AAC and the legacy A_AAC/... IDs), FLAC, MPEG audio layers I to III and PCM.</summary>
+    public static bool IsSupportedCodec(string codec) =>
+        codec is "A_OPUS" or "A_VORBIS" or "A_FLAC" or "A_MPEG/L1" or "A_MPEG/L2" or "A_MPEG/L3" or "A_PCM/INT/LIT" or "A_PCM/INT/BIG" or "A_PCM/FLOAT/IEEE"
+        || codec == "A_AAC" || codec.StartsWith("A_AAC/", StringComparison.Ordinal);
 
     public byte[] Private { get; }
 
@@ -128,6 +146,8 @@ internal sealed class MatroskaTrack
             byte[] codecPrivate = [];
             byte[] prefix = [];
             bool unsupportedEncoding = false;
+            double rate = 8000, outputRate = 0;
+            int channels = 1, depth = 0;
             foreach (var (id, start, end) in EbmlReader.Children(entry))
             {
                 ReadOnlySpan<byte> data = entry[start..end];
@@ -137,13 +157,38 @@ internal sealed class MatroskaTrack
                 else if (id == CodecPrivate) codecPrivate = data.ToArray();
                 else if (id == CodecDelay) delay = (long)EbmlReader.UInt(data);
                 else if (id == ContentEncodings) unsupportedEncoding = !ReadEncodings(data, out prefix);
+                else if (id == Audio)
+                {
+                    foreach (var (aid, astart, aend) in EbmlReader.Children(data))
+                    {
+                        ReadOnlySpan<byte> value = data[astart..aend];
+                        if (aid == SamplingFrequency) rate = ReadFloat(value);
+                        else if (aid == OutputSamplingFrequency) outputRate = ReadFloat(value);
+                        else if (aid == ChannelsElement) channels = (int)Math.Min(EbmlReader.UInt(value), int.MaxValue);
+                        else if (aid == BitDepthElement) depth = (int)Math.Min(EbmlReader.UInt(value), int.MaxValue);
+                    }
+                }
             }
-            if (type != 2 || number <= 0 || codec is not ("A_OPUS" or "A_VORBIS")) continue;
+            if (type != 2 || number <= 0 || !IsSupportedCodec(codec)) continue;
             if (unsupportedEncoding) throw new NotSupportedException("The Matroska audio track is encrypted or compressed.");
-            return (new MatroskaTrack(codec, codecPrivate, delay, prefix), number);
+            return (new MatroskaTrack(codec, codecPrivate, delay, prefix)
+            {
+                SampleRate = rate,
+                OutputSampleRate = outputRate > 0 ? outputRate : rate,
+                Channels = channels,
+                BitDepth = depth
+            }, number);
         }
-        throw new NotSupportedException("The Matroska file has no Opus or Vorbis audio track.");
+        throw new NotSupportedException("The Matroska file has no audio track this player can decode.");
     }
+
+    // An EBML float: 4 or 8 bytes, big-endian (0 bytes is 0).
+    private static double ReadFloat(ReadOnlySpan<byte> data) => data.Length switch
+    {
+        4 => System.Buffers.Binary.BinaryPrimitives.ReadSingleBigEndian(data),
+        8 => System.Buffers.Binary.BinaryPrimitives.ReadDoubleBigEndian(data),
+        _ => 0
+    };
 
     // Header stripping (ContentCompAlgo 3) of the frames is understood: its bytes go in front of every frame. Anything else (encryption, zlib and
     // other compression, encodings of the private data) is not.

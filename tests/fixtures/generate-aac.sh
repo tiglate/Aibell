@@ -36,7 +36,7 @@ make is_44k_stereo 44100 2 32k "-aac_ms 0 -aac_is 1 -aac_pns 0 -aac_tns 0" "$joi
 make tns_long_44k_mono 44100 1 128k "-aac_ms 0 -aac_is 0 -aac_pns 0 -aac_tns 1" "anoisesrc=color=white:amplitude=0.5:seed=3:sample_rate=44100,aeval='val(0)*(0.5+0.5*sin(2*PI*400*t))':c=same" 0.5
 make tns_short_44k_mono 44100 1 128k "-aac_ms 0 -aac_is 0 -aac_pns 0 -aac_tns 1" "anoisesrc=color=white:amplitude=0.5:seed=3:sample_rate=44100,aeval='val(0)*(0.5+0.5*sin(2*PI*40*t))':c=same" 0.3
 make pns_22k_stereo 22050 2 48k "-aac_ms 0 -aac_is 0 -aac_pns 1 -aac_tns 0" "$noise_stereo"
-for rate in 8000 11025 12000 16000 22050 24000 32000 44100 48000 64000 88200 96000; do
+for rate in 7350 8000 11025 12000 16000 22050 24000 32000 44100 48000 64000 88200 96000; do
     make "rate_${rate}_mono" "$rate" 1 64k "$none" "aevalsrc=0.5*sin(2*PI*(200+1000*t)*t)+0.1*sin(2*PI*2400*t):s=48000" 0.25
 done
 # The same bytes in a real muxer's MPEG-TS packaging, to check the demuxer against something other than our own test muxer.

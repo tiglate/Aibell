@@ -90,18 +90,63 @@ public class LiteralCoreRateTests
         AssertPair(frames, indexed, literal, 44100, 2048, 44100, 2, 2048, 962);
     }
 
-    [TestCase(23999)]
-    [TestCase(44000)]
-    [TestCase(7350)]
-    [TestCase(192000)]
-    public void NonIndexedOrDeferredLiteral_IsStillRefused(int rate)
+    [Test]
+    public void Literal7350_DecodesLikeIndex12()
     {
-        byte[] lc = AacTestData.Pack([(2, 5), (15, 4), (rate, 24), (1, 4), (0, 3)]);
-        byte[] he = AacTestData.Pack([(5, 5), (15, 4), (rate, 24), (1, 4), (3, 4), (2, 5), (0, 3)]);
-        Assert.That(() => AudioSpecificConfig.Parse(lc), Throws.TypeOf<NotSupportedException>().With.Message.Contain(rate == 7350 ? "7,350" : $"{rate} Hz"));
-        Assert.That(() => AudioSpecificConfig.Parse(he), Throws.TypeOf<NotSupportedException>());
-        byte[] file = new Mp4Builder { Frames = HeStreams.Lc("rate_24000_mono"), Asc = lc, MediaTimescale = 24000 }.Build();
-        Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(file)), Throws.TypeOf<NotSupportedException>());
+        List<byte[]> frames = HeStreams.Lc("rate_7350_mono");
+        byte[] indexed = AacTestData.Pack([(2, 5), (12, 4), (1, 4), (0, 3)]);
+        byte[] literal = AacTestData.Pack([(2, 5), (15, 4), (7350, 24), (1, 4), (0, 3)]);
+        AssertPair(frames, indexed, literal, 7350, 1024, 7350, 1, 1024);
+    }
+
+    /// <summary>
+    /// A literal rate with no index is the actual rate (ISO 4.5.1.1): the core decodes with the tables of the Table 4.82 range it falls in, so the
+    /// samples are those of that table rate's index, while the decoder reports and times them at the literal rate.
+    /// </summary>
+    [TestCase(23999, 24000)]
+    [TestCase(44000, 44100)]
+    [TestCase(7999, 8000)]
+    [TestCase(100000, 96000)]
+    [TestCase(192000, 96000)]
+    public void NonIndexedLiteral_KeepsItsRateAndUsesTheTablesOfItsRange(int rate, int tableRate)
+    {
+        List<byte[]> frames = HeStreams.Lc($"rate_{tableRate}_mono");
+        byte[] indexed = AacTestData.Pack([(2, 5), (SamplingRates.ToIndex(tableRate), 4), (1, 4), (0, 3)]);
+        byte[] literal = AacTestData.Pack([(2, 5), (15, 4), (rate, 24), (1, 4), (0, 3)]);
+        AudioSpecificConfig config = AudioSpecificConfig.Parse(literal, literal.Length * 8);
+        Assert.That((config.SampleRate, config.SamplingIndex, config.LiteralCoreRate), Is.EqualTo((rate, SamplingRates.ToIndex(tableRate), true)));
+        (Mp4AacDecoder a, float[] pcmA) = Decode(frames, indexed, (uint)tableRate, 1024);
+        (Mp4AacDecoder b, float[] pcmB) = Decode(frames, literal, (uint)rate, 1024);
+        using (a)
+        using (b)
+        {
+            Assert.That(b.SampleRate, Is.EqualTo(rate));
+            Assert.That(b.TotalFrames, Is.EqualTo(a.TotalFrames));
+            Assert.That(pcmB, Is.EqualTo(pcmA));
+        }
+    }
+
+    /// <summary>
+    /// HE-AAC on a 22,049 Hz core: the SBR tables are those of the 22,050 Hz range (grid 44,100 Hz), so the samples match the indexed stream, and the
+    /// output runs at twice the actual core rate. The extension rate must be the core rate or twice it (P40), measured on the actual rate.
+    /// </summary>
+    [Test]
+    public void HeAac_NonIndexedLiteralCore_OutputsTwiceTheActualRate()
+    {
+        List<byte[]> frames = HeFixture("noise_44k_mono");
+        byte[] indexed = AacTestData.Pack([(5, 5), (7, 4), (1, 4), (4, 4), (2, 5), (0, 3)]);
+        byte[] literal = AacTestData.Pack([(5, 5), (15, 4), (22049, 24), (1, 4), (15, 4), (44098, 24), (2, 5), (0, 3)]);
+        (Mp4AacDecoder a, float[] pcmA) = Decode(frames, indexed, 44100, 2048);
+        (Mp4AacDecoder b, float[] pcmB) = Decode(frames, literal, 44098, 2048);
+        using (a)
+        using (b)
+        {
+            Assert.That((a.SampleRate, b.SampleRate), Is.EqualTo((44100, 44098)));
+            Assert.That((b.Channels, b.TotalFrames), Is.EqualTo((a.Channels, a.TotalFrames)));
+            Assert.That(pcmB, Is.EqualTo(pcmA));
+        }
+        byte[] nominalExtension = AacTestData.Pack([(5, 5), (15, 4), (22049, 24), (1, 4), (4, 4), (2, 5), (0, 3)]);
+        Assert.That(() => AudioSpecificConfig.Parse(nominalExtension), Throws.TypeOf<NotSupportedException>());
     }
 
     [Test]

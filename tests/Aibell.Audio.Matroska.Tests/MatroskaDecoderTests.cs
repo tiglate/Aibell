@@ -168,8 +168,8 @@ public class MatroskaDecoderTests
     public void OtherCodecsAndOtherFiles_AreRefused()
     {
         (MatroskaTrack track, List<byte[]> frames) = Frames("xiph-containers/opus_stereo.webm");
-        byte[] flac = new MatroskaBuilder { CodecId = "A_FLAC", CodecPrivate = track.Private, Frames = frames }.Build();
-        Assert.Throws<NotSupportedException>(() => MatroskaDecoder.Open(new MemoryStream(flac)));
+        byte[] ac3 = new MatroskaBuilder { CodecId = "A_AC3", CodecPrivate = track.Private, Frames = frames }.Build();
+        Assert.Throws<NotSupportedException>(() => MatroskaDecoder.Open(new MemoryStream(ac3)));
         Assert.Throws<NotSupportedException>(() => MatroskaDecoder.Open(File.OpenRead(Fixture("opus/long_48k.opus"))));
         Assert.That(MatroskaDecoder.Sniff(File.ReadAllBytes(Fixture("xiph-containers/opus_stereo.mka"))), Is.True);
         Assert.That(MatroskaDecoder.Sniff(File.ReadAllBytes(Fixture("opus/long_48k.opus"))), Is.False);

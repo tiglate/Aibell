@@ -23,6 +23,9 @@ internal sealed class Mp4AacTrack
 
     public AudioSpecificConfig Config { get; }
 
+    /// <summary>A track whose raw data blocks another container located (Matroska): the blocks, their configuration and their timing.</summary>
+    internal static Mp4AacTrack Create(AudioSpecificConfig config, long[] offsets, int[] sizes, Mp4Timing timing) => new(config, offsets, sizes, timing);
+
     /// <summary>Absolute file offset of each raw data block.</summary>
     public long[] Offsets { get; }
 

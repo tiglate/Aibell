@@ -36,6 +36,13 @@ internal sealed class MatroskaBuilder
     /// <summary>The segment title (Info / Title), or null.</summary>
     public string? SegmentTitle { get; init; }
 
+    /// <summary>The Audio element's SamplingFrequency, OutputSamplingFrequency and Channels (none is written when all are 0).</summary>
+    public double SamplingFrequency { get; init; }
+
+    public double OutputSamplingFrequency { get; init; }
+
+    public int Channels { get; init; }
+
     /// <summary>The audio track's TrackUID.</summary>
     public long TrackUid { get; init; } = 77;
 
@@ -46,6 +53,14 @@ internal sealed class MatroskaBuilder
         List<byte> segment = [];
         segment.AddRange(Element(0x1549A966, Element(0x2AD7B1, [0x0F, 0x42, 0x40]), SegmentTitle is null ? [] : Element(0x7BA9, System.Text.Encoding.UTF8.GetBytes(SegmentTitle))));
         List<byte[]> track = [Element(0xD7, [1]), Element(0x73C5, BigEndian(TrackUid)), Element(0x83, [2]), Element(0x86, System.Text.Encoding.ASCII.GetBytes(CodecId)), Element(0x63A2, CodecPrivate)];
+        if (SamplingFrequency != 0 || Channels != 0)
+        {
+            List<byte> audio = [];
+            if (SamplingFrequency != 0) audio.AddRange(Element(0xB5, BitConverter.GetBytes(BitConverter.DoubleToInt64Bits(SamplingFrequency)).Reverse().ToArray()));
+            if (OutputSamplingFrequency != 0) audio.AddRange(Element(0x78B5, BitConverter.GetBytes(BitConverter.DoubleToInt64Bits(OutputSamplingFrequency)).Reverse().ToArray()));
+            if (Channels != 0) audio.AddRange(Element(0x9F, [(byte)Channels]));
+            track.Add(Element(0xE1, [.. audio]));
+        }
         if (CodecDelay != 0) track.Add(Element(0x56AA, BigEndian(CodecDelay)));
         if (StrippedPrefix.Length > 0) track.Add(Element(0x6D80, Element(0x6240, Element(0x5034, Element(0x4254, [3]), Element(0x4255, StrippedPrefix)))));
         if (Encrypted) track.Add(Element(0x6D80, Element(0x6240, Element(0x5035, Element(0x47E1, [5])))));

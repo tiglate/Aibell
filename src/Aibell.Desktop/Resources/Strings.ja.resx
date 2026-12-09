@@ -377,6 +377,7 @@
   <data name="Meta.HintFile" xml:space="preserve"><value>変更したタグを書き込み、ライブラリを更新します。元のファイルのバックアップは保持されます。評価はライブラリに残ります。</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>変更はライブラリに保存されます。音声ファイルのタグは変更されません。</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV: タイトル、アーティスト、アルバム、ジャンル、年、トラック番号、コメントのみ。元のファイルのバックアップは保持されます。</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: タイトル、アーティスト、アルバム、アルバムアーティスト、ジャンル、作曲者、年、トラック番号とディスク番号、コメントのみ。元のファイルのバックアップは保持されます。</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>インポート日</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>キーワード</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>最終再生</value></data>

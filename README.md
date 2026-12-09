@@ -74,7 +74,7 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
 - Point Aibell at your music folders; it notices added, changed and removed files on its own.
 - Customize the track list: resize, reorder, hide and sort columns. Rate tracks; play counts are kept for you.
 - Playlists and smart playlists (rules like "rating above 3 and genre is Rock"), with M3U, M3U8 and PLS import and export.
-- Edit tags and cover art right from the app, with a backup you can restore. Album covers can be looked up online.
+- Edit tags and cover art right from the app, with a backup you can restore (Matroska and WebM files: the main fields, without cover art). Album covers can be looked up online.
 
 **Playback**
 

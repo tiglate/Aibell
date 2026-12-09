@@ -68,7 +68,7 @@ public sealed partial class MainWindowViewModel
             };
         MetadataFileBackup? backup = null;
         bool canWrite = metadataFileWriter is not null && file?.SourceHash is not null && file.FileWriteRestriction is null && track.Location.IsFile &&
-            new[] { ".flac", ".m4a", ".ogg", ".opus", ".mp3", ".wav" }.Contains(Path.GetExtension(track.Location.LocalPath), StringComparer.OrdinalIgnoreCase);
+            new[] { ".flac", ".m4a", ".ogg", ".opus", ".mp3", ".wav", ".mka", ".webm" }.Contains(Path.GetExtension(track.Location.LocalPath), StringComparer.OrdinalIgnoreCase);
         if (canWrite)
         {
             try

@@ -62,6 +62,40 @@ public sealed class TrackFileEditTests
         }
     }
 
+    [TestCase(".mka")]
+    [TestCase(".WebM")]
+    public void ValidateFormat_Matroska_AllowsTheMainFieldsOnly(string extension)
+    {
+        string[] main = ["Title", "Artist", "Album", "AlbumArtist", "Genre", "Composer", "Comment", "Year", "TrackNumber", "DiscNumber"];
+        TrackFileEdit.ValidateFormat(new(Title: "T", Artist: "A", Album: "B", AlbumArtist: "AA", Genre: "G", Composer: "C", Comment: "",
+            Year: 2001, TrackNumber: 3, DiscNumber: 1), extension);
+        foreach (System.Reflection.PropertyInfo property in typeof(MetadataEdit).GetProperties())
+        {
+            if (main.Contains(property.Name)) continue;
+            MetadataEdit edit = new(Title: "Title");
+            object value = property.PropertyType == typeof(string) ? "Value" :
+                property.PropertyType == typeof(int?) ? 1 :
+                property.PropertyType == typeof(float?) ? 1f : new ArtworkChange();
+            property.SetValue(edit, value);
+            Assert.That(() => TrackFileEdit.ValidateFormat(edit, extension), Throws.TypeOf<NotSupportedException>(), property.Name);
+        }
+    }
+
+    [Test]
+    public void ReconcileRestored_Matroska_RestoresOnlyWritableFields()
+    {
+        TrackMetadata library = new(Title: "Edited", Description: "Local description", TrackTotal: 12, Rating: 5, Conductor: "Local conductor");
+        TrackMetadata restored = new(Title: "Original", Artist: "Artist", Album: "Album", AlbumArtist: "Band", Genre: "Genre", Composer: "Composer",
+            Year: 2026, TrackNumber: 1, DiscNumber: 2, Comment: "Comment");
+        Assert.That(TrackFileEdit.ReconcileRestored(library, restored, ".mka"), Is.EqualTo(restored with
+        {
+            Description = library.Description,
+            TrackTotal = library.TrackTotal,
+            Rating = library.Rating,
+            Conductor = library.Conductor
+        }));
+    }
+
     [Test]
     public void ReconcileRestored_Wave_RestoresOnlyWritableFieldsAndKeepsLocalDetails()
     {

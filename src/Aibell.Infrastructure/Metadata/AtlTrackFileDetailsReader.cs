@@ -16,6 +16,7 @@ public sealed class AtlTrackFileDetailsReader : ITrackFileDetailsReader
             using FileStream input = new(location.LocalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             string sourceHash = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(input, cancellationToken));
             input.Position = 0;
+            if (TrackFileEdit.IsMatroska(Path.GetExtension(location.LocalPath))) return ReadMatroska(input, sourceHash);
             ATL.Track track = new(input, Path.GetExtension(location.LocalPath));
             if (track.DurationMs <= 0) throw new InvalidDataException("The media file could not be read.");
             TrackMetadata metadata = new(Title: track.Title ?? "", Artist: track.Artist ?? "", Album: track.Album ?? "",
@@ -52,5 +53,19 @@ public sealed class AtlTrackFileDetailsReader : ITrackFileDetailsReader
                     Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(picture.PictureData)),
                     picture.PicType == ATL.PictureInfo.PIC_TYPE.Front, picture.PicType.ToString(), picture.PictureData.LongLength)).ToArray());
         }, cancellationToken);
+    }
+
+    // ATL reads no Matroska tags: the Matroska reader gives the main fields, and the writer says whether this layout can be tagged.
+    private static TrackFileDetails ReadMatroska(FileStream input, string sourceHash)
+    {
+        Aibell.Audio.Matroska.MatroskaTags tags = Aibell.Audio.Matroska.MatroskaTags.Read(input);
+        if (tags.Duration <= TimeSpan.Zero) throw new InvalidDataException("The media file could not be read.");
+        input.Position = 0;
+        string? restriction = Aibell.Audio.Matroska.MatroskaTagWriter.Restriction(input);
+        TrackMetadata metadata = new(Title: tags.Title ?? "", Artist: tags.Artist ?? "", Album: tags.Album ?? "", AlbumArtist: tags.AlbumArtist ?? "",
+            Genre: tags.Genre ?? "", Year: tags.Year, TrackNumber: tags.TrackNumber, DiscNumber: tags.DiscNumber, Composer: tags.Composer ?? "",
+            Comment: tags.Comment ?? "");
+        return new TrackFileDetails(metadata, 0, "Matroska", ["Matroska"], new Dictionary<string, string>(), sourceHash,
+            restriction is null ? null : restriction + " Library editing remains available.", []);
     }
 }

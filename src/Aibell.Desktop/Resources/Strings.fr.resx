@@ -383,6 +383,7 @@ Le fichier audio reste sur le disque.
   <data name="Meta.HintFile" xml:space="preserve"><value>Écrit les balises modifiées et met à jour la bibliothèque. Une sauvegarde du fichier d'origine est conservée. Les notes restent dans la bibliothèque.</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>Les modifications sont enregistrées dans votre bibliothèque. Les balises du fichier audio restent inchangées.</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV : titre, artiste, album, genre, année, numéro de piste et commentaire uniquement. Une sauvegarde du fichier d'origine est conservée.</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska : titre, artiste, album, artiste de l'album, genre, compositeur, année, numéros de piste et de disque et commentaire uniquement. Une sauvegarde du fichier d'origine est conservée.</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>Importé</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>Mots-clés</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>Dernière lecture</value></data>

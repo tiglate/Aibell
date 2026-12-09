@@ -383,6 +383,7 @@ The audio file stays on disk.
   <data name="Meta.HintFile" xml:space="preserve"><value>Writes changed tags and updates the library. An original-file backup is kept. Ratings remain in the library.</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>Changes are saved to your library. Audio file tags are unchanged.</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV: title, artist, album, genre, year, track number and comment only. An original-file backup is kept.</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: title, artist, album, album artist, genre, composer, year, track and disc number and comment only. An original-file backup is kept.</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>Imported</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>Keywords</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>Last played</value></data>

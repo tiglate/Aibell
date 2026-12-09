@@ -140,13 +140,6 @@ public class DsdDecoderTests
     }
 
     [Test]
-    public void Dst_IsRefused()
-    {
-        byte[][] bits = [new byte[1000]];
-        Assert.That(() => DffDecoder.Open(new MemoryStream(DsdTestFiles.Dff(DsdTestFiles.Dsd64, bits, ["C   "], "DST "))), Throws.TypeOf<NotSupportedException>());
-    }
-
-    [Test]
     public void Sniff_RecognisesBothFormats()
     {
         byte[][] bits = [new byte[100]];

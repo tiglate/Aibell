@@ -5,7 +5,8 @@ namespace Aibell.Audio.Aac;
 /// <summary>
 /// The sample table and decoder configuration of the first AAC track of an MP4 / M4A file (ISO/IEC 14496-12 and 14496-14): where each raw data
 /// block is and how big, how much of the decoded timeline the edit list keeps, and the AudioSpecificConfig from the <c>esds</c> box.
-/// QuickTime-style <c>wave</c> wrappers and sound description versions 0 to 2 are understood. Fragmented files (no samples in the movie box) are not supported.
+/// QuickTime-style <c>wave</c> wrappers and sound description versions 0 to 2 are understood. Fragmented files (ISO/IEC 14496-12 8.8: an
+/// <c>mvex</c> box, samples in <c>moof</c>/<c>traf</c>/<c>trun</c> boxes after the movie box) are read by scanning the top-level fragments.
 /// </summary>
 internal sealed class Mp4AacTrack
 {
@@ -48,7 +49,7 @@ internal sealed class Mp4AacTrack
         foreach (Box trak in top)
         {
             if (trak.Type != Type("trak")) continue;
-            Mp4AacTrack? track = TryReadTrack(movie, trak, movieTimescale, fileLength, movieGapless);
+            Mp4AacTrack? track = TryReadTrack(stream, movie, top, trak, movieTimescale, fileLength, movieGapless);
             if (track is not null) return track;
         }
         throw new NotSupportedException("The MP4 file holds no AAC track.");
@@ -136,7 +137,7 @@ internal sealed class Mp4AacTrack
         return BinaryPrimitives.ReadUInt32BigEndian(data[at..]);
     }
 
-    private static Mp4AacTrack? TryReadTrack(byte[] movie, Box trak, uint movieTimescale, long fileLength, Mp4Gapless? movieGapless)
+    private static Mp4AacTrack? TryReadTrack(Stream stream, byte[] movie, List<Box> top, Box trak, uint movieTimescale, long fileLength, Mp4Gapless? movieGapless)
     {
         List<Box> trakChildren = Children(movie, trak.Start, trak.End);
         if (Find(trakChildren, "mdia") is not { } mdia) return null;
@@ -164,13 +165,27 @@ internal sealed class Mp4AacTrack
         int[] sizes = ReadSizes(movie, stszBox, fileLength);
         long[] offsets = ReadOffsets(movie, stscBox, chunks, wide, sizes, fileLength);
         int count = offsets.Length;
-        if (count == 0) throw new NotSupportedException("The AAC track holds no samples (fragmented files are not supported).");
         if (count < sizes.Length) sizes = sizes[..count];
-
+        // Unfragmented: the time-to-sample table gives the timing, every run counted (also samples cut off by a short file).
         (long totalTicks, long uniformDelta) = ReadTicks(movie, sttsBox);
-        Mp4Edit? edit = ReadEditList(movie, trakChildren, movieTimescale);
+
+        if (Find(top, "mvex") is { } mvex && Find(trakChildren, "tkhd") is { } tkhd)
+        {
+            List<long> durations = ReadDurations(movie, sttsBox, count);
+            Mp4FragmentSamples fragments = new();
+            fragments.Offsets.AddRange(offsets);
+            fragments.Sizes.AddRange(sizes);
+            fragments.Durations.AddRange(durations);
+            Mp4Fragments.Read(stream, movie.AsSpan(mvex.Start, mvex.End - mvex.Start), ReadTrackId(movie, tkhd), fileLength, MaxPacketBytes, fragments);
+            offsets = [.. fragments.Offsets];
+            sizes = [.. fragments.Sizes];
+            (totalTicks, uniformDelta) = Ticks(fragments.Durations);
+        }
+        if (offsets.Length == 0) throw new NotSupportedException("The AAC track holds no samples.");
+
+        (Mp4Edit? edit, Mp4EditEntry[]? edits, bool unsupported) = ReadEditList(movie, trakChildren, movieTimescale);
         Mp4Gapless? gapless = ReadGapless(movie, trakChildren) ?? movieGapless;
-        return new Mp4AacTrack(config, offsets, sizes, new Mp4Timing(mediaTimescale, movieTimescale, totalTicks, uniformDelta, edit, gapless));
+        return new Mp4AacTrack(config, offsets, sizes, new Mp4Timing(mediaTimescale, movieTimescale, totalTicks, uniformDelta, edit, gapless, edits, unsupported));
     }
 
     // P14: every sample description the chunks refer to must carry the same AAC configuration (byte-identical ASC) as the first; a track
@@ -224,28 +239,56 @@ internal sealed class Mp4AacTrack
     }
 
     // The edit list says which part of the media is the presentation: media_time (in media ticks) skips the encoder delay and segment_duration
-    // (in movie ticks) ends it. Only a single non-empty edit is understood; any other list plays the whole media (P13 is not implemented yet).
-    private static Mp4Edit? ReadEditList(byte[] movie, List<Box> trakChildren, uint movieTimescale)
+    // (in movie ticks) ends it. A single media edit is the common case (Edit). Longer lists (P13) play in order: empty edits (media_time −1) as
+    // silence, media edits at rate 1 as their part of the media. A dwell (rate 0) or any other rate sets the whole list aside: the whole media
+    // plays, and the list is reported as unsupported.
+    private static (Mp4Edit? Single, Mp4EditEntry[]? List, bool Unsupported) ReadEditList(byte[] movie, List<Box> trakChildren, uint movieTimescale)
     {
-        if (Find(trakChildren, "edts") is { } edts && Find(Children(movie, edts.Start, edts.End), "elst") is { } elst && movieTimescale != 0)
+        if (Find(trakChildren, "edts") is not { } edts || Find(Children(movie, edts.Start, edts.End), "elst") is not { } elst || movieTimescale == 0) return (null, null, false);
+        ReadOnlySpan<byte> data = movie.AsSpan(elst.Start, elst.End - elst.Start);
+        if (data.Length < 8) return (null, null, false);
+        int version = data[0];
+        long count = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
+        int entrySize = version == 1 ? 20 : 12;
+        count = Math.Min(count, (data.Length - 8) / entrySize);
+        List<Mp4EditEntry> entries = [];
+        for (int i = 0; i < count; i++)
         {
-            ReadOnlySpan<byte> data = movie.AsSpan(elst.Start, elst.End - elst.Start);
-            if (data.Length >= 8)
+            ReadOnlySpan<byte> entry = data[(8 + i * entrySize)..];
+            long duration = version == 1 ? (long)BinaryPrimitives.ReadUInt64BigEndian(entry) : BinaryPrimitives.ReadUInt32BigEndian(entry);
+            long mediaTime = version == 1 ? BinaryPrimitives.ReadInt64BigEndian(entry[8..]) : BinaryPrimitives.ReadInt32BigEndian(entry[4..]);
+            ReadOnlySpan<byte> rate = entry[(version == 1 ? 16 : 8)..];
+            short rateInteger = BinaryPrimitives.ReadInt16BigEndian(rate);
+            short rateFraction = BinaryPrimitives.ReadInt16BigEndian(rate[2..]);
+            if (duration < 0) return (null, null, true);
+            if (mediaTime == -1)
             {
-                int version = data[0];
-                uint entries = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
-                int entrySize = version == 1 ? 20 : 12;
-                if (entries == 1 && data.Length - 8 >= entrySize)
-                {
-                    ReadOnlySpan<byte> entry = data[8..];
-                    long duration = version == 1 ? (long)BinaryPrimitives.ReadUInt64BigEndian(entry) : BinaryPrimitives.ReadUInt32BigEndian(entry);
-                    long mediaTime = version == 1 ? BinaryPrimitives.ReadInt64BigEndian(entry[8..]) : BinaryPrimitives.ReadInt32BigEndian(entry[4..]);
-                    // A duration of 0 means "to the end" in the files that write one.
-                    if (mediaTime >= 0 && duration >= 0) return new Mp4Edit(mediaTime, duration);
-                }
+                entries.Add(new Mp4EditEntry(-1, duration));
+                continue;
             }
+            if (mediaTime < 0 || rateInteger != 1 || rateFraction != 0) return (null, null, true);
+            entries.Add(new Mp4EditEntry(mediaTime, duration));
         }
-        return null;
+        if (entries.Count == 0) return (null, null, false);
+        // A duration of 0 means "to the end" in the files that write one.
+        if (entries.Count == 1 && entries[0].MediaTime >= 0) return (new Mp4Edit(entries[0].MediaTime, entries[0].SegmentDuration), null, false);
+        if (entries.All(e => e.MediaTime < 0)) return (null, null, true);
+        return (null, [.. entries], false);
+    }
+
+    // The durations of the first `samples` samples of the time-to-sample table (the ones in the movie box of a fragmented file, usually none).
+    private static List<long> ReadDurations(byte[] movie, Box stts, int samples)
+    {
+        ReadOnlySpan<byte> data = movie.AsSpan(stts.Start, stts.End - stts.Start);
+        uint runs = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
+        List<long> durations = new(samples);
+        for (int run = 0; run < runs && durations.Count < samples; run++)
+        {
+            uint count = BinaryPrimitives.ReadUInt32BigEndian(data[(8 + run * 8)..]);
+            uint delta = BinaryPrimitives.ReadUInt32BigEndian(data[(12 + run * 8)..]);
+            for (uint i = 0; i < count && durations.Count < samples; i++) durations.Add(delta);
+        }
+        return durations;
     }
 
     // The total duration in media ticks, and the duration shared by every sample but the last (−1 when they differ).
@@ -269,6 +312,30 @@ internal sealed class Mp4AacTrack
             else if (uniform != delta) uniform = -1;
         }
         return (ticks, uniform == 0 ? -1 : uniform);
+    }
+
+    // The same for the per-sample durations of a fragmented track.
+    private static (long Total, long UniformDelta) Ticks(List<long> durations)
+    {
+        long ticks = 0, uniform = 0;
+        for (int i = 0; i < durations.Count; i++)
+        {
+            long delta = durations[i];
+            ticks += delta;
+            // The last sample may be shorter (the end of the stream); every other sample must share one duration.
+            if (i == durations.Count - 1 && i > 0 && uniform != 0) continue;
+            if (uniform == 0) uniform = delta;
+            else if (uniform != delta) uniform = -1;
+        }
+        return (ticks, uniform == 0 ? -1 : uniform);
+    }
+
+    // tkhd: version and flags, creation and modification times (4 or 8 bytes each), then track_ID.
+    private static uint ReadTrackId(byte[] movie, Box tkhd)
+    {
+        int at = movie[tkhd.Start] == 1 ? 20 : 12;
+        if (tkhd.End - tkhd.Start < at + 4) throw new InvalidDataException("The track header is damaged.");
+        return BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(tkhd.Start + at));
     }
 
     // The ASC bytes of every sample entry (null for an entry that is not AAC); the first entry decides whether the track is AAC at all.

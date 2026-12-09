@@ -68,14 +68,27 @@ public sealed class MiniaudioPlaybackEngineTests
     public async Task Play_UnreadableMp4OnLinux_ExplainsThatVlcIsNeeded()
     {
         if (OperatingSystem.IsWindows()) Assert.Ignore("Windows plays MP4 audio through Media Foundation.");
-        using var engine = NewEngine();
-        await engine.LoadAsync(TrackFor(new Uri(Fixture("aac-mp4/fragmented.m4a"))));
+        // stereo_44k with its only track's handler changed from sound to video: no managed decoder finds audio in it.
+        byte[] data = File.ReadAllBytes(Fixture("aac-mp4/stereo_44k.m4a"));
+        int handler = data.AsSpan().IndexOf("hdlr"u8);
+        "vide"u8.CopyTo(data.AsSpan(handler + data.AsSpan(handler).IndexOf("soun"u8)));
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-unreadable-{Guid.NewGuid():N}.m4a");
+        await File.WriteAllBytesAsync(path, data);
+        try
+        {
+            using var engine = NewEngine();
+            await engine.LoadAsync(TrackFor(new Uri(path)));
 
-        InvalidOperationException? error = await Assert.ThrowsAsync<InvalidOperationException>(() => engine.PlayAsync());
+            InvalidOperationException? error = await Assert.ThrowsAsync<InvalidOperationException>(() => engine.PlayAsync());
 
-        Assert.That(error!.Message, Does.Contain("VLC"));
-        Assert.That(engine.Snapshot.Status, Is.EqualTo(PlaybackStatus.Faulted));
-        Assert.That(engine.Snapshot.Error, Does.Contain("Preferences"));
+            Assert.That(error!.Message, Does.Contain("VLC"));
+            Assert.That(engine.Snapshot.Status, Is.EqualTo(PlaybackStatus.Faulted));
+            Assert.That(engine.Snapshot.Error, Does.Contain("Preferences"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [TestCase("fixture.m4a")]

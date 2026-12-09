@@ -37,6 +37,7 @@
     <Compile Include="../Aibell.Audio.Aac.Tests/Sbr/SbrInjector.cs" Link="SbrInjector.cs" />
     <None Include="../fixtures/alac/s16_stereo_44k.m4a" Link="fixtures/alac.m4a" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/alac/s16_stereo_44k.pcm.gz" Link="fixtures/alac.pcm.gz" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/alac/s16_stereo_44k_frag.m4a" Link="fixtures/alac_frag.m4a" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/corrupt.mp3" Link="fixtures/corrupt.mp3" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/wma/v2_stereo_44k_128.wma" Link="fixtures/wma.wma" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

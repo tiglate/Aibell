@@ -63,8 +63,12 @@ public sealed class LcBaselineTests
         ["mix:aac/tns_long_44k_mono.aac"] = "41961B7ABF464A9BB7EDBC6B39AE30683D2E32C5B6A552F77F45D0B70BD990AB",
         ["mix:aac/tns_short_44k_mono.aac"] = "F1B149CA1BEFF5B8A9356DC6C3290ACD2EF79C0FDE7BCC4E21F25306A67106CC",
         ["mp4:aac-mp4/faststart_stereo_44k.m4a"] = "7C0E500629CF1DDB54FA896E17090BE9B6AAD0D47C725D8B091C39D23D13E4C9",
+        ["mp4:aac-mp4/frag_base_stereo_44k.m4a"] = "C595F10319E14298CCC976B58D27DCD35725076A5630C387BFEE9F642E8D05E8",
+        ["mp4:aac-mp4/frag_moof_stereo_44k.m4a"] = "C595F10319E14298CCC976B58D27DCD35725076A5630C387BFEE9F642E8D05E8",
+        ["mp4:aac-mp4/fragmented.m4a"] = "CE6A603818126B307077CBA2ABF730D3ECF98C3143D7517B2B9E921623FB1FCE",
         ["mp4:aac-mp4/mono_48k.m4a"] = "9A1DB36C37FAC556C349B8E061338A2BDADD7632F66CBE880599C59F9C9FB913",
         ["mp4:aac-mp4/noedit_stereo_44k.m4a"] = "C595F10319E14298CCC976B58D27DCD35725076A5630C387BFEE9F642E8D05E8",
+        ["mp4:aac-mp4/offset_stereo_44k.m4a"] = "ABBD4169C457652B324C6F64903C1887CA5266536CF9F3DF7D96E8D8FAD2D1CC",
         ["mp4:aac-mp4/stereo_44k.m4a"] = "7C0E500629CF1DDB54FA896E17090BE9B6AAD0D47C725D8B091C39D23D13E4C9",
         ["mp4:aac-mp4/surround_48k.m4a"] = "01CBFE2BB31DD4B781270111DCEE540A450E7C945506B3B8325B695834288E7B",
         ["rdb2:aac/long_sweep_44k_stereo.aac"] = "58737A741465ED518A981BADE8C127FC29EA0D467FDEB8862F19390D105BBF07",
@@ -87,7 +91,7 @@ public sealed class LcBaselineTests
         yield return "rdb4crc:aac/ms_22k_stereo.aac";
         foreach (string path in Directory.GetFiles(FixtureDirectory("aac-mp4"), "*.m4a").Order(StringComparer.Ordinal))
         {
-            if (!path.EndsWith("fragmented.m4a", StringComparison.Ordinal)) yield return $"mp4:aac-mp4/{Path.GetFileName(path)}";
+            yield return $"mp4:aac-mp4/{Path.GetFileName(path)}";
         }
     }
 

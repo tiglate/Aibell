@@ -23,6 +23,9 @@ remux opus/long_48k.opus opus_long mp4
 remux opus/long_48k.opus opus_long webm
 remux opus-surround/surround_6ch.opus opus_6ch mka
 remux opus-surround/surround_6ch.opus opus_6ch mp4
+# Fragmented MP4: an empty sample table, then movie fragments of about 100 ms (several trun runs per file).
+remux opus/long_48k.opus opus_long_frag mp4 -movflags frag_keyframe+empty_moov+default_base_moof -frag_duration 100000
+remux opus-surround/surround_6ch.opus opus_6ch_frag mp4 -movflags frag_keyframe+empty_moov+default_base_moof -frag_duration 100000
 remux vorbis/stereo_44k_q3.ogg vorbis_stereo webm
 remux vorbis/stereo_44k_q3.ogg vorbis_stereo mka
 remux vorbis/surround_48k_q4.ogg vorbis_6ch mka

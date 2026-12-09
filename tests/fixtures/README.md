@@ -79,4 +79,5 @@ and then `gzip -9 -n`. (`oggdec` stops early on such streams; GStreamer decodes 
 `xiph-containers/` holds Ogg Opus and Ogg Vorbis fixtures from `opus/`, `opus-surround/` and `vorbis/` remuxed unchanged by FFmpeg into WebM,
 Matroska audio and MP4 (`generate-xiph-containers.sh`). The packets are the Ogg files' own, so the Matroska and MP4 decoders must give exactly
 what the Ogg decoders give. Shapes FFmpeg does not write (laced blocks, BlockGroups, unknown sizes, header stripping, encryption) are built
-from the same frames by the Matroska test project's `MatroskaBuilder`.
+from the same frames by the Matroska test project's `MatroskaBuilder`. `opus_long_frag.mp4` and `opus_6ch_frag.mp4` are fragmented MP4 (an empty sample
+table, then fragments of about 100 ms) and must decode exactly like their Ogg sources too.

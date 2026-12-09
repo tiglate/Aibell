@@ -7,7 +7,8 @@ public readonly record struct Mp4EditListEntry(long SegmentDuration, long MediaT
 
 /// <summary>
 /// The sample table of the first audio track of an MP4 file whose sample entry a caller accepts (ISO/IEC 14496-12): the sample entry, the time
-/// scales, where each sample is, how big and how long, and the edit list. Written from the specification. Fragmented files are not read here.
+/// scales, where each sample is, how big and how long, and the edit list. Written from the specification. In a fragmented file (ISO/IEC 14496-12
+/// 8.8) the samples of the movie fragments follow those of the sample table (<see cref="Mp4Fragments"/>).
 /// </summary>
 public sealed class Mp4AudioTrack
 {
@@ -64,7 +65,7 @@ public sealed class Mp4AudioTrack
         foreach (var trak in top)
         {
             if (trak.Type != Tag("trak")) continue;
-            Mp4AudioTrack? track = TryReadTrack(movie, trak, movieTimescale, fileLength, accept);
+            Mp4AudioTrack? track = TryReadTrack(stream, movie, top, trak, movieTimescale, fileLength, accept);
             if (track is not null) return track;
         }
         throw new NotSupportedException("The MP4 file holds no track of this kind.");
@@ -143,7 +144,8 @@ public sealed class Mp4AudioTrack
         return BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(at));
     }
 
-    private static Mp4AudioTrack? TryReadTrack(byte[] movie, (uint Type, int Start, int End) trak, uint movieTimescale, long fileLength, Func<uint, bool> accept)
+    private static Mp4AudioTrack? TryReadTrack(Stream stream, byte[] movie, List<(uint Type, int Start, int End)> top, (uint Type, int Start, int End) trak,
+        uint movieTimescale, long fileLength, Func<uint, bool> accept)
     {
         var trakChildren = Children(movie, trak.Start, trak.End);
         if (Find(trakChildren, "mdia") is not { } mdia) return null;
@@ -169,11 +171,27 @@ public sealed class Mp4AudioTrack
 
         int[] sizes = ReadSizes(movie, stsz, fileLength);
         long[] offsets = ReadOffsets(movie, stsc, chunks, wide, sizes, fileLength);
-        if (offsets.Length == 0) throw new NotSupportedException("The audio track holds no samples (fragmented files are not supported).");
         if (offsets.Length < sizes.Length) sizes = sizes[..offsets.Length];
         long[] durations = ReadDurations(movie, stts, offsets.Length);
+        if (Find(top, "mvex") is { } mvex && Find(trakChildren, "tkhd") is { } tkhd)
+        {
+            Mp4FragmentSamples fragments = new();
+            Mp4Fragments.Read(stream, movie.AsSpan(mvex.Start, mvex.End - mvex.Start), ReadTrackId(movie, tkhd), fileLength, MaxSampleBytes, fragments);
+            offsets = [.. offsets, .. fragments.Offsets];
+            sizes = [.. sizes, .. fragments.Sizes];
+            durations = [.. durations, .. fragments.Durations];
+        }
+        if (offsets.Length == 0) throw new NotSupportedException("The audio track holds no samples.");
         Mp4EditListEntry[] edits = ReadEdits(movie, trakChildren);
         return new Mp4AudioTrack(entry.Type, movie[entry.Start..entry.End], mediaTimescale, movieTimescale, offsets, sizes, durations, edits);
+    }
+
+    // tkhd: version and flags, creation and modification times (4 or 8 bytes each), then track_ID.
+    private static uint ReadTrackId(byte[] movie, (uint Type, int Start, int End) tkhd)
+    {
+        int at = movie[tkhd.Start] == 1 ? 20 : 12;
+        if (tkhd.End - tkhd.Start < at + 4) throw new InvalidDataException("The track header is damaged.");
+        return BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(tkhd.Start + at));
     }
 
     private static Mp4EditListEntry[] ReadEdits(byte[] movie, List<(uint Type, int Start, int End)> trakChildren)

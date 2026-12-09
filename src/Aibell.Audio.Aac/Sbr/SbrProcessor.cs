@@ -58,8 +58,9 @@ internal sealed class SbrProcessor
     {
         if (!format.SbrActive) throw new ArgumentException("The SBR stage needs an SBR output format.", nameof(format));
         Format = format;
-        // The table grid is 2 × the core rate whatever the output mode (Errata C4, P43).
-        GridRate = 2 * format.CoreRate;
+        // The table grid is 2 × the rate whose tables serve the core (Table 4.82) whatever the output mode (Errata C4, P43): 2 × the core rate for
+        // the standard rates, 16,000 Hz for a 7,350 Hz core and 48,000 Hz for a 23,999 Hz one. The output keeps the actual rate.
+        GridRate = 2 * SamplingRates.NominalRate(format.CoreRate);
         this.coreChannels = coreChannels;
         outputChannels = format.OutputChannels;
         sourceOf = new int[outputChannels];

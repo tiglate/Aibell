@@ -22,7 +22,8 @@ internal sealed class IcsInfo
 
     public bool IsShort => Sequence == WindowSequence.EightShort;
 
-    public void Read(ref BitReader reader, int samplingIndex, int objectType)
+    /// <summary>Reads ics_info. <paramref name="tableIndex"/> selects the scalefactor-band tables (0 to 11, Table 4.82).</summary>
+    public void Read(ref BitReader reader, int tableIndex, int objectType)
     {
         if (reader.ReadFlag()) throw new AacException("The ics_reserved_bit is set.");
         Sequence = (WindowSequence)reader.ReadBits(2);
@@ -39,7 +40,7 @@ internal sealed class IcsInfo
                 if ((grouping >> (6 - i) & 1) != 0) GroupLength[NumWindowGroups - 1]++;
                 else GroupLength[NumWindowGroups++] = 1;
             }
-            SwbOffset = ScaleFactorBandTables.Short[IndexFor(samplingIndex)];
+            SwbOffset = ScaleFactorBandTables.Short[tableIndex];
         }
         else
         {
@@ -47,7 +48,7 @@ internal sealed class IcsInfo
             NumWindows = 1;
             NumWindowGroups = 1;
             GroupLength[0] = 1;
-            SwbOffset = ScaleFactorBandTables.Long[IndexFor(samplingIndex)];
+            SwbOffset = ScaleFactorBandTables.Long[tableIndex];
             if (reader.ReadFlag())
             {
                 // predictor_data_present: AAC Main prediction is a configuration we do not support; in AAC-LC the flag is forbidden (ISO/IEC
@@ -59,9 +60,6 @@ internal sealed class IcsInfo
         NumSwb = SwbOffset.Length - 1;
         if (MaxSfb > NumSwb) throw new AacException("max_sfb is larger than the number of scalefactor bands.");
     }
-
-    private static int IndexFor(int samplingIndex) =>
-        samplingIndex < 12 ? samplingIndex : throw new AacUnsupportedException("The 7.35 kHz sampling rate is not supported.");
 }
 
 /// <summary>

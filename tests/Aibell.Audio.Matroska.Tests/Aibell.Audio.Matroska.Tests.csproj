@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CA1861</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Aibell.Audio.Matroska/Aibell.Audio.Matroska.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="NUnit3TestAdapter">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../fixtures/opus/long_48k.opus" Link="fixtures/opus/long_48k.opus" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/opus/hybrid_stereo_swb.opus" Link="fixtures/opus/hybrid_stereo_swb.opus" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/opus-surround/surround_6ch.opus" Link="fixtures/opus-surround/surround_6ch.opus" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/vorbis/stereo_44k_q3.ogg" Link="fixtures/vorbis/stereo_44k_q3.ogg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/vorbis/surround_48k_q4.ogg" Link="fixtures/vorbis/surround_48k_q4.ogg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/xiph-containers/*" Link="fixtures/xiph-containers/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

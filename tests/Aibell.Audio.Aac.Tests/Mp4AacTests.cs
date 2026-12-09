@@ -128,9 +128,83 @@ public sealed class Mp4AacTests
     }
 
     [Test]
-    public void Open_FragmentedFile_IsRefused()
+    public void Decode_FragmentedFile_MatchesFfmpeg()
     {
-        Assert.That(() => Open("fragmented"), Throws.TypeOf<NotSupportedException>());
+        using Mp4AacDecoder decoder = Open("fragmented");
+        float[] samples = ReadAll(decoder);
+        short[] reference = Reference("fragmented");
+
+        // FFmpeg's fragmenting muxer writes no edit list, so the whole media plays, encoder delay included.
+        Assert.That(samples.Length, Is.GreaterThan(0).And.EqualTo(decoder.TotalFrames * 2));
+        Assert.That(reference.Length, Is.GreaterThanOrEqualTo(samples.Length));
+        Assert.That(SnrDb(samples, reference, samples.Length), Is.GreaterThan(50));
+    }
+
+    [TestCase("frag_moof_stereo_44k")]
+    [TestCase("frag_base_stereo_44k")]
+    public void Decode_FragmentedRemux_PlaysTheSamePacketsAsTheOriginal(string name)
+    {
+        // stereo_44k's edit list starts the presentation after 1024 samples of encoder delay; the fragmented remux has none.
+        using Mp4AacDecoder original = Open("stereo_44k");
+        float[] expected = ReadAll(original);
+        using Mp4AacDecoder fragmented = Open(name);
+        float[] samples = ReadAll(fragmented);
+
+        Assert.That(fragmented.TotalFrames, Is.GreaterThanOrEqualTo(original.TotalFrames + 1024));
+        Assert.That(samples.AsSpan(1024 * 2, expected.Length).ToArray(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Decode_CutOffFragmentedFile_PlaysTheWholeFragments()
+    {
+        byte[] data = File.ReadAllBytes(FixturePath("frag_moof_stereo_44k.m4a"));
+        using Mp4AacDecoder whole = Open("frag_moof_stereo_44k");
+        float[] expected = ReadAll(whole);
+        using Mp4AacDecoder cut = Mp4AacDecoder.Open(new MemoryStream(data, 0, data.Length * 2 / 3));
+        float[] samples = ReadAll(cut);
+
+        Assert.That(cut.TotalFrames, Is.GreaterThan(0).And.LessThan(whole.TotalFrames));
+        Assert.That(samples, Is.EqualTo(expected.AsSpan(0, samples.Length).ToArray()));
+    }
+
+    [Test]
+    public void Decode_FragmentedRemux_SeeksLikePlaying()
+    {
+        using Mp4AacDecoder whole = Open("frag_moof_stereo_44k");
+        float[] expected = ReadAll(whole);
+        using Mp4AacDecoder decoder = Open("frag_moof_stereo_44k");
+        float[] buffer = new float[512 * 2];
+        foreach (long target in new long[] { 0, 1023, 1024, 5000, 15000, whole.TotalFrames - 1 })
+        {
+            Assert.That(decoder.Seek(target), Is.True);
+            int read = decoder.Read(buffer, 512);
+            Assert.That(buffer.AsSpan(0, read * 2).ToArray(), Is.EqualTo(expected.AsSpan((int)target * 2, read * 2).ToArray()), $"seek to {target}");
+        }
+    }
+
+    [Test]
+    public void Decode_EmptyEditThenMediaEdit_PlaysSilenceThenTheMedia()
+    {
+        // FFmpeg's -itsoffset 0.25 remux of stereo_44k: elst [(226 ms, empty), (524 ms from media time 0)] at movie timescale 1000.
+        using Mp4AacDecoder unedited = Open("frag_moof_stereo_44k");
+        float[] media = ReadAll(unedited);
+        using Mp4AacDecoder decoder = Open("offset_stereo_44k");
+        float[] samples = ReadAll(decoder);
+
+        // The media edit asks for 23108 samples; the media ends after 23074 (22050 + 1024 of encoder delay), which cuts it there.
+        const int silence = 9967, played = 23074;
+        Assert.That(decoder.TotalFrames, Is.EqualTo(silence + played));
+        Assert.That(samples.AsSpan(0, silence * 2).ToArray(), Is.All.EqualTo(0f));
+        Assert.That(samples.AsSpan(silence * 2).ToArray(), Is.EqualTo(media.AsSpan(0, played * 2).ToArray()));
+
+        // A seek into the silence and one across into the media both land on the same samples as playing.
+        float[] buffer = new float[4000 * 2];
+        foreach (long target in new long[] { 0, 5000, silence - 100, silence, silence + 3000 })
+        {
+            Assert.That(decoder.Seek(target), Is.True);
+            int read = decoder.Read(buffer, 4000);
+            Assert.That(buffer.AsSpan(0, read * 2).ToArray(), Is.EqualTo(samples.AsSpan((int)target * 2, read * 2).ToArray()), $"seek to {target}");
+        }
     }
 
     [Test]

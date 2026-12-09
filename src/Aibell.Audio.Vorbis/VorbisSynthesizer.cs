@@ -109,7 +109,7 @@ internal sealed class VorbisSynthesizer
         for (int c = 0; c < channels; c++)
         {
             Array.Clear(spectrum[c], 0, half);
-            VorbisFloor1 floor = setup.Floors[mapping.SubmapFloor[mapping.Mux[c]]];
+            VorbisFloor floor = setup.Floors[mapping.SubmapFloor[mapping.Mux[c]]];
             floorUsed[c] = floor.Decode(ref reader, setup.Codebooks);
             if (reader.EndOfPacket)
             {

@@ -32,5 +32,11 @@ make surround_48k 48000 6 192k "" "$surround" 0.3
 # moov before mdat (what iTunes and most taggers write), and no edit list (the encoder delay is then part of the audio).
 make faststart_stereo_44k 44100 2 96k "-movflags +faststart" "$sweep_stereo"
 make noedit_stereo_44k 44100 2 96k "-use_editlist 0" "$sweep_stereo"
-# A fragmented file, which has no samples in the movie box: the player must refuse it with a clear message.
+# A fragmented file, which has no samples in the movie box (and, from FFmpeg's fragmenting muxer, no edit list: the whole media plays).
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "$sweep_stereo" -t 0.3 -ar 44100 -ac 2 -c:a aac -b:a 96k -movflags frag_keyframe+empty_moov "$out/fragmented.m4a"
+ffmpeg -hide_banner -loglevel error -y -i "$out/fragmented.m4a" -f s16le -acodec pcm_s16le - | gzip -9n > "$out/fragmented.pcm.gz"
+# stereo_44k's packets remuxed unchanged: fragmented with the data based at each moof, fragmented with explicit base offsets, and shifted by
+# 0.25 s, which gives an edit list of an empty edit followed by a media edit.
+ffmpeg -hide_banner -loglevel error -y -i "$out/stereo_44k.m4a" -c copy -movflags frag_keyframe+empty_moov+default_base_moof -frag_duration 100000 "$out/frag_moof_stereo_44k.m4a"
+ffmpeg -hide_banner -loglevel error -y -i "$out/stereo_44k.m4a" -c copy -movflags frag_keyframe+empty_moov -frag_duration 100000 "$out/frag_base_stereo_44k.m4a"
+ffmpeg -hide_banner -loglevel error -y -itsoffset 0.25 -i "$out/stereo_44k.m4a" -c copy "$out/offset_stereo_44k.m4a"

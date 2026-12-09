@@ -9,10 +9,9 @@ namespace Aibell.Audio.Aac;
 /// <list type="bullet">
 /// <item>Errata D1: the tail is looked for bit by bit (first 0x2B7 wins) from the end of the complete GASpecificConfig, not only at the ISO
 /// position; <see cref="ExtensionSearchOffsetBits"/> is the number of bits skipped. Only with a known ASC length (P44).</item>
-/// <item>Errata D3, revised 2026-12-07: a core rate given by the 24-bit escape is accepted when it equals one of the twelve indexed rates of
-/// Table 4.82 (96,000 to 8,000 Hz) and is then decoded exactly like its index (<see cref="LiteralCoreRate"/>). Any other literal, 7,350 Hz
-/// included (Table 4.82 maps it to the 8,000 Hz tables), is refused for now, since the core clock would have to differ from the table rate; a
-/// literal 0 is damaged.</item>
+/// <item>Errata D3, revised 2026-12-07 and 2026-12-08: a core rate given by the 24-bit escape that equals one of the thirteen indexed rates decodes
+/// exactly like its index (<see cref="LiteralCoreRate"/>). Any other literal is the actual rate (ISO 4.5.1.1): <see cref="SampleRate"/> keeps it
+/// for the clock and the output, while <see cref="SamplingIndex"/> names the tables that serve it (Table 4.82). A literal 0 is damaged.</item>
 /// <item>P40: a present explicit extension rate must equal the core rate or twice it; P41: literal 0 and the reserved indices 13 and 14 are damaged.</item>
 /// <item>P45: 0x548 is read only positionally, as the child of a positive SBR extension; an explicit SBR-off keeps PS off.</item>
 /// <item>P46: a tail extension of object type 22 (ER BSAC) is refused; P47: a recognised tail that does not fit the ASC length is damaged.</item>
@@ -26,7 +25,10 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
     private const uint SbrSyncExtension = 0x2B7;
     private const uint PsSyncExtension = 0x548;
 
-    /// <summary>True when the core rate came from the 24-bit escape; <see cref="SamplingIndex"/> is then the index of that same rate.</summary>
+    /// <summary>
+    /// True when the core rate came from the 24-bit escape. <see cref="SamplingIndex"/> is then the index of that same rate, or for a rate that has no
+    /// index the index of the tables that serve it (Table 4.82), while <see cref="SampleRate"/> stays the literal.
+    /// </summary>
     public bool LiteralCoreRate { get; init; }
 
     /// <summary>The object type of the AAC core: <see cref="ObjectType"/> unless the leading object type is 5 or 29.</summary>
@@ -71,7 +73,8 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
             int objectType = reader.ReadObjectType();
             int samplingIndex = (int)reader.Read(4);
             bool literalCore = samplingIndex == 15;
-            if (literalCore) samplingIndex = reader.ReadLiteralCoreRate();
+            int coreRate = literalCore ? reader.ReadLiteralCoreRate() : 0;
+            if (literalCore) samplingIndex = SamplingRates.ToIndex(coreRate) is int exact and >= 0 ? exact : SamplingRates.TableIndex(coreRate);
             int channels = (int)reader.Read(4);
             int coreType = objectType;
             bool? sbr = null, ps = null;
@@ -88,7 +91,7 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
             {
                 throw new NotSupportedException($"AAC object type {objectType} is not supported.");
             }
-            if (samplingIndex > 11) throw new NotSupportedException("This AAC sampling rate is not supported.");
+            if (samplingIndex > 12) throw new NotSupportedException("This AAC sampling rate is not supported.");
             if (channels is 0 or > 7) throw new NotSupportedException("This AAC channel configuration is not supported.");
             // GASpecificConfig (subclause 4.4.1, Table 4.1) for object types 1 and 2.
             if (reader.ReadFlag()) throw new NotSupportedException("AAC frames of 960 samples are not supported.");
@@ -123,7 +126,7 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
                 }
             }
 
-            int coreRate = SamplingRates.FromIndex(samplingIndex);
+            if (!literalCore) coreRate = SamplingRates.FromIndex(samplingIndex);
             if (sbr == true && extensionRate != coreRate && extensionRate != 2 * coreRate)
                 throw new NotSupportedException($"The HE-AAC extension sampling rate {extensionRate} Hz is not supported with a {coreRate} Hz core.");
             return new AudioSpecificConfig(objectType, samplingIndex, coreRate, channels)
@@ -168,16 +171,12 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
             return type == 31 ? 32 + (int)Read(6) : type;
         }
 
-        /// <summary>Reads the 24-bit core rate after index 15 and returns the index of the same rate (revised Errata D3).</summary>
+        /// <summary>Reads the 24-bit core rate after index 15 (revised Errata D3).</summary>
         public int ReadLiteralCoreRate()
         {
             int rate = (int)Read(24);
             if (rate == 0) throw new AacException("The AAC core sampling rate is zero.");
-            int index = SamplingRates.ToIndex(rate);
-            if (index == 12) throw new NotSupportedException("A 7,350 Hz AAC core rate given by the 24-bit escape is not supported yet.");
-            if (index < 0)
-                throw new NotSupportedException($"The AAC stream gives its sampling rate as {rate} Hz, which is not one of the standard rates; such rates are not supported yet.");
-            return index;
+            return rate;
         }
 
         public (int Index, int Rate) ReadExtensionRate()

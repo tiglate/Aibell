@@ -38,6 +38,7 @@ public class AlacFixtureTests
     }
 
     [TestCase("s16_stereo_44k", 2, 44100, 16)]
+    [TestCase("s16_stereo_44k_frag", 2, 44100, 16)]
     [TestCase("s16_stereo_44k_deep", 2, 44100, 16)]
     [TestCase("s16_stereo_noise", 2, 44100, 16)]
     [TestCase("s16_stereo_silence", 2, 44100, 16)]
@@ -69,6 +70,7 @@ public class AlacFixtureTests
     }
 
     [TestCase("s16_stereo_44k", 2, 16)]
+    [TestCase("s16_stereo_44k_frag", 2, 16)]
     [TestCase("s24_stereo_96k", 2, 24)]
     [TestCase("s16_6ch_48k", 6, 16)]
     public void Seek_LandsOnTheExactFrame(string name, int channels, int bits)

@@ -143,7 +143,11 @@ public sealed class AacDecoder
     /// <summary>Counts of the coding tools met so far; used by tests and diagnostics, never by decoding.</summary>
     public AacStatistics Statistics { get; } = new();
 
-    public int SampleRate => samplingIndex < 0 ? 0 : SamplingRates.FromIndex(samplingIndex);
+    /// <summary>
+    /// The actual core rate: the rate of the sampling index, or the literal rate of the configuration when its index only names the tables that serve
+    /// it (Table 4.82).
+    /// </summary>
+    public int SampleRate => samplingIndex < 0 ? 0 : config is { } c && c.SamplingIndex == samplingIndex ? c.SampleRate : SamplingRates.FromIndex(samplingIndex);
 
     /// <summary>Number of channels in the stream configuration (before any downmix).</summary>
     public int Channels => decodedChannels;
@@ -258,7 +262,7 @@ public sealed class AacDecoder
     private void DecodeUncommitted(int audioObjectType, int sfIndex, int channelConfig, ReadOnlySpan<byte> payload)
     {
         if (audioObjectType is not (1 or 2)) throw new AacUnsupportedException("Only AAC LC (and Main without prediction) streams are supported.");
-        if (sfIndex is < 0 or > 11) throw new AacUnsupportedException("This sampling rate is not supported.");
+        if (sfIndex is < 0 or > 12) throw new AacUnsupportedException("This sampling rate is not supported.");
         if (channelConfig is < 0 or > 7) throw new AacUnsupportedException("This channel configuration is not supported.");
         if (sfIndex != samplingIndex || channelConfig != channelConfiguration)
         {
@@ -724,7 +728,7 @@ public sealed class AacDecoder
         {
             left.Info = left.OwnInfo;
             right.Info = left.OwnInfo;
-            left.Info.Read(ref reader, samplingIndex, objectType);
+            left.Info.Read(ref reader, SamplingRates.TableIndexOf(samplingIndex), objectType);
             maskPresent = (int)reader.ReadBits(2);
             if (maskPresent == 3) throw new AacException("The ms_mask_present value 3 is reserved.");
             if (maskPresent == 1)
@@ -918,7 +922,7 @@ public sealed class AacDecoder
     private void ReadChannel(ref BitReader reader, ChannelStream stream, bool commonWindow)
     {
         stream.GlobalGain = (int)reader.ReadBits(8);
-        if (!commonWindow) stream.Info.Read(ref reader, samplingIndex, objectType);
+        if (!commonWindow) stream.Info.Read(ref reader, SamplingRates.TableIndexOf(samplingIndex), objectType);
         IcsInfo info = stream.Info;
         ReadSections(ref reader, stream, info);
         ReadScaleFactors(ref reader, stream, info);
@@ -1217,7 +1221,8 @@ public sealed class AacDecoder
     private void ApplyTns(ChannelStream stream)
     {
         IcsInfo info = stream.Info;
-        int maxBands = info.IsShort ? TnsMaxBandsShort[samplingIndex] : TnsMaxBandsLong[samplingIndex];
+        int tables = SamplingRates.TableIndexOf(samplingIndex);
+        int maxBands = info.IsShort ? TnsMaxBandsShort[tables] : TnsMaxBandsLong[tables];
         int maxOrder = info.IsShort ? 7 : objectType == 1 ? 20 : 12;
         Span<float> lpc = stackalloc float[33];
         Span<float> scratch = stackalloc float[33];

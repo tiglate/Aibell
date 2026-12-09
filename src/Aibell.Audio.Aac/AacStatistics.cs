@@ -118,6 +118,12 @@ public sealed class AacStatistics
     /// <summary>MP4: output samples the container authorises past the end of the decoded PCM (P15).</summary>
     public long Mp4TailDeficitSamples { get; internal set; }
 
+    /// <summary>MP4: jumps between media edits that did not follow on, each a re-seek with pre-roll (P13).</summary>
+    public long Mp4EditJumps { get; internal set; }
+
+    /// <summary>MP4: the edit list had a dwell or a rate other than 1 and was set aside; the whole media plays (P13).</summary>
+    public bool Mp4EditListUnsupported { get; internal set; }
+
     /// <summary>SBR headers read (bs_header_flag 1 and the header complete inside its fill).</summary>
     public long SbrHeaders { get; internal set; }
 

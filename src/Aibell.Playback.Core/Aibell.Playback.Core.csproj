@@ -15,6 +15,8 @@
     <ProjectReference Include="../Aibell.Application/Aibell.Application.csproj" />
     <ProjectReference Include="../Aibell.Audio.Aac/Aibell.Audio.Aac.csproj" />
     <ProjectReference Include="../Aibell.Audio.Aiff/Aibell.Audio.Aiff.csproj" />
+    <ProjectReference Include="../Aibell.Audio.Dsd/Aibell.Audio.Dsd.csproj" />
+    <ProjectReference Include="../Aibell.Audio.Matroska/Aibell.Audio.Matroska.csproj" />
     <ProjectReference Include="../Aibell.Audio.Wma/Aibell.Audio.Wma.csproj" />
     <ProjectReference Include="../Aibell.Audio.Alac/Aibell.Audio.Alac.csproj" />
     <ProjectReference Include="../Aibell.Audio.Cdda/Aibell.Audio.Cdda.csproj" />

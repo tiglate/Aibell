@@ -1,7 +1,7 @@
 namespace Aibell.Audio.Vorbis;
 
 /// <summary>Floor type 1 (section 7): a piecewise linear spectral envelope on a dB scale, set up from the header and decoded per packet.</summary>
-internal sealed class VorbisFloor1
+internal sealed class VorbisFloor1 : VorbisFloor
 {
     private static readonly int[] Ranges = [256, 128, 86, 64];
 
@@ -107,7 +107,7 @@ internal sealed class VorbisFloor1
     }
 
     /// <summary>Reads the floor of one channel. False when the channel is unused in this packet (including the end of the packet).</summary>
-    public bool Decode(ref VorbisBitReader reader, VorbisCodebook[] codebooks)
+    public override bool Decode(ref VorbisBitReader reader, VorbisCodebook[] codebooks)
     {
         if (reader.Read(1) == 0) return false;
         Y[0] = (int)reader.Read(yBits);
@@ -143,7 +143,7 @@ internal sealed class VorbisFloor1
     }
 
     /// <summary>Turns the decoded values into a linear-amplitude curve of <paramref name="n"/> points (steps 1 and 2 of section 7.2.4).</summary>
-    public void Synthesize(Span<float> curve, int n)
+    public override void Synthesize(Span<float> curve, int n)
     {
         // Step 1: amplitude value synthesis.
         step2[0] = step2[1] = true;

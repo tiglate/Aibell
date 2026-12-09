@@ -93,6 +93,22 @@ public sealed class ManagedPcmSourceTests
         Assert.That(DrainAll(managed).Length / 2, Is.InRange(14000 - 400, 14000 + 400));
     }
 
+    [TestCase("xiph-containers/opus_stereo.webm")]
+    [TestCase("xiph-containers/opus_6ch.mka")]
+    [TestCase("xiph-containers/vorbis_stereo.mka")]
+    [TestCase("xiph-containers/opus_stereo.mp4")]
+    [TestCase("xiph-containers/opus_mono.mp4")]
+    public void OpusAndVorbisOutsideOgg_PlayAndSeek(string fixture)
+    {
+        using ManagedPcmSource managed = OpenManaged(fixture, 48000);
+        float[] pcm = DrainAll(managed);
+
+        Assert.That(pcm.Length / 2, Is.GreaterThan(10000));
+        Assert.That(pcm.Max(), Is.GreaterThan(0.05f));
+        Assert.That(managed.Seek(5000), Is.True);
+        Assert.That(DrainAll(managed).Length / 2, Is.InRange(pcm.Length / 2 - 5000 - 400, pcm.Length / 2 - 5000 + 400));
+    }
+
     [Test]
     public void AnAppleLosslessFile_PlaysBitForBit()
     {
@@ -117,9 +133,28 @@ public sealed class ManagedPcmSourceTests
     [Test]
     public void AnMp4FileThatNoManagedDecoderReads_IsLeftToTheOtherDecoders()
     {
-        using FileStream stream = File.OpenRead(Fixture("aac-mp4/fragmented.m4a"));
+        // stereo_44k with its only track's handler changed from sound to video: neither ALAC nor AAC finds an audio track.
+        byte[] data = File.ReadAllBytes(Fixture("aac-mp4/stereo_44k.m4a"));
+        int handler = data.AsSpan().IndexOf("hdlr"u8);
+        int sound = data.AsSpan(handler).IndexOf("soun"u8);
+        "vide"u8.CopyTo(data.AsSpan(handler + sound));
+        using MemoryStream stream = new(data);
         Assert.That(ManagedPcmSource.TryOpen(stream, 48000), Is.Null);
         Assert.That(stream.Position, Is.EqualTo(0));
+    }
+
+    [TestCase("aac-mp4/fragmented.m4a")]
+    [TestCase("aac-mp4/frag_moof_stereo_44k.m4a")]
+    [TestCase("alac_frag.m4a")]
+    public void AFragmentedMp4File_PlaysAndSeeks(string fixture)
+    {
+        using ManagedPcmSource managed = OpenManaged(fixture, 48000);
+        float[] pcm = DrainAll(managed);
+
+        Assert.That(pcm.Length / 2, Is.GreaterThan(10000));
+        Assert.That(pcm.Max(), Is.GreaterThan(0.2f));
+        Assert.That(managed.Seek(5000), Is.True);
+        Assert.That(DrainAll(managed).Length / 2, Is.InRange(pcm.Length / 2 - 5000 - 400, pcm.Length / 2 - 5000 + 400));
     }
 
     [Test]

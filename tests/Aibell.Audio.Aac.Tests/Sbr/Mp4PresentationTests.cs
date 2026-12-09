@@ -152,6 +152,44 @@ public sealed class Mp4PresentationTests
     }
 
     [Test]
+    public void File_EmptyEditThenMediaEdit_PresentsSilenceThenTheMappedInterval()
+    {
+        // Plan §P13's worked case: [empty 0.5 s][media M = 2048, 1 s] at T = Fc = 22050, movie timescale 1000.
+        List<byte[]> frames = Frames25();
+        byte[] file = new Mp4Builder { Frames = frames, MediaTimescale = 22050, Edits = [(500, -1), (1000, 2048)] }.Build();
+
+        using Mp4AacDecoder he = Mp4AacDecoder.Open(new MemoryStream(file), SbrHandling.Decode);
+        Assert.That(he.TotalFrames, Is.EqualTo(22050L + 44100));
+        float[] played = FirstChannel(he);
+        Assert.That(played[..22050], Is.All.EqualTo(0f));
+        Assert.That(played[22050..], Is.EqualTo(RawFirstChannel(frames)[5058..49158]));
+    }
+
+    [Test]
+    public void File_TwoMediaEdits_PlayInOrderWithAJump()
+    {
+        List<byte[]> frames = Frames25();
+        // 0.2 s from media 2048, then 0.3 s from media 8192: the second does not follow on, so it is a jump.
+        byte[] file = new Mp4Builder { Frames = frames, MediaTimescale = 22050, Edits = [(200, 2048), (300, 8192)] }.Build();
+
+        using Mp4AacDecoder he = Mp4AacDecoder.Open(new MemoryStream(file), SbrHandling.Decode);
+        Assert.That(he.TotalFrames, Is.EqualTo(8820L + 13230));
+        float[] played = FirstChannel(he);
+        float[] raw = RawFirstChannel(frames);
+        Assert.That(played[..8820], Is.EqualTo(raw[5058..13878]));
+        Assert.That(played[8820..], Is.EqualTo(raw[17346..30576]).Within(1e-6f));
+        Assert.That(he.Statistics.Mp4EditJumps, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void File_EditListWithADwell_IsSetAsideAndReported()
+    {
+        byte[] file = new Mp4Builder { Frames = Frames25(), MediaTimescale = 22050, Edits = [(500, -1), (1000, 2048)], EditRate = 0 }.Build();
+        using Mp4AacDecoder he = Mp4AacDecoder.Open(new MemoryStream(file), SbrHandling.Decode);
+        Assert.That((he.Statistics.Mp4EditListUnsupported, he.PresentedStart, he.TotalFrames), Is.EqualTo((true, 962L, 25L * 2048 - 962)));
+    }
+
+    [Test]
     public void File_EditPastATruncatedEnd_IsCutAndReported()
     {
         byte[] file = new Mp4Builder { Frames = Frames25(), MediaTimescale = 22050, Edits = [(1000, 2048)], TruncatedPackets = 2 }.Build();

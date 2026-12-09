@@ -22,6 +22,9 @@ internal sealed class Mp4Builder
     /// <summary>Edit list entries (segment_duration in movie ticks, media_time in media ticks; −1 for an empty edit), or null for no edts.</summary>
     public (long Duration, long MediaTime)[]? Edits { get; init; }
 
+    /// <summary>The media_rate_integer written for every media edit (1; 0 is a dwell).</summary>
+    public int EditRate { get; init; } = 1;
+
     /// <summary>iTunSMPB priming, padding and length (written as the usual hexadecimal string), or null for none.</summary>
     public (long Priming, long Padding, long Length)? Gapless { get; init; }
 
@@ -127,7 +130,7 @@ internal sealed class Mp4Builder
         List<byte[]> trak = [];
         if (Edits is not null)
         {
-            byte[] entries = [.. Edits.SelectMany(e => U32(e.Duration, e.MediaTime, 0x10000))];
+            byte[] entries = [.. Edits.SelectMany(e => U32(e.Duration, e.MediaTime, e.MediaTime < 0 ? 0x10000 : (long)EditRate << 16))];
             trak.Add(Box("edts", Box("elst", Zeros(4), U32(Edits.Length), entries)));
         }
         trak.Add(mdia);

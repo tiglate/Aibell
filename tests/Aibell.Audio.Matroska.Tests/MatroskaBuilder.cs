@@ -30,13 +30,22 @@ internal sealed class MatroskaBuilder
 
     public string DocType { get; init; } = "webm";
 
+    /// <summary>Tag elements written after the clusters: a TargetTypeValue (0 for none), a TagTrackUID (0 for none) and name/value pairs.</summary>
+    public List<(int Level, long TrackUid, (string Name, string Value)[] Values)> Tags { get; init; } = [];
+
+    /// <summary>The segment title (Info / Title), or null.</summary>
+    public string? SegmentTitle { get; init; }
+
+    /// <summary>The audio track's TrackUID.</summary>
+    public long TrackUid { get; init; } = 77;
+
     public byte[] Build()
     {
         List<byte> file = [];
         file.AddRange(Element(0x1A45DFA3, Element(0x4286, [1]), Element(0x4282, System.Text.Encoding.ASCII.GetBytes(DocType)), Element(0x4287, [4])));
         List<byte> segment = [];
-        segment.AddRange(Element(0x1549A966, Element(0x2AD7B1, [0x0F, 0x42, 0x40])));
-        List<byte[]> track = [Element(0xD7, [1]), Element(0x83, [2]), Element(0x86, System.Text.Encoding.ASCII.GetBytes(CodecId)), Element(0x63A2, CodecPrivate)];
+        segment.AddRange(Element(0x1549A966, Element(0x2AD7B1, [0x0F, 0x42, 0x40]), SegmentTitle is null ? [] : Element(0x7BA9, System.Text.Encoding.UTF8.GetBytes(SegmentTitle))));
+        List<byte[]> track = [Element(0xD7, [1]), Element(0x73C5, BigEndian(TrackUid)), Element(0x83, [2]), Element(0x86, System.Text.Encoding.ASCII.GetBytes(CodecId)), Element(0x63A2, CodecPrivate)];
         if (CodecDelay != 0) track.Add(Element(0x56AA, BigEndian(CodecDelay)));
         if (StrippedPrefix.Length > 0) track.Add(Element(0x6D80, Element(0x6240, Element(0x5034, Element(0x4254, [3]), Element(0x4255, StrippedPrefix)))));
         if (Encrypted) track.Add(Element(0x6D80, Element(0x6240, Element(0x5035, Element(0x47E1, [5])))));
@@ -69,7 +78,18 @@ internal sealed class MatroskaBuilder
             }
             segment.AddRange(UnknownSizes ? [.. Id(0x1F43B675), .. UnknownSize, .. cluster] : Element(0x1F43B675, [.. cluster]));
         }
-        segment.AddRange(Element(0x1254C367, Element(0x7373, [])));
+        List<byte> tags = [];
+        foreach ((int level, long uid, (string Name, string Value)[] values) in Tags)
+        {
+            List<byte> targets = [];
+            if (level != 0) targets.AddRange(Element(0x68CA, [(byte)level]));
+            if (uid != 0) targets.AddRange(Element(0x63C5, BigEndian(uid)));
+            List<byte> tag = [.. Element(0x63C0, [.. targets])];
+            foreach ((string name, string value) in values)
+                tag.AddRange(Element(0x67C8, Element(0x45A3, System.Text.Encoding.UTF8.GetBytes(name)), Element(0x4487, System.Text.Encoding.UTF8.GetBytes(value))));
+            tags.AddRange(Element(0x7373, [.. tag]));
+        }
+        segment.AddRange(Element(0x1254C367, [.. tags]));
         file.AddRange(UnknownSizes ? [.. Id(0x18538067), .. UnknownSize, .. segment] : Element(0x18538067, [.. segment]));
         return [.. file];
     }

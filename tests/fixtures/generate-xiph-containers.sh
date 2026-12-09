@@ -26,4 +26,8 @@ remux opus-surround/surround_6ch.opus opus_6ch mp4
 remux vorbis/stereo_44k_q3.ogg vorbis_stereo webm
 remux vorbis/stereo_44k_q3.ogg vorbis_stereo mka
 remux vorbis/surround_48k_q4.ogg vorbis_6ch mka
+# Tags as FFmpeg writes them: the title in the segment information, the rest as one Tag without a target level.
+remux vorbis/stereo_44k_q3.ogg tagged_vorbis mka -metadata title="Tagged Title" -metadata artist="Tagged Artist" -metadata album="Tagged Album" \
+    -metadata album_artist="Tagged Album Artist" -metadata genre="Tagged Genre" -metadata composer="Tagged Composer" -metadata comment="Tagged Comment" \
+    -metadata track="3/9" -metadata disc="2/2" -metadata date="2001-05-17"
 ls -l "$out"

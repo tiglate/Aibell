@@ -714,6 +714,7 @@
         "type": "Project",
         "dependencies": {
           "Aibell.Application": "[1.3.0, )",
+          "Aibell.Audio.Matroska": "[1.3.0, )",
           "Aibell.Audio.Spc": "[1.3.0, )",
           "Aibell.Domain": "[1.3.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",

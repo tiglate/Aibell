@@ -7,6 +7,7 @@
   <Project Path="src/Aibell.Audio.Cdda/Aibell.Audio.Cdda.csproj" />
   <Project Path="src/Aibell.Audio.Core/Aibell.Audio.Core.csproj" />
   <Project Path="src/Aibell.Audio.Aiff/Aibell.Audio.Aiff.csproj" />
+  <Project Path="src/Aibell.Audio.Dsd/Aibell.Audio.Dsd.csproj" />
   <Project Path="src/Aibell.Audio.Wav/Aibell.Audio.Wav.csproj" />
   <Project Path="src/Aibell.Audio.Wma/Aibell.Audio.Wma.csproj" />
   <Project Path="src/Aibell.Audio.Flac/Aibell.Audio.Flac.csproj" />
@@ -39,6 +40,7 @@
   <Project Path="tests/Aibell.Audio.Cdda.Tests/Aibell.Audio.Cdda.Tests.csproj" />
   <Project Path="tests/Aibell.Audio.Core.Tests/Aibell.Audio.Core.Tests.csproj" />
   <Project Path="tests/Aibell.Audio.Aiff.Tests/Aibell.Audio.Aiff.Tests.csproj" />
+  <Project Path="tests/Aibell.Audio.Dsd.Tests/Aibell.Audio.Dsd.Tests.csproj" />
   <Project Path="tests/Aibell.Audio.Wav.Tests/Aibell.Audio.Wav.Tests.csproj" />
   <Project Path="tests/Aibell.Audio.Wma.Tests/Aibell.Audio.Wma.Tests.csproj" />
   <Project Path="tests/Aibell.Audio.Flac.Tests/Aibell.Audio.Flac.Tests.csproj" />

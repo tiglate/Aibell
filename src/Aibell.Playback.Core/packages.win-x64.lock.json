@@ -38,6 +38,12 @@
       "aibell.audio.core": {
         "type": "Project"
       },
+      "aibell.audio.dsd": {
+        "type": "Project",
+        "dependencies": {
+          "Aibell.Audio.Core": "[1.3.0, )"
+        }
+      },
       "aibell.audio.flac": {
         "type": "Project",
         "dependencies": {

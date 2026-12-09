@@ -2,7 +2,8 @@ namespace Aibell.Audio.Aac;
 
 /// <summary>
 /// Decodes AAC-LC (and Main without prediction) and HE-AAC (SBR, with parametric stereo for HE-AAC v2) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
-/// order at the stream's own rate. The presented interval comes from the container (<see cref="Mp4Presentation"/>): a single media edit, else
+/// order at the stream's own rate. Fragmented files are read through their movie fragments. The presented interval comes from the container
+/// (<see cref="Mp4Presentation"/>): an edit list of several entries plays its empty edits as silence and its rate-1 media edits in order; a single media edit, else
 /// a balanced iTunSMPB record, else the whole media; with HE-AAC the SBR delay (962 samples) is added once, so the encoder delay at the start
 /// and the padding at the end are not played, and <see cref="TotalFrames"/> is the length that remains. Seeking decodes the block before the target to rebuild the filterbank overlap, so it is
 /// exact. A damaged block becomes silence of the same length; sixteen in a row end the stream with an <see cref="InvalidDataException"/>.
@@ -40,6 +41,11 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     private int nextPacket;
     private int failures;
     private long position;
+    // The presentation segment being played, the frame of the presentation where it starts, and whether the decoder's next sample is the raw
+    // sample the segment wants next (false after silence or a seek into silence).
+    private int segment;
+    private long segmentStart;
+    private bool aligned;
 
     private Mp4AacDecoder(Stream stream, Mp4AacTrack track, SbrHandling handling, AacOutputFormat format)
     {
@@ -64,6 +70,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         if (interval.GaplessUnrecognized) statistics.Mp4GaplessUnrecognized++;
         statistics.Mp4TimingInconsistent = interval.TimingInconsistent;
         statistics.Mp4TailDeficitSamples = interval.TailDeficit;
+        statistics.Mp4EditListUnsupported = track.Timing.EditListUnsupported;
         // A mono core with SBR and PS not explicitly off outputs two channels (D15).
         order = format.OutputChannels == 2 && track.Config.ChannelConfiguration == 1 ? [0, 1] : WaveOrder[track.Config.ChannelConfiguration];
         packet = new byte[Math.Max(1, track.Sizes.Length == 0 ? 1 : track.Sizes.Max())];
@@ -92,7 +99,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
 
     /// <summary>
     /// Reads the movie box of the file from <paramref name="stream"/> (seekable, positioned at its start). Throws <see cref="InvalidDataException"/> or
-    /// <see cref="NotSupportedException"/> (also for MP4 files without AAC and fragmented files). HE-AAC is decoded.
+    /// <see cref="NotSupportedException"/> (also for MP4 files without AAC). HE-AAC is decoded.
     /// </summary>
     public static Mp4AacDecoder Open(Stream stream) => Open(stream, SbrHandling.Decode);
 
@@ -144,10 +151,39 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     {
         int channels = Channels;
         int produced = 0;
+        Mp4Segment[] segments = interval.Segments;
         while (produced < frames && position < TotalFrames)
         {
+            Mp4Segment current = segments[segment];
+            long left = segmentStart + current.Length - position;
+            if (left <= 0)
+            {
+                // The next segment: a media edit that does not follow on from the last one needs a re-seek (P13).
+                segmentStart += current.Length;
+                segment++;
+                if (segment < segments.Length && !segments[segment].Silent && aligned && segments[segment].RawStart != current.RawEnd)
+                {
+                    aligned = false;
+                    decoder.Statistics.Mp4EditJumps++;
+                }
+                continue;
+            }
+            int want = (int)Math.Min(frames - produced, left);
+            if (current.Silent)
+            {
+                destination.Slice(produced * channels, want * channels).Clear();
+                produced += want;
+                position += want;
+                aligned = false;
+                continue;
+            }
+            if (!aligned)
+            {
+                if (!SeekRaw(current.RawStart + position - segmentStart)) break;
+                aligned = true;
+            }
             if (blockPosition >= blockLength && !LoadNextPacket()) break;
-            int take = (int)Math.Min(Math.Min(frames - produced, blockLength - blockPosition), TotalFrames - position);
+            int take = Math.Min(want, blockLength - blockPosition);
             block.AsSpan(blockPosition * channels, take * channels).CopyTo(destination[(produced * channels)..]);
             blockPosition += take;
             produced += take;
@@ -161,8 +197,27 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         if (frame < 0 || frame > TotalFrames) return false;
         blockPosition = blockLength = 0;
         position = frame;
-        if (frame == TotalFrames) return true;
-        long timeline = frame + interval.Start;
+        Mp4Segment[] segments = interval.Segments;
+        segment = 0;
+        segmentStart = 0;
+        aligned = false;
+        if (segments.Length == 0) return true;
+        while (segment < segments.Length - 1 && frame >= segmentStart + segments[segment].Length)
+        {
+            segmentStart += segments[segment].Length;
+            segment++;
+        }
+        aligned = false;
+        if (frame == TotalFrames || segments[segment].Silent) return true;
+        if (!SeekRaw(segments[segment].RawStart + frame - segmentStart)) return false;
+        aligned = true;
+        return true;
+    }
+
+    // Positions the decoder so that its next sample is raw decoded sample `timeline` (from the first AU, decoder delay included).
+    private bool SeekRaw(long timeline)
+    {
+        blockPosition = blockLength = 0;
         int index = (int)(timeline / PacketLength);
         if (index >= track.PacketCount) return false;
         // The filterbank overlaps consecutive blocks: the one before the target is decoded (and dropped) so the target block comes out whole.

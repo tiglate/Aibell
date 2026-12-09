@@ -9,7 +9,7 @@ namespace Aibell.Audio.Alac;
 /// <summary>
 /// The sample table of the first ALAC track of an MP4 / M4A file (ISO/IEC 14496-12): where each packet is, how big and how many frames it
 /// covers, plus the magic cookie. Written from the specification; QuickTime-style 'wave' wrappers and sound description versions 0 to 2 are understood.
-/// Fragmented files (no samples in the movie box) are not supported.
+/// Fragmented files (ISO/IEC 14496-12 8.8) add the samples of their movie fragments (<see cref="Mp4Fragments"/>).
 /// </summary>
 internal sealed class Mp4AlacTrack
 {
@@ -46,10 +46,11 @@ internal sealed class Mp4AlacTrack
     {
         byte[] movie = ReadMovieBox(stream);
         long fileLength = stream.Length;
-        foreach (Box trak in Children(movie, 0, movie.Length))
+        List<Box> top = Children(movie, 0, movie.Length);
+        foreach (Box trak in top)
         {
             if (trak.Type != Type("trak")) continue;
-            Mp4AlacTrack? track = TryReadTrack(movie, trak, fileLength);
+            Mp4AlacTrack? track = TryReadTrack(stream, movie, top, trak, fileLength);
             if (track is not null) return track;
         }
         throw new NotSupportedException("The MP4 file holds no ALAC track.");
@@ -127,7 +128,7 @@ internal sealed class Mp4AlacTrack
         return null;
     }
 
-    private static Mp4AlacTrack? TryReadTrack(byte[] movie, Box trak, long fileLength)
+    private static Mp4AlacTrack? TryReadTrack(Stream stream, byte[] movie, List<Box> top, Box trak, long fileLength)
     {
         List<Box> trakChildren = Children(movie, trak.Start, trak.End);
         if (Find(trakChildren, "mdia") is not { } mdia) return null;
@@ -150,10 +151,38 @@ internal sealed class Mp4AlacTrack
         int[] sizes = ReadSizes(movie, stszBox, fileLength);
         long[] offsets = ReadOffsets(movie, stscBox, chunks, wide, sizes, fileLength);
         int count = offsets.Length;
-        if (count == 0) throw new NotSupportedException("The ALAC track holds no samples (fragmented files are not supported).");
         if (count < sizes.Length) sizes = sizes[..count];
         long[] startFrames = ReadStartFrames(movie, sttsBox, count, config.FrameLength);
+        if (Find(top, "mvex") is { } mvex && Find(trakChildren, "tkhd") is { } tkhd)
+        {
+            Mp4FragmentSamples fragments = new();
+            Mp4Fragments.Read(stream, movie.AsSpan(mvex.Start, mvex.End - mvex.Start), ReadTrackId(movie, tkhd), fileLength, int.MaxValue, fragments);
+            if (fragments.Sizes.Count > 0)
+            {
+                offsets = [.. offsets, .. fragments.Offsets];
+                sizes = [.. sizes, .. fragments.Sizes];
+                long frame = startFrames[^1];
+                List<long> starts = [.. startFrames[..^1]];
+                foreach (long duration in fragments.Durations)
+                {
+                    starts.Add(frame);
+                    // A fragment sample without a duration (no default anywhere) covers one ALAC frame.
+                    frame += duration == 0 ? config.FrameLength : duration;
+                }
+                starts.Add(frame);
+                startFrames = [.. starts];
+            }
+        }
+        if (offsets.Length == 0) throw new NotSupportedException("The ALAC track holds no samples.");
         return new Mp4AlacTrack(cookie, offsets, sizes, startFrames);
+    }
+
+    // tkhd: version and flags, creation and modification times (4 or 8 bytes each), then track_ID.
+    private static uint ReadTrackId(byte[] movie, Box tkhd)
+    {
+        int at = movie[tkhd.Start] == 1 ? 20 : 12;
+        if (tkhd.End - tkhd.Start < at + 4) throw new InvalidDataException("The track header is damaged.");
+        return BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(tkhd.Start + at));
     }
 
     // Returns the 'alac' atom (header included, which the cookie parser expects) of the first sample entry, or null when that entry is not ALAC.

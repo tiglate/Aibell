@@ -75,4 +75,7 @@ enc s16_mono_8k 8000 1 16 -compression_level 0
 enc s24_stereo_96k 96000 2 24
 enc s24_stereo_noise 48000 2 24
 for ch in 3 4 5 6 7 8; do enc "s16_${ch}ch_48k" 48000 "$ch" 16; done
+# The stereo packets remuxed into a fragmented MP4 (samples in moof/trun boxes after an empty movie box): the same source.
+ffmpeg -hide_banner -loglevel error -y -i "$out/s16_stereo_44k.m4a" -c copy -movflags frag_keyframe+empty_moov+default_base_moof -frag_duration 200000 "$out/s16_stereo_44k_frag.m4a"
+cp "$out/s16_stereo_44k.pcm.gz" "$out/s16_stereo_44k_frag.pcm.gz"
 ls -l "$out"

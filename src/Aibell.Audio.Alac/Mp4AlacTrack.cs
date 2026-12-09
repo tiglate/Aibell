@@ -15,12 +15,13 @@ internal sealed class Mp4AlacTrack
 {
     private const int MaxMovieBytes = 256 << 20;
 
-    private Mp4AlacTrack(byte[] cookie, long[] offsets, int[] sizes, long[] startFrames)
+    private Mp4AlacTrack(byte[] cookie, long[] offsets, int[] sizes, long[] startFrames, AlacSegment[]? presentation)
     {
         Cookie = cookie;
         Offsets = offsets;
         Sizes = sizes;
         StartFrames = startFrames;
+        Presentation = presentation;
     }
 
     public byte[] Cookie { get; }
@@ -36,6 +37,12 @@ internal sealed class Mp4AlacTrack
     public int PacketCount => Sizes.Length;
 
     public long TotalFrames => StartFrames[^1];
+
+    /// <summary>
+    /// What the edit list presents, in order: runs of decoded frames and runs of silence (empty edits). Null when the whole media plays as it is:
+    /// no edit list, one that selects the whole media, or one the decoder cannot honour (a dwell or a rate other than 1).
+    /// </summary>
+    public AlacSegment[]? Presentation { get; }
 
     private readonly record struct Box(uint Type, int Start, int End);
 
@@ -130,6 +137,7 @@ internal sealed class Mp4AlacTrack
 
     private static Mp4AlacTrack? TryReadTrack(Stream stream, byte[] movie, List<Box> top, Box trak, long fileLength)
     {
+        uint movieTimescale = Find(top, "mvhd") is { } mvhd ? ReadTimescale(movie, mvhd) : 0;
         List<Box> trakChildren = Children(movie, trak.Start, trak.End);
         if (Find(trakChildren, "mdia") is not { } mdia) return null;
         List<Box> mdiaChildren = Children(movie, mdia.Start, mdia.End);
@@ -174,8 +182,69 @@ internal sealed class Mp4AlacTrack
             }
         }
         if (offsets.Length == 0) throw new NotSupportedException("The ALAC track holds no samples.");
-        return new Mp4AlacTrack(cookie, offsets, sizes, startFrames);
+        uint mediaTimescale = Find(mdiaChildren, "mdhd") is { } mdhd ? ReadTimescale(movie, mdhd) : 0;
+        AlacSegment[]? presentation = Present(ReadEdits(movie, trakChildren), movieTimescale, mediaTimescale, config.SampleRate, startFrames[^1]);
+        return new Mp4AlacTrack(cookie, offsets, sizes, startFrames, presentation);
     }
+
+    // mvhd and mdhd: version and flags, then times (4 or 8 bytes each) and the time scale.
+    private static uint ReadTimescale(byte[] movie, Box header)
+    {
+        int at = header.Start + (movie[header.Start] == 1 ? 20 : 12);
+        return header.End - at < 4 ? 0 : BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(at));
+    }
+
+    private static Mp4EditListEntry[] ReadEdits(byte[] movie, List<Box> trakChildren)
+    {
+        if (Find(trakChildren, "edts") is not { } edts || Find(Children(movie, edts.Start, edts.End), "elst") is not { } elst) return [];
+        ReadOnlySpan<byte> data = movie.AsSpan(elst.Start, elst.End - elst.Start);
+        if (data.Length < 8) return [];
+        int version = data[0];
+        int entrySize = version == 1 ? 20 : 12;
+        long count = Math.Min(BinaryPrimitives.ReadUInt32BigEndian(data[4..]), (data.Length - 8) / entrySize);
+        Mp4EditListEntry[] edits = new Mp4EditListEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            ReadOnlySpan<byte> e = data[(8 + i * entrySize)..];
+            long duration = version == 1 ? (long)Math.Min(BinaryPrimitives.ReadUInt64BigEndian(e), long.MaxValue) : BinaryPrimitives.ReadUInt32BigEndian(e);
+            long mediaTime = version == 1 ? BinaryPrimitives.ReadInt64BigEndian(e[8..]) : BinaryPrimitives.ReadInt32BigEndian(e[4..]);
+            ReadOnlySpan<byte> rate = e[(version == 1 ? 16 : 8)..];
+            edits[i] = new Mp4EditListEntry(duration, mediaTime, BinaryPrimitives.ReadInt16BigEndian(rate), BinaryPrimitives.ReadInt16BigEndian(rate[2..]));
+        }
+        return edits;
+    }
+
+    /// <summary>
+    /// Turns an edit list (ISO/IEC 14496-12 8.6.6) into runs of frames. An empty edit (media_time −1) is silence for its segment_duration; a media
+    /// edit plays its segment_duration of media from media_time, to the end of the media when segment_duration is 0. An edit that ends within one
+    /// movie tick of the media's end plays to that end: a movie time scale coarser than the sample rate (1000 is common) cannot say it exactly.
+    /// Returns null when the list presents the whole media unchanged, or holds a rate the decoder cannot play (anything but 1).
+    /// </summary>
+    internal static AlacSegment[]? Present(Mp4EditListEntry[] edits, uint movieTimescale, uint mediaTimescale, int sampleRate, long mediaFrames)
+    {
+        if (edits.Length == 0 || movieTimescale == 0) return null;
+        if (edits.Any(e => e.MediaTime >= 0 && (e.RateInteger != 1 || e.RateFraction != 0))) return null;
+        long tolerance = (sampleRate + movieTimescale - 1) / movieTimescale;
+        List<AlacSegment> segments = [];
+        foreach (Mp4EditListEntry edit in edits)
+        {
+            long length = Scale(edit.SegmentDuration, sampleRate, movieTimescale);
+            if (edit.MediaTime < 0)
+            {
+                if (length > 0) segments.Add(new AlacSegment(0, length, true));
+                continue;
+            }
+            long from = mediaTimescale == 0 || mediaTimescale == sampleRate ? edit.MediaTime : Scale(edit.MediaTime, sampleRate, mediaTimescale);
+            if (from >= mediaFrames) continue;
+            long to = edit.SegmentDuration == 0 || Math.Abs(mediaFrames - (from + length)) <= tolerance ? mediaFrames : Math.Min(mediaFrames, from + length);
+            if (to > from) segments.Add(new AlacSegment(from, to - from, false));
+        }
+        if (segments.Count == 1 && segments[0] is { Silent: false, Start: 0 } only && only.Length == mediaFrames) return null;
+        return [.. segments];
+    }
+
+    // ticks · rate / timescale, to the nearest frame.
+    private static long Scale(long ticks, int rate, uint timescale) => (long)Math.Round((double)ticks * rate / timescale, MidpointRounding.ToEven);
 
     // tkhd: version and flags, creation and modification times (4 or 8 bytes each), then track_ID.
     private static uint ReadTrackId(byte[] movie, Box tkhd)
@@ -303,3 +372,6 @@ internal sealed class Mp4AlacTrack
         return starts;
     }
 }
+
+/// <summary>A run of the presentation: <see cref="Length"/> frames of the media from frame <see cref="Start"/>, or of silence.</summary>
+internal readonly record struct AlacSegment(long Start, long Length, bool Silent);

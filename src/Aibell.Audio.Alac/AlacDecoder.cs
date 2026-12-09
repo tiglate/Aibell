@@ -7,7 +7,8 @@ namespace Aibell.Audio.Alac;
 /// <summary>
 /// Decodes Apple Lossless audio in MP4 / M4A files (the first ALAC track): 16, 20, 24 and 32 bit, one to eight channels, any sample rate.
 /// Output is interleaved float in the WAVE channel order; integers up to 24 bits convert exactly. Every packet stands alone, so seeking is
-/// exact and needs no pre-roll. A damaged packet is replaced by silence of the same length; sixteen in a row end the stream with an
+/// exact and needs no pre-roll. An edit list is honoured: its media edits choose what plays (a trimmed start or end, several pieces in
+/// order) and its empty edits are silence; a list with a rate other than 1 is set aside and the whole media plays. A damaged packet is replaced by silence of the same length; sixteen in a row end the stream with an
 /// <see cref="InvalidDataException"/>. Decoding allocates nothing once the file is open.
 /// </summary>
 public sealed class AlacDecoder : IAudioDecoder
@@ -23,6 +24,10 @@ public sealed class AlacDecoder : IAudioDecoder
     private int blockLength;
     private int nextPacket;
     private int failures;
+    private readonly AlacSegment[]? segments;
+    private readonly long[] segmentStarts = [];
+    private int segment;
+    private long segmentOffset;
 
     private AlacDecoder(Stream stream, Mp4AlacTrack track)
     {
@@ -31,13 +36,20 @@ public sealed class AlacDecoder : IAudioDecoder
         decoder = new AlacFrameDecoder(track.Cookie);
         packet = new byte[track.Sizes.Max()];
         block = new float[decoder.Config.FrameLength * decoder.Config.Channels];
+        segments = track.Presentation;
+        if (segments is not null)
+        {
+            segmentStarts = new long[segments.Length + 1];
+            for (int i = 0; i < segments.Length; i++) segmentStarts[i + 1] = segmentStarts[i] + segments[i].Length;
+            Seek(0);
+        }
     }
 
     public int SampleRate => decoder.Config.SampleRate;
 
     public int Channels => decoder.Config.Channels;
 
-    public long TotalFrames => track.TotalFrames;
+    public long TotalFrames => segments is null ? track.TotalFrames : segmentStarts[^1];
 
     /// <summary>Bits per sample of the encoded audio (16, 20, 24 or 32).</summary>
     public int BitDepth => decoder.Config.BitDepth;
@@ -55,6 +67,52 @@ public sealed class AlacDecoder : IAudioDecoder
 
     public int Read(Span<float> destination, int frames)
     {
+        if (segments is null) return ReadMedia(destination, frames);
+        int produced = 0;
+        while (produced < frames && segment < segments.Length)
+        {
+            AlacSegment current = segments[segment];
+            int want = (int)Math.Min(frames - produced, current.Length - segmentOffset);
+            Span<float> target = destination[(produced * Channels)..];
+            int got;
+            if (current.Silent)
+            {
+                target[..(want * Channels)].Clear();
+                got = want;
+            }
+            else
+            {
+                got = ReadMedia(target, want);
+            }
+            produced += got;
+            segmentOffset += got;
+            // The media ran out early (a cut-off file) or the segment is done: go on with the next one.
+            if (got < want || segmentOffset >= current.Length) EnterSegment(segment + 1, 0);
+        }
+        return produced;
+    }
+
+    public bool Seek(long frame)
+    {
+        if (segments is null) return SeekMedia(frame);
+        if (frame < 0 || frame > segmentStarts[^1]) return false;
+        int index = Array.BinarySearch(segmentStarts, 0, segments.Length, frame);
+        if (index < 0) index = ~index - 1;
+        while (index + 1 < segments.Length && segmentStarts[index + 1] <= frame) index++;
+        return EnterSegment(Math.Max(0, index), frame - segmentStarts[Math.Max(0, index)]);
+    }
+
+    private bool EnterSegment(int index, long offset)
+    {
+        segment = index;
+        segmentOffset = offset;
+        if (segments is null || index >= segments.Length) return true;
+        AlacSegment current = segments[index];
+        return current.Silent || SeekMedia(current.Start + offset);
+    }
+
+    private int ReadMedia(Span<float> destination, int frames)
+    {
         int channels = Channels;
         int produced = 0;
         while (produced < frames)
@@ -68,7 +126,7 @@ public sealed class AlacDecoder : IAudioDecoder
         return produced;
     }
 
-    public bool Seek(long frame)
+    private bool SeekMedia(long frame)
     {
         if (frame < 0 || frame > track.TotalFrames) return false;
         blockPosition = blockLength = 0;

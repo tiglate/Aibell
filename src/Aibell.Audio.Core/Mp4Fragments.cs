@@ -2,7 +2,10 @@ using System.Buffers.Binary;
 
 namespace Aibell.Audio;
 
-/// <summary>The samples of one track gathered from the movie fragments of an MP4 file: file offset, size and duration (in media ticks) of each.</summary>
+/// <summary>
+/// The samples of one track gathered from the movie fragments of an MP4 file: file offset, size, duration (in media ticks) and the 1-based
+/// sample_description_index (tfhd, else trex) of each.
+/// </summary>
 public sealed class Mp4FragmentSamples
 {
     public List<long> Offsets { get; } = [];
@@ -10,6 +13,8 @@ public sealed class Mp4FragmentSamples
     public List<int> Sizes { get; } = [];
 
     public List<long> Durations { get; } = [];
+
+    public List<int> Descriptions { get; } = [];
 }
 
 /// <summary>
@@ -31,10 +36,11 @@ public static class Mp4Fragments
     /// </summary>
     public static void Read(Stream stream, ReadOnlySpan<byte> mvex, uint trackId, long fileLength, int maxSampleBytes, Mp4FragmentSamples samples)
     {
-        uint defaultDuration = 0, defaultSize = 0;
+        uint defaultDuration = 0, defaultSize = 0, defaultDescription = 1;
         foreach ((uint type, int start, int end) in Children(mvex))
         {
             if (type != Trex || end - start < 24 || BinaryPrimitives.ReadUInt32BigEndian(mvex[(start + 4)..]) != trackId) continue;
+            defaultDescription = Math.Max(1, BinaryPrimitives.ReadUInt32BigEndian(mvex[(start + 8)..]));
             defaultDuration = BinaryPrimitives.ReadUInt32BigEndian(mvex[(start + 12)..]);
             defaultSize = BinaryPrimitives.ReadUInt32BigEndian(mvex[(start + 16)..]);
         }
@@ -62,13 +68,14 @@ public static class Mp4Fragments
                 if (size - headerSize > MaxFragmentBytes) throw new InvalidDataException("An MP4 movie fragment box is too large.");
                 byte[] moof = new byte[size - headerSize];
                 stream.ReadExactly(moof);
-                ReadMovieFragment(moof, start, trackId, defaultDuration, defaultSize, fileLength, maxSampleBytes, samples);
+                ReadMovieFragment(moof, start, trackId, defaultDuration, defaultSize, defaultDescription, fileLength, maxSampleBytes, samples);
             }
             stream.Seek(start + size, SeekOrigin.Begin);
         }
     }
 
-    private static void ReadMovieFragment(byte[] moof, long moofStart, uint trackId, uint trexDuration, uint trexSize, long fileLength, int maxSampleBytes, Mp4FragmentSamples samples)
+    private static void ReadMovieFragment(byte[] moof, long moofStart, uint trackId, uint trexDuration, uint trexSize, uint trexDescription, long fileLength,
+        int maxSampleBytes, Mp4FragmentSamples samples)
     {
         // Without an explicit base, the first track fragment's data is based at the moof box and each later one follows the previous one's data.
         long dataEnd = moofStart;
@@ -84,13 +91,17 @@ public static class Mp4Fragments
             int at = 8;
             // default-base-is-moof (0x020000) bases every run at the moof box.
             long baseOffset = (flags & 0x020000) != 0 ? moofStart : dataEnd;
-            uint duration = trexDuration, size = trexSize;
+            uint duration = trexDuration, size = trexSize, description = trexDescription;
             if ((flags & 0x01) != 0 && fields.Length >= at + 8)
             {
                 baseOffset = (long)BinaryPrimitives.ReadUInt64BigEndian(fields[at..]);
                 at += 8;
             }
-            if ((flags & 0x02) != 0) at += 4;
+            if ((flags & 0x02) != 0 && fields.Length >= at + 4)
+            {
+                description = Math.Max(1, BinaryPrimitives.ReadUInt32BigEndian(fields[at..]));
+                at += 4;
+            }
             if ((flags & 0x08) != 0 && fields.Length >= at + 4)
             {
                 duration = BinaryPrimitives.ReadUInt32BigEndian(fields[at..]);
@@ -138,6 +149,7 @@ public static class Mp4Fragments
                         samples.Offsets.Add(position);
                         samples.Sizes.Add((int)sampleSize);
                         samples.Durations.Add(sampleDuration);
+                        samples.Descriptions.Add((int)Math.Min(description, int.MaxValue));
                     }
                     position += sampleSize;
                 }

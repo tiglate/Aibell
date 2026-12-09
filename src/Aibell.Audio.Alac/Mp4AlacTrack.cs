@@ -15,16 +15,26 @@ internal sealed class Mp4AlacTrack
 {
     private const int MaxMovieBytes = 256 << 20;
 
-    private Mp4AlacTrack(byte[] cookie, long[] offsets, int[] sizes, long[] startFrames, AlacSegment[]? presentation)
+    private Mp4AlacTrack(byte[][] cookies, int[]? packetCookies, long[] offsets, int[] sizes, long[] startFrames, AlacSegment[]? presentation)
     {
-        Cookie = cookie;
+        Cookies = cookies;
+        PacketCookies = packetCookies;
         Offsets = offsets;
         Sizes = sizes;
         StartFrames = startFrames;
         Presentation = presentation;
     }
 
-    public byte[] Cookie { get; }
+    /// <summary>The magic cookie of the first packet.</summary>
+    public byte[] Cookie => Cookies[0];
+
+    /// <summary>Every magic cookie the packets use: a track may switch between sample entries (ISO/IEC 14496-12 8.7.4), all at one rate and channel count.</summary>
+    public byte[][] Cookies { get; }
+
+    /// <summary>For each packet, its cookie's index in <see cref="Cookies"/>; null when there is one cookie.</summary>
+    public int[]? PacketCookies { get; }
+
+    public int CookieOf(int packet) => PacketCookies is null ? 0 : PacketCookies[packet];
 
     /// <summary>Absolute file offset of each packet.</summary>
     public long[] Offsets { get; }
@@ -147,9 +157,8 @@ internal sealed class Mp4AlacTrack
         List<Box> table = Children(movie, stbl.Start, stbl.End);
         if (Find(table, "stsd") is not { } stsd) return null;
 
-        byte[]? cookie = ReadSampleDescription(movie, stsd);
-        if (cookie is null) return null;
-        AlacConfig config = AlacConfig.Parse(cookie);
+        List<byte[]?> entries = ReadSampleDescriptions(movie, stsd);
+        if (entries.Count == 0 || entries[0] is null) return null;
 
         if (Find(table, "stsz") is not { } stszBox || Find(table, "stsc") is not { } stscBox || Find(table, "stts") is not { } sttsBox) throw new InvalidDataException("The ALAC track has no sample table.");
         Box? chunkBox = Find(table, "stco") ?? Find(table, "co64");
@@ -160,6 +169,9 @@ internal sealed class Mp4AlacTrack
         long[] offsets = ReadOffsets(movie, stscBox, chunks, wide, sizes, fileLength);
         int count = offsets.Length;
         if (count < sizes.Length) sizes = sizes[..count];
+        long chunkCount = chunks.End - chunks.Start >= 8 ? BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(chunks.Start + 4)) : 0;
+        int[] descriptions = Mp4SampleDescriptions.FromChunks(movie.AsSpan(stscBox.Start, stscBox.End - stscBox.Start), chunkCount, count);
+        AlacConfig config = AlacConfig.Parse(entries[Math.Min(descriptions.FirstOrDefault(1), entries.Count) - 1] ?? entries[0]!);
         long[] startFrames = ReadStartFrames(movie, sttsBox, count, config.FrameLength);
         if (Find(top, "mvex") is { } mvex && Find(trakChildren, "tkhd") is { } tkhd)
         {
@@ -169,13 +181,15 @@ internal sealed class Mp4AlacTrack
             {
                 offsets = [.. offsets, .. fragments.Offsets];
                 sizes = [.. sizes, .. fragments.Sizes];
+                descriptions = [.. descriptions, .. fragments.Descriptions];
                 long frame = startFrames[^1];
                 List<long> starts = [.. startFrames[..^1]];
-                foreach (long duration in fragments.Durations)
+                for (int i = 0; i < fragments.Durations.Count; i++)
                 {
                     starts.Add(frame);
-                    // A fragment sample without a duration (no default anywhere) covers one ALAC frame.
-                    frame += duration == 0 ? config.FrameLength : duration;
+                    // A fragment sample without a duration (no default anywhere) covers one frame of its sample entry.
+                    long duration = fragments.Durations[i];
+                    frame += duration != 0 ? duration : FrameLengthOf(entries, fragments.Descriptions[i], config);
                 }
                 starts.Add(frame);
                 startFrames = [.. starts];
@@ -184,7 +198,8 @@ internal sealed class Mp4AlacTrack
         if (offsets.Length == 0) throw new NotSupportedException("The ALAC track holds no samples.");
         uint mediaTimescale = Find(mdiaChildren, "mdhd") is { } mdhd ? ReadTimescale(movie, mdhd) : 0;
         AlacSegment[]? presentation = Present(ReadEdits(movie, trakChildren), movieTimescale, mediaTimescale, config.SampleRate, startFrames[^1]);
-        return new Mp4AlacTrack(cookie, offsets, sizes, startFrames, presentation);
+        (byte[][] cookies, int[]? packetCookies) = UsedCookies(entries, descriptions);
+        return new Mp4AlacTrack(cookies, packetCookies, offsets, sizes, startFrames, presentation);
     }
 
     // mvhd and mdhd: version and flags, then times (4 or 8 bytes each) and the time scale.
@@ -254,17 +269,57 @@ internal sealed class Mp4AlacTrack
         return BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(tkhd.Start + at));
     }
 
-    // Returns the 'alac' atom (header included, which the cookie parser expects) of the first sample entry, or null when that entry is not ALAC.
-    private static byte[]? ReadSampleDescription(byte[] movie, Box stsd)
+    // The 'alac' atom (header included, which the cookie parser expects) of each sample entry, null for an entry that is not ALAC; an empty list
+    // when the first entry is not ALAC.
+    private static List<byte[]?> ReadSampleDescriptions(byte[] movie, Box stsd)
     {
         if (stsd.End - stsd.Start < 16) throw new InvalidDataException("The sample description is damaged.");
-        List<Box> entries = Children(movie, stsd.Start + 8, stsd.End);
-        if (entries.Count == 0 || entries[0].Type != Type("alac")) return null;
-        Box entry = entries[0];
-        if (entry.End - entry.Start < 28) throw new InvalidDataException("The ALAC sample entry is damaged.");
-        int version = BinaryPrimitives.ReadUInt16BigEndian(movie.AsSpan(entry.Start + 8));
-        int childStart = entry.Start + 28 + version switch { 1 => 16, 2 => 36, _ => 0 };
-        return FindCookie(movie, childStart, entry.End) ?? throw new InvalidDataException("The ALAC sample entry has no magic cookie.");
+        List<byte[]?> cookies = [];
+        foreach (Box entry in Children(movie, stsd.Start + 8, stsd.End))
+        {
+            if (entry.Type != Type("alac"))
+            {
+                if (cookies.Count == 0) return cookies;
+                cookies.Add(null);
+                continue;
+            }
+            if (entry.End - entry.Start < 28) throw new InvalidDataException("The ALAC sample entry is damaged.");
+            int version = BinaryPrimitives.ReadUInt16BigEndian(movie.AsSpan(entry.Start + 8));
+            int childStart = entry.Start + 28 + version switch { 1 => 16, 2 => 36, _ => 0 };
+            cookies.Add(FindCookie(movie, childStart, entry.End) ?? throw new InvalidDataException("The ALAC sample entry has no magic cookie."));
+        }
+        return cookies;
+    }
+
+    private static long FrameLengthOf(List<byte[]?> entries, int description, AlacConfig fallback) =>
+        description >= 1 && description <= entries.Count && entries[description - 1] is { } cookie ? AlacConfig.Parse(cookie).FrameLength : fallback.FrameLength;
+
+    // The distinct cookies the packets use (the first packet's first) and each packet's cookie. They must share a sample rate and a channel
+    // count: the decoder has one output format. A packet naming an entry that is not ALAC is refused.
+    private static (byte[][] Cookies, int[]? PacketCookies) UsedCookies(List<byte[]?> entries, int[] descriptions)
+    {
+        List<byte[]> cookies = [];
+        Dictionary<int, int> cookieOf = [];
+        foreach (int used in Mp4SampleDescriptions.Used(descriptions))
+        {
+            if (used > entries.Count) throw new InvalidDataException("An MP4 sample names a sample entry the track does not have.");
+            if (entries[used - 1] is not { } cookie) throw new NotSupportedException("The MP4 track switches between different audio configurations.");
+            int found = cookies.FindIndex(c => c.AsSpan().SequenceEqual(cookie));
+            if (found < 0)
+            {
+                found = cookies.Count;
+                cookies.Add(cookie);
+            }
+            cookieOf[used] = found;
+        }
+        AlacConfig first = AlacConfig.Parse(cookies[0]);
+        foreach (byte[] cookie in cookies.Skip(1))
+        {
+            AlacConfig other = AlacConfig.Parse(cookie);
+            if (other.SampleRate != first.SampleRate || other.Channels != first.Channels)
+                throw new NotSupportedException("The MP4 track switches between different audio configurations.");
+        }
+        return ([.. cookies], cookies.Count == 1 ? null : [.. descriptions.Select(d => cookieOf[d])]);
     }
 
     private static byte[]? FindCookie(byte[] movie, int start, int end)

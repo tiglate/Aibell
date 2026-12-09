@@ -49,6 +49,17 @@ internal sealed class VorbisTestStream
 
     public int ResidueEnd { get; init; } = 1 << 20;
 
+    /// <summary>
+    /// 1: a flat floor 1 (X = 0 and 128, both Y equal to the frame's FloorY). 0: a floor 0 of order <see cref="Floor0Order"/> over an extra codebook 4,
+    /// listed twice so that the book number takes two bits; FloorY is the amplitude.
+    /// </summary>
+    public int FloorType { get; init; } = 1;
+
+    public const int Floor0Order = 8;
+    public const int Floor0AmplitudeBits = 6;
+    public const int Floor0AmplitudeOffset = 12;
+    public const int Floor0BarkMapSize = 64;
+
     // Codebook 0: scalar, 2-bit codes (floor Y bits are read raw, so it serves only as filler); 1: VQ dim 2 (lattice); 2: VQ dim 4 (explicit); 3: classes, dim 2.
     public static readonly float[][] Book1 = [[0, 0], [1, 0], [0, 1], [1, 1]];
     public static readonly float[][] Book2 = BuildBook2();
@@ -130,23 +141,62 @@ internal sealed class VorbisTestStream
         }
     }
 
+    // Codebook 4, for floor 0: dimension 4, entry e holding 0.2 + 0.05 * (e + 7d), increasing within the vector, so that two chained vectors (the second
+    // offset by the last value of the first) give eight increasing LSP angles between 0.2 and 2.8, as a real encoder would.
+    public static readonly float[][] LspBook = [.. Enumerable.Range(0, 4).Select(e => Enumerable.Range(0, 4).Select(d => 0.2f + 0.05f * (e + 7 * d)).ToArray())];
+
+    private static void WriteLspBook(VorbisBitWriter w)
+    {
+        w.Write(0x564342, 24);
+        w.Write(4, 16);
+        w.Write(4, 24);
+        w.Write(0, 1);
+        w.Write(0, 1);
+        for (int i = 0; i < 4; i++) w.Write(1, 5);
+        w.Write(2, 4);
+        w.Write(PackFloat(0.2), 32);
+        w.Write(PackFloat(0.05), 32);
+        w.Write(4, 4); // 5 bits per value
+        w.Write(0, 1);
+        for (int e = 0; e < 4; e++)
+        {
+            for (int d = 0; d < 4; d++) w.Write((ulong)(e + 7 * d), 5);
+        }
+    }
+
     public byte[] Setup()
     {
         VorbisBitWriter w = new();
         w.Write(5, 8);
         foreach (byte b in "vorbis"u8) w.Write(b, 8);
-        w.Write(3, 8); // four codebooks
+        w.Write(FloorType == 0 ? 4UL : 3UL, 8); // four codebooks, five with floor 0
         WriteBook(w, 1, 0, null);
         WriteBook(w, 2, 1, null);
         WriteBook(w, 4, 2, null);
         WriteBook(w, 2, 0, null);
+        if (FloorType == 0) WriteLspBook(w);
         w.Write(0, 6); // one time transform
         w.Write(0, 16);
         w.Write(0, 6); // one floor
-        w.Write(1, 16);
-        w.Write(0, 5); // no partitions
-        w.Write(0, 2); // multiplier 1
-        w.Write(7, 4); // range bits: X = 0, 128
+        if (FloorType == 0)
+        {
+            w.Write(0, 16);
+            w.Write(Floor0Order, 8);
+            w.Write(44100, 16);
+            w.Write(Floor0BarkMapSize, 16);
+            w.Write(Floor0AmplitudeBits, 6);
+            w.Write(Floor0AmplitudeOffset, 8);
+            w.Write(1, 4); // two books
+            w.Write(4, 8);
+            w.Write(4, 8);
+        }
+        else
+        {
+            w.Write(1, 16);
+            w.Write(0, 5); // no partitions
+            w.Write(0, 2); // multiplier 1
+            w.Write(7, 4); // range bits: X = 0, 128
+        }
         w.Write(0, 6); // one residue
         w.Write((ulong)ResidueType, 16);
         w.Write(0, 24);
@@ -186,6 +236,12 @@ internal sealed class VorbisTestStream
     {
         /// <summary>Per channel: a value for floor Y (negative marks an unused floor).</summary>
         public int Size => Long ? LongSize : ShortSize;
+
+        /// <summary>Floor 0 only, per channel: the book number (0 or 1).</summary>
+        public int[] Floor0Book { get; init; } = [];
+
+        /// <summary>Floor 0 only, per channel: the codebook entries of the LSP vectors (two vectors of four for order 8).</summary>
+        public int[][] Floor0Entries { get; init; } = [];
     }
 
     /// <summary>Writes an audio packet and returns the residue vectors (before the floor) it is meant to decode to, per channel.</summary>
@@ -202,6 +258,15 @@ internal sealed class VorbisTestStream
         int half = frame.Size / 2;
         for (int c = 0; c < Channels; c++)
         {
+            if (FloorType == 0)
+            {
+                // Amplitude 0 marks an unused floor.
+                w.Write((ulong)Math.Max(0, frame.FloorY[c]), Floor0AmplitudeBits);
+                if (frame.FloorY[c] <= 0) continue;
+                w.Write((ulong)frame.Floor0Book[c], 2);
+                foreach (int entry in frame.Floor0Entries[c]) w.Code2(entry);
+                continue;
+            }
             if (frame.FloorY[c] < 0)
             {
                 w.Write(0, 1);

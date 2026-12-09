@@ -31,6 +31,9 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
     // AIFF and AIFF-C files have no miniaudio decoder: the managed reader plays them on every engine setting.
     private static readonly HashSet<string> AiffExtensions = new(StringComparer.OrdinalIgnoreCase) { ".aiff", ".aif", ".aifc" };
 
+    // DSD (DSF and DSDIFF) has no miniaudio or Windows decoder either: the managed decimator plays it on every engine setting.
+    private static readonly HashSet<string> DsdExtensions = new(StringComparer.OrdinalIgnoreCase) { ".dsf", ".dff" };
+
     // MP4 audio files: the managed decoders read them on every system; Media Foundation is the Windows fallback (and the default engine's first choice there).
     private static readonly HashSet<string> Mp4Extensions = new(StringComparer.OrdinalIgnoreCase) { ".m4a", ".m4b", ".mp4", ".3gp", ".3g2" };
 
@@ -92,7 +95,7 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
             stream.Dispose();
             throw new NotSupportedException(UnsupportedMessage($"The built-in player cannot decode the audio in this {extension} file on this system."));
         }
-        if (OperatingSystem.IsWindows() && !hls && !NativeExtensions.Contains(extension) && !MidiExtensions.Contains(extension) && !SpcExtensions.Contains(extension) && !AiffExtensions.Contains(extension)) return await Task.Run(() => OpenMediaFoundation(location, sampleRate), cancellationToken).ConfigureAwait(false);
+        if (OperatingSystem.IsWindows() && !hls && !NativeExtensions.Contains(extension) && !MidiExtensions.Contains(extension) && !SpcExtensions.Contains(extension) && !AiffExtensions.Contains(extension) && !DsdExtensions.Contains(extension)) return await Task.Run(() => OpenMediaFoundation(location, sampleRate), cancellationToken).ConfigureAwait(false);
         throw new NotSupportedException(UnsupportedMessage(hls
             ? "The built-in player does not recognize the audio inside this HLS stream."
             : "The built-in player does not recognize this audio format."));
@@ -103,7 +106,7 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
     private IPcmSource? OpenDecoder(Stream stream, string extension, bool managedFirst, uint sampleRate)
     {
         bool midi = MidiExtensions.Contains(extension);
-        if (managedCodecs || managedFirst || midi || SpcExtensions.Contains(extension) || AiffExtensions.Contains(extension))
+        if (managedCodecs || managedFirst || midi || SpcExtensions.Contains(extension) || AiffExtensions.Contains(extension) || DsdExtensions.Contains(extension))
         {
             IPcmSource? managed = ManagedPcmSource.TryOpen(stream, sampleRate, midi ? soundFont.Value : null);
             if (managed is not null) return managed;

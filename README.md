@@ -87,7 +87,7 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
 - **Lyrics:** a tab beside the queue shows the lyrics of the playing track, highlighting the current line when they are
   time-synced. You can search, edit and save them into the file. (Lyrics lookups are on by default and can be switched
   off in **Preferences → Online**.)
-- Formats: MP3, FLAC (also in Ogg), Ogg Vorbis, Opus, WAV, AIFF, AAC, Apple Lossless (M4A) and Windows Media Audio (WMA 1 to 9 Standard),
+- Formats: MP3, FLAC (also in Ogg), Ogg Vorbis, Opus, WAV, AIFF, AAC, Apple Lossless (M4A), DSD (`.dsf` and `.dff`, played as PCM at 1/32 of the DSD rate) and Windows Media Audio (WMA 1 to 9 Standard),
   plus **MIDI** (with the built-in synthesizer or a SoundFont you provide, `.sf2` or `.sf3`) and **Super Nintendo music** (`.spc`
   files and `.rsn` archives). WMA Professional, Lossless and Voice and a few rarer encodings work through the VLC backend (or
   Windows' own codecs); copy-protected (DRM) WMA files cannot be played.

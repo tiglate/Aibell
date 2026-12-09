@@ -1,6 +1,7 @@
 using Aibell.Audio;
 using Aibell.Audio.Aac;
 using Aibell.Audio.Aiff;
+using Aibell.Audio.Dsd;
 using Aibell.Audio.Alac;
 using Aibell.Audio.Flac;
 using Aibell.Audio.Midi;
@@ -87,6 +88,8 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Midi => MidiDecoder.Open(stream, (int)outputRate, soundFont),
                 AudioContainer.Spc => SpcDecoder.Open(stream),
                 AudioContainer.Asf => WmaDecoder.Open(stream),
+                AudioContainer.Dsf => DsfDecoder.Open(stream),
+                AudioContainer.Dff => DffDecoder.Open(stream),
                 AudioContainer.Unknown when Mp3Decoder.StartsWithFrame(head[..filled]) => Mp3Decoder.Open(stream),
                 _ => null
             };

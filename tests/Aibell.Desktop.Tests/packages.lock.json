@@ -590,6 +590,12 @@
       "aibell.audio.core": {
         "type": "Project"
       },
+      "aibell.audio.dsd": {
+        "type": "Project",
+        "dependencies": {
+          "Aibell.Audio.Core": "[1.3.0, )"
+        }
+      },
       "aibell.audio.flac": {
         "type": "Project",
         "dependencies": {
@@ -717,6 +723,7 @@
           "Aibell.Audio.Alac": "[1.3.0, )",
           "Aibell.Audio.Cdda": "[1.3.0, )",
           "Aibell.Audio.Core": "[1.3.0, )",
+          "Aibell.Audio.Dsd": "[1.3.0, )",
           "Aibell.Audio.Flac": "[1.3.0, )",
           "Aibell.Audio.Midi": "[1.3.0, )",
           "Aibell.Audio.Mp3": "[1.3.0, )",

@@ -15,7 +15,7 @@ public sealed class FileSystemMediaDiscovery : IMediaFileDiscovery
 
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".aac", ".aif", ".aifc", ".aiff", ".alac", ".dff", ".dsf", ".flac", ".m4a", ".mid", ".midi", ".mp3", ".oga", ".ogg", ".opus", ".rmi", ".rsn", ".spc", ".wav", ".wma"
+        ".aac", ".aif", ".aifc", ".aiff", ".alac", ".dff", ".dsf", ".flac", ".m4a", ".mka", ".mid", ".midi", ".mp3", ".oga", ".ogg", ".opus", ".rmi", ".rsn", ".spc", ".wav", ".webm", ".wma"
     };
 
     private static IReadOnlyList<string> ListRsnTracks(string path)

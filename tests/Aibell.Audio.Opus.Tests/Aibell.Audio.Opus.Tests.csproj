@@ -27,5 +27,7 @@
   <ItemGroup>
     <None Include="../fixtures/opus/*" Link="fixtures/opus/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/opus-surround/*" Link="fixtures/opus-surround/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/xiph-containers/*" Link="fixtures/xiph-containers/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/aac-mp4/stereo_44k.m4a" Link="fixtures/aac.m4a" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

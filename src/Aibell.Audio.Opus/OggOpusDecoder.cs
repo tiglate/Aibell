@@ -15,10 +15,7 @@ public sealed class OggOpusDecoder : IAudioDecoder
 
     private readonly Stream stream;
     private readonly OggPacketReader packets;
-    private OpusDecoder[] decoders = [];
-    private float[][] streamPcm = [];
-    private bool direct;
-    private int[] waveOrder = [];
+    private OpusMultistream multistream;
     private readonly float[] pcm;
     private readonly long audioStart;
     private readonly long streamEnd;
@@ -47,7 +44,7 @@ public sealed class OggOpusDecoder : IAudioDecoder
         this.audioStart = audioStart;
         TotalFrames = totalFrames;
         streamEnd = packets.CanSeek ? packets.Pages.Length : -1;
-        Configure(head);
+        multistream = new OpusMultistream(head);
         pcm = new float[OpusDecoder.MaxPacketFrames * head.Channels];
         gain = head.Gain;
         skipRemaining = head.PreSkip;
@@ -119,7 +116,7 @@ public sealed class OggOpusDecoder : IAudioDecoder
             ended = true;
             return true;
         }
-        foreach (OpusDecoder d in decoders) d.Reset();
+        multistream.Reset();
         long target = frame + head.PreSkip;
         if (OggSeeker.FindLastPageAtOrBefore(packets.Pages, packets.SerialNumber, audioStart, streamEnd, target - PreRollFrames, out long offset, out long granule) && granule > 0)
         {
@@ -179,7 +176,7 @@ public sealed class OggOpusDecoder : IAudioDecoder
                         if (!packets.ReadPacket(out _)) break;
                         head = next;
                         gain = next.Gain;
-                        Configure(next);
+                        multistream = new OpusMultistream(next);
                         decodedEnd = 0;
                         skipRemaining = next.PreSkip;
                         anchored = true;
@@ -211,7 +208,7 @@ public sealed class OggOpusDecoder : IAudioDecoder
                     }
                 }
             }
-            int frames = DecodePacket(length);
+            int frames = multistream.Decode(packetBuffer, length, pcm);
             if (frames <= 0) continue;
             long positionAfter = decodedEnd + frames;
             pcmStart = 0;
@@ -236,92 +233,6 @@ public sealed class OggOpusDecoder : IAudioDecoder
         ended = true;
         return false;
     }
-
-    // Sets up one decoder per coded stream: the coupled (stereo) streams come first, then the mono ones.
-    private void Configure(OpusHead layout)
-    {
-        decoders = new OpusDecoder[layout.Streams];
-        for (int i = 0; i < decoders.Length; i++) decoders[i] = new OpusDecoder(i < layout.Coupled ? 2 : 1);
-        direct = layout.Streams == 1 && layout.Mapping.AsSpan().SequenceEqual(layout.Channels == 2 ? (byte[])[0, 1] : [0]);
-        waveOrder = layout.Surround ? WaveOrder(layout.Channels) : [.. Enumerable.Range(0, layout.Channels)];
-        streamPcm = [];
-        if (!direct)
-        {
-            streamPcm = new float[layout.Streams][];
-            for (int i = 0; i < streamPcm.Length; i++) streamPcm[i] = new float[OpusDecoder.MaxPacketFrames * (i < layout.Coupled ? 2 : 1)];
-        }
-    }
-
-    // Decodes the Opus packet in packetBuffer into pcm. The packet of a multistream layout holds one self-delimited packet per stream, the last one plain.
-    private int DecodePacket(int length)
-    {
-        if (direct) return decoders[0].Decode(packetBuffer, 0, length, pcm, 0, OpusDecoder.MaxPacketFrames);
-        int offset = 0;
-        int frames = -1;
-        for (int s = 0; s < decoders.Length; s++)
-        {
-            if (offset >= length) return -1;
-            int decoded;
-            if (s < decoders.Length - 1)
-            {
-                decoded = decoders[s].DecodeSelfDelimited(packetBuffer, offset, length - offset, out int used, streamPcm[s], 0, OpusDecoder.MaxPacketFrames);
-                offset += used;
-            }
-            else decoded = decoders[s].Decode(packetBuffer, offset, length - offset, streamPcm[s], 0, OpusDecoder.MaxPacketFrames);
-            if (decoded <= 0 || (frames >= 0 && decoded != frames)) return -1;
-            frames = decoded;
-        }
-        Assemble(frames);
-        return frames;
-    }
-
-    // Conceals a lost stretch in every stream.
-    private int Conceal(int chunk)
-    {
-        if (direct) return decoders[0].Decode(null, 0, 0, pcm, 0, chunk);
-        int frames = chunk;
-        for (int s = 0; s < decoders.Length; s++)
-        {
-            frames = decoders[s].Decode(null, 0, 0, streamPcm[s], 0, chunk);
-            if (frames <= 0) return frames;
-        }
-        Assemble(frames);
-        return frames;
-    }
-
-    // Interleaves the decoded streams into the output channels: channel c takes the stream channel the mapping table names (255 is silence), and
-    // surround layouts are put in WAVE order.
-    private void Assemble(int frames)
-    {
-        int channels = head.Channels;
-        int coupled = head.Coupled;
-        for (int c = 0; c < channels; c++)
-        {
-            int target = waveOrder[c];
-            int m = head.Mapping[c];
-            if (m == 255)
-            {
-                for (int i = 0; i < frames; i++) pcm[i * channels + target] = 0f;
-                continue;
-            }
-            int stream = m < 2 * coupled ? m / 2 : coupled + (m - 2 * coupled);
-            int width = stream < coupled ? 2 : 1;
-            int offset = stream < coupled ? m & 1 : 0;
-            float[] source = streamPcm[stream];
-            for (int i = 0; i < frames; i++) pcm[i * channels + target] = source[i * width + offset];
-        }
-    }
-
-    // Vorbis channel order (which Ogg Opus uses for mapping family 1) to WAVE order: where channel c goes.
-    private static int[] WaveOrder(int channels) => channels switch
-    {
-        3 => [0, 2, 1],
-        5 => [0, 2, 1, 3, 4],
-        6 => [0, 2, 1, 4, 5, 3],
-        7 => [0, 2, 1, 5, 6, 4, 3],
-        8 => [0, 2, 1, 6, 7, 4, 5, 3],
-        _ => [.. Enumerable.Range(0, channels)]
-    };
 
     // Drops the audio that precedes the wanted position (the pre-skip, or the run-up to a seek). True when some audio is left.
     private bool SkipAudio()
@@ -350,7 +261,7 @@ public sealed class OggOpusDecoder : IAudioDecoder
     private bool Conceal()
     {
         int chunk = (int)Math.Min(concealRemaining, ConcealChunk);
-        int frames = Conceal(chunk);
+        int frames = multistream.Conceal(chunk, pcm);
         if (frames <= 0)
         {
             concealRemaining = 0;
@@ -361,39 +272,5 @@ public sealed class OggOpusDecoder : IAudioDecoder
         pcmStart = 0;
         pcmEnd = frames;
         return SkipAudio();
-    }
-
-    /// <summary>The identification header (RFC 7845 section 5.1) with the channel mapping.</summary>
-    private readonly record struct OpusHead(int Channels, int PreSkip, float Gain, int Streams, int Coupled, byte[] Mapping, bool Surround)
-    {
-        public static bool IsHead(ReadOnlySpan<byte> data) => data.Length >= 8 && data[..8].SequenceEqual("OpusHead"u8);
-
-        public static OpusHead Parse(ReadOnlySpan<byte> data)
-        {
-            if (data.Length < 19) throw new InvalidDataException("The Opus identification header is truncated.");
-            if (data[8] >> 4 != 0) throw new NotSupportedException("Unsupported Opus header version.");
-            int channels = data[9];
-            int preSkip = data[10] | data[11] << 8;
-            short gainQ8 = (short)(data[16] | data[17] << 8);
-            float gain = (float)Math.Pow(10.0, gainQ8 / (20.0 * 256.0));
-            int family = data[18];
-            if (family == 0)
-            {
-                if (channels is not (1 or 2)) throw new InvalidDataException("Opus mapping family 0 carries one or two channels.");
-                return new OpusHead(channels, preSkip, gain, 1, channels - 1, channels == 2 ? [0, 1] : [0], false);
-            }
-            if (family is not (1 or 255)) throw new NotSupportedException("Opus channel mapping families other than 0, 1 and 255 are not supported.");
-            if (channels < 1 || (family == 1 && channels > 8)) throw new InvalidDataException("The Opus channel count does not fit the mapping family.");
-            if (data.Length < 21 + channels) throw new InvalidDataException("The Opus channel mapping table is truncated.");
-            int streams = data[19];
-            int coupled = data[20];
-            if (streams < 1 || coupled > streams || streams + coupled > 255) throw new InvalidDataException("The Opus stream counts are invalid.");
-            byte[] mapping = data.Slice(21, channels).ToArray();
-            foreach (byte entry in mapping)
-            {
-                if (entry != 255 && entry >= streams + coupled) throw new InvalidDataException("The Opus channel mapping names a missing stream.");
-            }
-            return new OpusHead(channels, preSkip, gain, streams, coupled, mapping, family == 1);
-        }
     }
 }

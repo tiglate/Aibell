@@ -36,6 +36,8 @@ public sealed class AtlMediaMetadataReader : IMediaMetadataReader
         cancellationToken.ThrowIfCancellationRequested();
         if (Path.GetExtension(path).Equals(".spc", StringComparison.OrdinalIgnoreCase)) return ReadSpc(path, cancellationToken);
         if (Aibell.Audio.Spc.RsnArchive.IsRsnPath(path)) return ReadRsn(location, path, cancellationToken);
+        if (Path.GetExtension(path) is { } extension && (extension.Equals(".mka", StringComparison.OrdinalIgnoreCase) || extension.Equals(".webm", StringComparison.OrdinalIgnoreCase)))
+            return ReadMatroska(path, cancellationToken);
         ATL.Track track = new(path);
         MpegAudioData? mpeg = null;
         if (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase))
@@ -63,7 +65,7 @@ public sealed class AtlMediaMetadataReader : IMediaMetadataReader
             (int)Math.Round(Math.Clamp(track.Popularity ?? 0, 0, 1) * 5),
             mpeg?.BitRate ?? Math.Max(0, (int)Math.Round(Convert.ToDouble(track.Bitrate, CultureInfo.InvariantCulture))),
             Math.Max(0, Convert.ToDouble(track.BPM, CultureInfo.InvariantCulture)),
-            Math.Max(0, track.ChannelsArrangement.NbChannels),
+            Math.Max(0, track.ChannelsArrangement?.NbChannels ?? 0),
             EmptyToNull(track.Comment),
             EmptyToNull(track.Composer),
             file.LastWriteTimeUtc,
@@ -75,6 +77,34 @@ public sealed class AtlMediaMetadataReader : IMediaMetadataReader
             AtlTagFields.ReadInteger(track.AdditionalFields, AtlTagFields.SeasonNames) ?? 0,
             AtlTagFields.ReadText(track.AdditionalFields, AtlTagFields.ShowNames),
             file.Length);
+    }
+
+    // ATL opens Matroska files but reads none of their tags (7.17): the Matroska reader does, and takes the exact duration from the decoder.
+    private static MediaMetadata ReadMatroska(string path, CancellationToken cancellationToken)
+    {
+        FileInfo file = new(path);
+        Aibell.Audio.Matroska.MatroskaTags tags;
+        using (FileStream stream = file.OpenRead()) tags = Aibell.Audio.Matroska.MatroskaTags.Read(stream);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (tags.Duration <= TimeSpan.Zero) throw new InvalidDataException($"The Matroska file '{path}' has no audio this player can measure.");
+        int bitRate = (int)Math.Round(file.Length * 8 / tags.Duration.TotalSeconds / 1000);
+        return new MediaMetadata(
+            tags.Title,
+            tags.Artist,
+            tags.Album,
+            tags.Duration,
+            Genre: tags.Genre,
+            AlbumArtist: tags.AlbumArtist,
+            TrackNumber: tags.TrackNumber,
+            Year: tags.Year,
+            BitRate: bitRate,
+            Channels: tags.Channels,
+            Comment: tags.Comment,
+            Composer: tags.Composer,
+            DateModified: file.LastWriteTimeUtc,
+            DiscNumber: tags.DiscNumber,
+            SampleRate: tags.SampleRate,
+            FileSize: file.Length);
     }
 
     // ATL does not know SPC files; the emulator's own parser reads the ID666 and xid6 tags.

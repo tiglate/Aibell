@@ -51,6 +51,14 @@
           "Aibell.Audio.Ogg": "[1.3.0, )"
         }
       },
+      "aibell.audio.matroska": {
+        "type": "Project",
+        "dependencies": {
+          "Aibell.Audio.Core": "[1.3.0, )",
+          "Aibell.Audio.Opus": "[1.3.0, )",
+          "Aibell.Audio.Vorbis": "[1.3.0, )"
+        }
+      },
       "aibell.audio.midi": {
         "type": "Project",
         "dependencies": {

@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Aibell.Audio.Opus.Tests" />
+    <InternalsVisibleTo Include="Aibell.Audio.Matroska" />
   </ItemGroup>
   <ItemGroup>
     <None Include="COPYING.Opus" />

@@ -73,3 +73,10 @@ first audio packets on the setup header's page. `floor0_stereo.f32.gz` is libvor
 `gst-launch-1.0 filesrc location=floor0_stereo.ogg ! oggdemux ! vorbisdec ! audio/x-raw,format=F32LE ! filesink location=floor0_stereo.f32`
 and then `gzip -9 -n`. (`oggdec` stops early on such streams; GStreamer decodes them in full.) A real floor-0 recording from 2000
 (libVorbis beta 1/2, 5 min 7 s) was also checked against the same decoder during development: same length, 92 dB SNR. It is not committed.
+
+## Opus and Vorbis outside Ogg
+
+`xiph-containers/` holds Ogg Opus and Ogg Vorbis fixtures from `opus/`, `opus-surround/` and `vorbis/` remuxed unchanged by FFmpeg into WebM,
+Matroska audio and MP4 (`generate-xiph-containers.sh`). The packets are the Ogg files' own, so the Matroska and MP4 decoders must give exactly
+what the Ogg decoders give. Shapes FFmpeg does not write (laced blocks, BlockGroups, unknown sizes, header stripping, encryption) are built
+from the same frames by the Matroska test project's `MatroskaBuilder`.

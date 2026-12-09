@@ -22,7 +22,7 @@ namespace Aibell.Desktop.Classic;
 internal sealed partial class ClassicPlayerWindow : Window, IClassicPlayerHost, IDisposable
 {
     private static readonly string[] MusicPatterns =
-        ["*.aac", "*.aif", "*.aifc", "*.aiff", "*.alac", "*.dff", "*.dsf", "*.flac", "*.m4a", "*.m4b", "*.mid", "*.midi", "*.mp3", "*.ogg", "*.oga", "*.opus", "*.rmi", "*.rsn", "*.spc", "*.wav", "*.wma"];
+        ["*.aac", "*.aif", "*.aifc", "*.aiff", "*.alac", "*.dff", "*.dsf", "*.flac", "*.m4a", "*.m4b", "*.mka", "*.mid", "*.midi", "*.mp3", "*.ogg", "*.oga", "*.opus", "*.rmi", "*.rsn", "*.spc", "*.wav", "*.webm", "*.wma"];
 
     private readonly ClassicPlayerViewModel model;
     private readonly ClassicPlayerView view;

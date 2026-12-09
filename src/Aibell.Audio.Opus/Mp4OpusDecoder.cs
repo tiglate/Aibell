@@ -6,7 +6,8 @@ namespace Aibell.Audio.Opus;
 /// Opus in MP4 (the Opus encapsulation in ISO base media files: an 'Opus' sample entry with a 'dOps' box). The 'dOps' fields are the Ogg Opus
 /// identification header's, big-endian, so mono, stereo and the multistream families 1 and 255 play as in Ogg. The presentation comes from the
 /// edit list when it has a single media edit (its media_time covers the pre-skip, its duration ends the audio); without one, the pre-skip of
-/// 'dOps' is dropped and the media plays to its end. Output is 48 kHz, in the WAVE channel order. Fragmented files are not supported yet.
+/// 'dOps' is dropped and the media plays to its end. Output is 48 kHz, in the WAVE channel order. Fragmented files play
+/// their fragments' samples after the sample table's; a fragment sample without a duration is measured from its packet's TOC.
 /// </summary>
 public static class Mp4OpusDecoder
 {
@@ -18,7 +19,19 @@ public static class Mp4OpusDecoder
         Mp4AudioTrack track = Mp4AudioTrack.Read(stream, type => type == OpusEntry);
         OpusHead head = OpusHead.Parse(ReadDops(track.Entry));
         long[] starts = new long[track.Offsets.Length + 1];
-        for (int i = 0; i < track.Durations.Length; i++) starts[i + 1] = starts[i] + Scale(track.Durations[i], track.MediaTimescale);
+        Span<byte> toc = stackalloc byte[2];
+        for (int i = 0; i < track.Durations.Length; i++)
+        {
+            long frames = Scale(track.Durations[i], track.MediaTimescale);
+            if (frames == 0 && track.Sizes[i] > 0)
+            {
+                // A fragment sample with no duration anywhere (trun, tfhd, trex): the packet's TOC and frame count say how long it is.
+                stream.Seek(track.Offsets[i], SeekOrigin.Begin);
+                int read = stream.ReadAtLeast(toc[..Math.Min(2, track.Sizes[i])], 1, throwOnEndOfStream: false);
+                frames = Math.Max(0, OpusDecoder.PacketSamples(toc[..read]));
+            }
+            starts[i + 1] = starts[i] + frames;
+        }
         long mediaEnd = starts[^1];
 
         long start = head.PreSkip, length = mediaEnd - head.PreSkip;

@@ -20,6 +20,8 @@ public class Mp4OpusTests
     [TestCase("xiph-containers/opus_mono.mp4", "opus/silk_mono_nb.opus")]
     [TestCase("xiph-containers/opus_6ch.mp4", "opus-surround/surround_6ch.opus")]
     [TestCase("xiph-containers/opus_long.mp4", "opus/long_48k.opus")]
+    [TestCase("xiph-containers/opus_long_frag.mp4", "opus/long_48k.opus")]
+    [TestCase("xiph-containers/opus_6ch_frag.mp4", "opus-surround/surround_6ch.opus")]
     public void Decode_MatchesTheOggFileExactly(string mp4, string ogg)
     {
         using OggOpusDecoder reference = OggOpusDecoder.Open(File.OpenRead(Fixture(ogg)));
@@ -30,10 +32,11 @@ public class Mp4OpusTests
         Assert.That(DecodeAll(decoder, 777), Is.EqualTo(expected));
     }
 
-    [Test]
-    public void Seek_LandsCloseToPlayingThrough()
+    [TestCase("xiph-containers/opus_long.mp4")]
+    [TestCase("xiph-containers/opus_long_frag.mp4")]
+    public void Seek_LandsCloseToPlayingThrough(string file)
     {
-        using IAudioDecoder decoder = Mp4OpusDecoder.Open(File.OpenRead(Fixture("xiph-containers/opus_long.mp4")));
+        using IAudioDecoder decoder = Mp4OpusDecoder.Open(File.OpenRead(Fixture(file)));
         float[] all = DecodeAll(decoder);
         int frames = all.Length / 2;
         Assert.That(frames, Is.EqualTo(decoder.TotalFrames).And.GreaterThan(600_000));
@@ -50,6 +53,29 @@ public class Mp4OpusTests
         }
         Assert.That(decoder.Seek(frames), Is.True);
         Assert.That(decoder.Read(block, 700), Is.Zero);
+    }
+
+    [Test]
+    public void FragmentSamplesWithoutDurations_AreMeasuredFromTheirPackets()
+    {
+        // FFmpeg puts the fragments' sample duration in each 'tfhd' (flags 0x08, right after track_ID; 'trex' holds 0). Zeroing it leaves the
+        // samples without a duration anywhere, so the decoder has to read each packet's TOC: the audio must not change. Only the end trim is
+        // lost, since FFmpeg writes it as the last sample's shortened duration: the last packet then plays whole.
+        byte[] file = File.ReadAllBytes(Fixture("xiph-containers/opus_6ch_frag.mp4"));
+        int patched = 0;
+        for (int at = file.AsSpan().IndexOf("tfhd"u8); at >= 0; at = file.AsSpan(at + 4).IndexOf("tfhd"u8) is var next and >= 0 ? at + 4 + next : -1)
+        {
+            Assert.That(file[at + 7] & 0x0B, Is.EqualTo(0x08), "tfhd flags");
+            file.AsSpan(at + 12, 4).Clear();
+            patched++;
+        }
+        Assert.That(patched, Is.GreaterThan(1));
+        using OggOpusDecoder reference = OggOpusDecoder.Open(File.OpenRead(Fixture("opus-surround/surround_6ch.opus")));
+        using IAudioDecoder decoder = Mp4OpusDecoder.Open(new MemoryStream(file));
+
+        float[] expected = DecodeAll(reference);
+        Assert.That(decoder.TotalFrames - reference.TotalFrames, Is.InRange(1, 959));
+        Assert.That(DecodeAll(decoder).AsSpan(0, expected.Length).ToArray(), Is.EqualTo(expected));
     }
 
     [Test]

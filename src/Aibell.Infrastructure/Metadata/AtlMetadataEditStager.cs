@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Track = ATL.Track;
 using Aibell.Application.Library;
+using Aibell.Audio.Matroska;
 using Aibell.Domain.Media;
 
 namespace Aibell.Infrastructure.Metadata;
@@ -9,7 +10,7 @@ namespace Aibell.Infrastructure.Metadata;
 public sealed class AtlMetadataEditStager : IMetadataEditStager
 {
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".flac", ".m4a", ".m4b", ".ogg", ".opus", ".mp3", ".wav" };
+        { ".flac", ".m4a", ".m4b", ".ogg", ".opus", ".mp3", ".wav", ".mka", ".webm" };
     private readonly Action<string, string, MetadataEdit, CancellationToken> write;
 
     public AtlMetadataEditStager() : this(WriteAndValidate) { }
@@ -96,6 +97,11 @@ public sealed class AtlMetadataEditStager : IMetadataEditStager
     private static void WriteAndValidate(string path, string extension, MetadataEdit edit, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (TrackFileEdit.IsMatroska(extension))
+        {
+            WriteMatroska(path, edit, cancellationToken);
+            return;
+        }
         using FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         MpegAudioData? originalAudio = extension == ".mp3" ? MpegAudioData.Read(stream, cancellationToken) : null;
         RiffWaveInfo? originalWave = extension == ".wav" ? RiffWaveInfo.Read(stream, cancellationToken) : null;
@@ -252,6 +258,46 @@ public sealed class AtlMetadataEditStager : IMetadataEditStager
                     .All(field => field.Value.Trim() == requested.Trim()), label);
         }
         Require(read.EmbeddedPictures.Select(picture => Convert.ToHexString(SHA256.HashData(picture.PictureData))).SequenceEqual(pictures), "artwork");
+
+        static void Require(bool matches, string field)
+        {
+            if (!matches) throw new InvalidDataException($"The staged metadata failed validation for {field}.");
+        }
+    }
+
+    // ATL reads and writes no Matroska tags: Aibell's own writer changes the main fields, and the file is read back through the Matroska reader.
+    private static void WriteMatroska(string path, MetadataEdit edit, CancellationToken cancellationToken)
+    {
+        MatroskaTags before;
+        using (FileStream input = File.OpenRead(path)) before = MatroskaTags.Read(input);
+        if (before.Duration <= TimeSpan.Zero) throw new InvalidDataException("The source contains no readable audio.");
+        cancellationToken.ThrowIfCancellationRequested();
+        using (FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            MatroskaTagWriter.Write(stream, new MatroskaTagEdit(edit.Title, edit.Artist, edit.Album, edit.AlbumArtist, edit.Genre, edit.Composer,
+                edit.Comment, edit.Year, edit.TrackNumber, edit.DiscNumber));
+            stream.Flush(flushToDisk: true);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        MatroskaTags after;
+        using (FileStream verification = File.OpenRead(path)) after = MatroskaTags.Read(verification);
+        // A cleared field may show a value from elsewhere in the file (the segment title, an album-level tag), so only set values are compared.
+        static bool Text(string? read, string? requested, string? original) =>
+            requested is null ? read == original : requested.Trim().Length == 0 || read == requested.Trim();
+        static bool Number(int read, int? requested, int original) => requested is null ? read == original : requested == 0 || read == requested;
+        Require(Text(after.Title, edit.Title, before.Title), "title");
+        Require(Text(after.Artist, edit.Artist, before.Artist), "artist");
+        Require(Text(after.Album, edit.Album, before.Album), "album");
+        Require(Text(after.AlbumArtist, edit.AlbumArtist, before.AlbumArtist), "AlbumArtist");
+        Require(Text(after.Genre, edit.Genre, before.Genre), "genre");
+        Require(Text(after.Composer, edit.Composer, before.Composer), "Composer");
+        Require(Text(after.Comment, edit.Comment, before.Comment), "comment");
+        Require(Number(after.Year, edit.Year, before.Year), "year");
+        Require(Number(after.TrackNumber, edit.TrackNumber, before.TrackNumber), "track number");
+        Require(Number(after.DiscNumber, edit.DiscNumber, before.DiscNumber), "DiscNumber");
+        Require(after.Duration == before.Duration, "duration");
+        Require(after.SampleRate == before.SampleRate, "sample rate");
+        Require(after.Channels == before.Channels, "channels");
 
         static void Require(bool matches, string field)
         {

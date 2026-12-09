@@ -43,6 +43,18 @@ internal sealed class MatroskaBuilder
 
     public int Channels { get; init; }
 
+    /// <summary>Writes the Tags before the clusters (after the track list) instead of at the end, followed by a Void of <see cref="VoidAfterTags"/> bytes.</summary>
+    public bool TagsFirst { get; init; }
+
+    public int VoidAfterTags { get; init; }
+
+    /// <summary>Starts the segment with a SeekHead pointing at the Tags (and at the Info when <see cref="SeekHeadOmitsTags"/>), followed by a Void.</summary>
+    public bool WithSeekHead { get; init; }
+
+    public bool SeekHeadOmitsTags { get; init; }
+
+    public int VoidAfterSeekHead { get; init; }
+
     /// <summary>The audio track's TrackUID.</summary>
     public long TrackUid { get; init; } = 77;
 
@@ -51,7 +63,8 @@ internal sealed class MatroskaBuilder
         List<byte> file = [];
         file.AddRange(Element(0x1A45DFA3, Element(0x4286, [1]), Element(0x4282, System.Text.Encoding.ASCII.GetBytes(DocType)), Element(0x4287, [4])));
         List<byte> segment = [];
-        segment.AddRange(Element(0x1549A966, Element(0x2AD7B1, [0x0F, 0x42, 0x40]), SegmentTitle is null ? [] : Element(0x7BA9, System.Text.Encoding.UTF8.GetBytes(SegmentTitle))));
+        List<byte> head = [];
+        head.AddRange(Element(0x1549A966, Element(0x2AD7B1, [0x0F, 0x42, 0x40]), SegmentTitle is null ? [] : Element(0x7BA9, System.Text.Encoding.UTF8.GetBytes(SegmentTitle))));
         List<byte[]> track = [Element(0xD7, [1]), Element(0x73C5, BigEndian(TrackUid)), Element(0x83, [2]), Element(0x86, System.Text.Encoding.ASCII.GetBytes(CodecId)), Element(0x63A2, CodecPrivate)];
         if (SamplingFrequency != 0 || Channels != 0)
         {
@@ -64,7 +77,7 @@ internal sealed class MatroskaBuilder
         if (CodecDelay != 0) track.Add(Element(0x56AA, BigEndian(CodecDelay)));
         if (StrippedPrefix.Length > 0) track.Add(Element(0x6D80, Element(0x6240, Element(0x5034, Element(0x4254, [3]), Element(0x4255, StrippedPrefix)))));
         if (Encrypted) track.Add(Element(0x6D80, Element(0x6240, Element(0x5035, Element(0x47E1, [5])))));
-        segment.AddRange(Element(0x1654AE6B, Element(0xAE, [.. track.SelectMany(t => t)])));
+        head.AddRange(Element(0x1654AE6B, Element(0xAE, [.. track.SelectMany(t => t)])));
 
         List<byte[]> frames = [.. Frames.Select(f => f.AsSpan().StartsWith(StrippedPrefix) ? f[StrippedPrefix.Length..] : throw new ArgumentException("A frame lacks the prefix."))];
         for (int first = 0; first < frames.Count; first += 20)
@@ -104,7 +117,24 @@ internal sealed class MatroskaBuilder
                 tag.AddRange(Element(0x67C8, Element(0x45A3, System.Text.Encoding.UTF8.GetBytes(name)), Element(0x4487, System.Text.Encoding.UTF8.GetBytes(value))));
             tags.AddRange(Element(0x7373, [.. tag]));
         }
-        segment.AddRange(Element(0x1254C367, [.. tags]));
+        byte[] tagsElement = Element(0x1254C367, [.. tags]);
+        byte[] voidAfterTags = VoidAfterTags == 0 ? [] : [0xEC, 0x01, .. BigEndian(VoidAfterTags - 9)[1..], .. new byte[VoidAfterTags - 9]];
+        List<byte> body = [.. head];
+        if (TagsFirst) body.AddRange([.. tagsElement, .. voidAfterTags]);
+        body.AddRange(segment);
+        if (!TagsFirst) body.AddRange(tagsElement);
+        if (WithSeekHead)
+        {
+            byte[] SeekHead(long tagsAt) => Element(0x114D9B74, SeekHeadOmitsTags
+                ? Element(0x4DBB, Element(0x53AB, [0x15, 0x49, 0xA9, 0x66]), Element(0x53AC, BigEndian(0)))
+                : Element(0x4DBB, Element(0x53AB, [0x12, 0x54, 0xC3, 0x67]), Element(0x53AC, BigEndian(tagsAt))));
+            byte[] voidAfterHead = VoidAfterSeekHead == 0 ? [] : [0xEC, 0x01, .. BigEndian(VoidAfterSeekHead - 9)[1..], .. new byte[VoidAfterSeekHead - 9]];
+            int prefix = SeekHead(0).Length + voidAfterHead.Length;
+            long tagsAt = prefix + (TagsFirst ? head.Count : head.Count + segment.Count);
+            // The Info is right after the SeekHead and its Void.
+            body.InsertRange(0, [.. SeekHead(tagsAt), .. voidAfterHead]);
+        }
+        segment = body;
         file.AddRange(UnknownSizes ? [.. Id(0x18538067), .. UnknownSize, .. segment] : Element(0x18538067, [.. segment]));
         return [.. file];
     }

@@ -59,7 +59,8 @@ public sealed class TrackPropertiesDialog : Window, IDisposable
     public TrackPropertiesDialog(TrackPropertiesData data, Func<TrackMetadata, bool, ArtworkChange?, CancellationToken, Task> save,
         Func<CancellationToken, Task>? restore = null, Func<Window, CancellationToken, Task<bool>>? manageBackups = null, bool enableArtworkEditing = true)
     {
-        supportsArtworkSave = enableArtworkEditing && !Path.GetExtension(data.Track.Location.LocalPath).Equals(".wav", StringComparison.OrdinalIgnoreCase);
+        string extension = Path.GetExtension(data.Track.Location.LocalPath);
+        supportsArtworkSave = enableArtworkEditing && !extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) && !TrackFileEdit.IsMatroska(extension);
         this.data = data;
         initial = data.Metadata;
         this.save = save;
@@ -219,7 +220,7 @@ public sealed class TrackPropertiesDialog : Window, IDisposable
         void UpdateDestinationHint() => destinationHint.Text = destination.SelectedIndex == 1
             ? Path.GetExtension(data.Track.Location.LocalPath).Equals(".wav", StringComparison.OrdinalIgnoreCase)
                 ? Loc.Get("Meta.HintWav")
-                : Loc.Get("Meta.HintFile")
+                : TrackFileEdit.IsMatroska(Path.GetExtension(data.Track.Location.LocalPath)) ? Loc.Get("Meta.HintMatroska") : Loc.Get("Meta.HintFile")
             : Loc.Get("Meta.HintLibrary");
         messages.Children.Add(destinationHint);
         destination.ItemsSource = new[] { new ComboBoxItem { Content = Loc.Get("Meta.LibraryOnly") },

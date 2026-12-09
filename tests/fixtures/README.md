@@ -64,3 +64,10 @@ Standard conformance fixtures of Annex B of the "Windows Media Audio bitstream s
 packets in RIFF/WAVE and in ASF with the measured PCM. The reservoir and variable block sizes are covered by synthetic streams built in
 `ReservoirTests`; for real encoder output, point `AIBELL_WMA_COMPARE_DIR` at a folder of `name.wma` files with `name.f32` reference decodes
 (for example `ffmpeg -i name.wma -f f32le name.f32`) and run `ReferenceComparisonTests`. Such files stay out of the repository.
+
+## Opus and Vorbis outside Ogg
+
+`xiph-containers/` holds Ogg Opus and Ogg Vorbis fixtures from `opus/`, `opus-surround/` and `vorbis/` remuxed unchanged by FFmpeg into WebM,
+Matroska audio and MP4 (`generate-xiph-containers.sh`). The packets are the Ogg files' own, so the Matroska and MP4 decoders must give exactly
+what the Ogg decoders give. Shapes FFmpeg does not write (laced blocks, BlockGroups, unknown sizes, header stripping, encryption) are built
+from the same frames by the Matroska test project's `MatroskaBuilder`.

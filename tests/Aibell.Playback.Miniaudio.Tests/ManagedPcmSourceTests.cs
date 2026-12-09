@@ -93,6 +93,22 @@ public sealed class ManagedPcmSourceTests
         Assert.That(DrainAll(managed).Length / 2, Is.InRange(14000 - 400, 14000 + 400));
     }
 
+    [TestCase("xiph-containers/opus_stereo.webm")]
+    [TestCase("xiph-containers/opus_6ch.mka")]
+    [TestCase("xiph-containers/vorbis_stereo.mka")]
+    [TestCase("xiph-containers/opus_stereo.mp4")]
+    [TestCase("xiph-containers/opus_mono.mp4")]
+    public void OpusAndVorbisOutsideOgg_PlayAndSeek(string fixture)
+    {
+        using ManagedPcmSource managed = OpenManaged(fixture, 48000);
+        float[] pcm = DrainAll(managed);
+
+        Assert.That(pcm.Length / 2, Is.GreaterThan(10000));
+        Assert.That(pcm.Max(), Is.GreaterThan(0.05f));
+        Assert.That(managed.Seek(5000), Is.True);
+        Assert.That(DrainAll(managed).Length / 2, Is.InRange(pcm.Length / 2 - 5000 - 400, pcm.Length / 2 - 5000 + 400));
+    }
+
     [Test]
     public void AnAppleLosslessFile_PlaysBitForBit()
     {

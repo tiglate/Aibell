@@ -34,6 +34,10 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
     // MP4 audio files: the managed decoders read them on every system; Media Foundation is the Windows fallback (and the default engine's first choice there).
     private static readonly HashSet<string> Mp4Extensions = new(StringComparer.OrdinalIgnoreCase) { ".m4a", ".m4b", ".mp4", ".3gp", ".3g2" };
 
+    // Matroska and WebM audio: the managed decoders play Opus and Vorbis in them on every engine setting; on Windows, Media Foundation is tried for
+    // the other codecs.
+    private static readonly HashSet<string> MatroskaExtensions = new(StringComparer.OrdinalIgnoreCase) { ".mka", ".webm" };
+
     // Windows Media Audio in ASF: the managed decoder reads WMA 1 to 9 Standard on every system; Media Foundation is the Windows fallback (for
     // WMA Professional, Lossless, Voice and protected files) and the default engine's first choice there.
     private static readonly HashSet<string> WmaExtensions = new(StringComparer.OrdinalIgnoreCase) { ".wma" };
@@ -103,7 +107,7 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
     private IPcmSource? OpenDecoder(Stream stream, string extension, bool managedFirst, uint sampleRate)
     {
         bool midi = MidiExtensions.Contains(extension);
-        if (managedCodecs || managedFirst || midi || SpcExtensions.Contains(extension) || AiffExtensions.Contains(extension))
+        if (managedCodecs || managedFirst || midi || SpcExtensions.Contains(extension) || AiffExtensions.Contains(extension) || MatroskaExtensions.Contains(extension))
         {
             IPcmSource? managed = ManagedPcmSource.TryOpen(stream, sampleRate, midi ? soundFont.Value : null);
             if (managed is not null) return managed;

@@ -1,6 +1,6 @@
 namespace Aibell.Audio;
 
-public enum AudioContainer { Unknown, Wav, Aiff, Flac, OggVorbis, OggOpus, OggFlac, OggOther, Mp4, Midi, Spc, Asf }
+public enum AudioContainer { Unknown, Wav, Aiff, Flac, OggVorbis, OggOpus, OggFlac, OggOther, Mp4, Midi, Spc, Asf, Matroska }
 
 /// <summary>Recognizes the managed decoders' formats from their first bytes.</summary>
 public static class AudioSniffer
@@ -34,6 +34,8 @@ public static class AudioSniffer
         if (head.Length >= 4 && head[..4].SequenceEqual("OggS"u8)) return DetectOgg(head);
         if (head.Length >= 12 && head.Slice(4, 4).SequenceEqual("ftyp"u8)) return AudioContainer.Mp4;
         if (head.Length >= 16 && head[..16].SequenceEqual(AsfHeaderGuid)) return AudioContainer.Asf;
+        // The EBML header element ID, which starts every Matroska and WebM file.
+        if (head.Length >= 4 && head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3) return AudioContainer.Matroska;
         return AudioContainer.Unknown;
     }
 

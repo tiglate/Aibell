@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Aibell.Audio.Vorbis.Tests" />
+    <InternalsVisibleTo Include="Aibell.Audio.Matroska" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Aibell.Audio.Core/Aibell.Audio.Core.csproj" />

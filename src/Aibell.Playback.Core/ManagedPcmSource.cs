@@ -3,6 +3,7 @@ using Aibell.Audio.Aac;
 using Aibell.Audio.Aiff;
 using Aibell.Audio.Alac;
 using Aibell.Audio.Flac;
+using Aibell.Audio.Matroska;
 using Aibell.Audio.Midi;
 using Aibell.Audio.Mp3;
 using Aibell.Audio.Opus;
@@ -87,6 +88,7 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Midi => MidiDecoder.Open(stream, (int)outputRate, soundFont),
                 AudioContainer.Spc => SpcDecoder.Open(stream),
                 AudioContainer.Asf => WmaDecoder.Open(stream),
+                AudioContainer.Matroska => MatroskaDecoder.Open(stream),
                 AudioContainer.Unknown when Mp3Decoder.StartsWithFrame(head[..filled]) => Mp3Decoder.Open(stream),
                 _ => null
             };
@@ -100,7 +102,8 @@ internal sealed class ManagedPcmSource : IPcmSource
         }
     }
 
-    // Apple Lossless first; a file without an ALAC track may hold AAC. The failed attempt moved the stream, so it is rewound for the second.
+    // Apple Lossless first; a file without an ALAC track may hold AAC, and one without either may hold Opus. A failed attempt moves the stream,
+    // so it is rewound for the next.
     private static IAudioDecoder OpenMp4(Stream stream, long audioStart)
     {
         try
@@ -110,7 +113,15 @@ internal sealed class ManagedPcmSource : IPcmSource
         catch (NotSupportedException)
         {
             stream.Seek(audioStart, SeekOrigin.Begin);
+        }
+        try
+        {
             return Mp4AacDecoder.Open(stream);
+        }
+        catch (NotSupportedException)
+        {
+            stream.Seek(audioStart, SeekOrigin.Begin);
+            return Mp4OpusDecoder.Open(stream);
         }
     }
 

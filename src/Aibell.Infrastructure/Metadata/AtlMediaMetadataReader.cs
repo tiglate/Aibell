@@ -63,7 +63,7 @@ public sealed class AtlMediaMetadataReader : IMediaMetadataReader
             (int)Math.Round(Math.Clamp(track.Popularity ?? 0, 0, 1) * 5),
             mpeg?.BitRate ?? Math.Max(0, (int)Math.Round(Convert.ToDouble(track.Bitrate, CultureInfo.InvariantCulture))),
             Math.Max(0, Convert.ToDouble(track.BPM, CultureInfo.InvariantCulture)),
-            Math.Max(0, track.ChannelsArrangement.NbChannels),
+            Math.Max(0, track.ChannelsArrangement?.NbChannels ?? 0),
             EmptyToNull(track.Comment),
             EmptyToNull(track.Composer),
             file.LastWriteTimeUtc,

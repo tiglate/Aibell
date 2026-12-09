@@ -1,13 +1,19 @@
+using Aibell.Audio.Aac;
+using Aibell.Audio.Flac;
+using Aibell.Audio.Mp3;
 using Aibell.Audio.Opus;
 using Aibell.Audio.Vorbis;
 
 namespace Aibell.Audio.Matroska;
 
 /// <summary>
-/// Plays the first Opus or Vorbis audio track of a Matroska (.mka, .mkv) or WebM file, from the Matroska codec mappings: A_OPUS carries the Ogg Opus
-/// identification header as its private data (its pre-skip is dropped, which CodecDelay restates), A_VORBIS the three Vorbis headers Xiph-laced.
-/// The DiscardPadding of the last block trims the end, as the granule position does in Ogg. Output is in the WAVE channel order; Opus at 48 kHz,
-/// Vorbis at its own rate. Seeking is exact for Vorbis and decodes 160 ms of pre-roll for Opus. The file is scanned once when it is opened.
+/// Plays the first audio track of a Matroska (.mka, .mkv) or WebM file that has a codec this player knows, from the Matroska codec mappings:
+/// A_OPUS carries the Ogg Opus identification header as its private data (its pre-skip is dropped, which CodecDelay restates), A_VORBIS the three
+/// Vorbis headers Xiph-laced, A_AAC the AudioSpecificConfig (the legacy A_AAC/MPEG2/... and A_AAC/MPEG4/... IDs have it rebuilt from the ID and
+/// the Audio element), A_FLAC the "fLaC" marker and the metadata blocks; A_MPEG/L1 to L3 frames are MPEG audio frames, and A_PCM/INT/LIT,
+/// A_PCM/INT/BIG and A_PCM/FLOAT/IEEE are PCM with the Audio element's rate, channels and bit depth. CodecDelay trims the start and the
+/// DiscardPadding of the last block the end, as the granule position does in Ogg. Output is in the WAVE channel order. Seeking is exact (Opus
+/// decodes 160 ms of pre-roll). The file is scanned once when it is opened.
 /// </summary>
 public static class MatroskaDecoder
 {
@@ -15,14 +21,109 @@ public static class MatroskaDecoder
     public static bool Sniff(ReadOnlySpan<byte> head) => MatroskaTrack.Sniff(head);
 
     /// <summary>
-    /// Opens a Matroska or WebM file (seekable, positioned at its start). Throws <see cref="NotSupportedException"/> when it holds no Opus or Vorbis
-    /// track and <see cref="InvalidDataException"/> when it is damaged.
+    /// Opens a Matroska or WebM file (seekable, positioned at its start). Throws <see cref="NotSupportedException"/> when it holds no track this
+    /// player can decode and <see cref="InvalidDataException"/> when it is damaged.
     /// </summary>
     public static IAudioDecoder Open(Stream stream)
     {
         MatroskaTrack track = MatroskaTrack.Read(stream);
         long[] offsets = [.. track.Offsets];
         int[] sizes = [.. track.Sizes];
+        string id = track.CodecId;
+        if (id == "A_AAC" || id.StartsWith("A_AAC/", StringComparison.Ordinal))
+        {
+            if (track.Prefix.Length > 0) throw new NotSupportedException("Header-stripped Matroska AAC is not supported.");
+            byte[] config = track.Private.Length >= 2 ? track.Private : LegacyAacConfig(track);
+            return Mp4AacDecoder.Open(stream, config, offsets, sizes, track.CodecDelayNanoseconds, track.EndPaddingNanoseconds, 1_000_000_000);
+        }
+        if (id == "A_FLAC")
+        {
+            if (track.Private.Length < 4 || !FlacDecoder.Sniff(track.Private)) throw new InvalidDataException("The Matroska FLAC track has no FLAC headers.");
+            return Trim(FlacDecoder.Open(new MatroskaFrameStream(stream, track.Private, track.Prefix, offsets, sizes)), track);
+        }
+        if (id.StartsWith("A_MPEG/", StringComparison.Ordinal))
+            return Trim(Mp3Decoder.Open(new MatroskaFrameStream(stream, [], track.Prefix, offsets, sizes)), track);
+        if (id.StartsWith("A_PCM/", StringComparison.Ordinal)) return OpenPcm(stream, track, offsets, sizes);
+        return OpenXiph(stream, track, offsets, sizes);
+    }
+
+    private static PacketTrackDecoder OpenPcm(Stream stream, MatroskaTrack track, long[] offsets, int[] sizes)
+    {
+        int maxBytes = track.Prefix.Length + (sizes.Length == 0 ? 0 : sizes.Max());
+        PcmPacketCodec pcm = new(track.CodecId, (int)Math.Round(track.SampleRate), track.Channels, track.BitDepth, maxBytes);
+        long[] starts = new long[offsets.Length + 1];
+        for (int i = 0; i < sizes.Length; i++) starts[i + 1] = starts[i] + pcm.Frames(track.Prefix.Length + sizes[i]);
+        long delay = Frames(track.CodecDelayNanoseconds, pcm.SampleRate), padding = Frames(track.EndPaddingNanoseconds, pcm.SampleRate);
+        return new PacketTrackDecoder(stream, pcm, offsets, sizes, starts, delay, starts[^1] - delay - padding, track.Prefix.Length == 0 ? null : track.Prefix);
+    }
+
+    // CodecDelay and DiscardPadding on a decoder of the elementary stream (which seeks exactly).
+    private static IAudioDecoder Trim(IAudioDecoder decoder, MatroskaTrack track)
+    {
+        long delay = Frames(track.CodecDelayNanoseconds, decoder.SampleRate), padding = Frames(track.EndPaddingNanoseconds, decoder.SampleRate);
+        if (delay <= 0 && padding <= 0) return decoder;
+        if (decoder.TotalFrames < 0) return delay <= 0 ? decoder : new TrimmedDecoder(decoder, delay, long.MaxValue);
+        return new TrimmedDecoder(decoder, Math.Min(delay, decoder.TotalFrames), decoder.TotalFrames - delay - padding);
+    }
+
+    private static long Frames(long nanoseconds, int rate) => nanoseconds <= 0 ? 0 : (long)Math.Round(nanoseconds * (double)rate / 1e9, MidpointRounding.ToEven);
+
+    private static readonly int[] AacRates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+
+    /// <summary>
+    /// The AudioSpecificConfig (ISO/IEC 14496-3 1.6.2.1) of a legacy AAC codec ID without private data: the object type from the ID (MAIN 1, LC 2,
+    /// SSR 3, LTP 4), the Audio element's rate and channels, and for an ID ending in /SBR an explicit SBR configuration (object type 5) whose
+    /// extension rate is OutputSamplingFrequency (twice the core rate when it is not given).
+    /// </summary>
+    internal static byte[] LegacyAacConfig(MatroskaTrack track)
+    {
+        string[] parts = track.CodecId.Split('/');
+        if (parts.Length < 3 || parts[1] is not ("MPEG2" or "MPEG4")) throw new NotSupportedException($"The Matroska codec {track.CodecId} is not supported.");
+        int objectType = parts[2] switch
+        {
+            "MAIN" => 1,
+            "LC" => 2,
+            "SSR" => 3,
+            "LTP" => 4,
+            _ => throw new NotSupportedException($"The Matroska codec {track.CodecId} is not supported.")
+        };
+        bool sbr = parts.Length > 3 && parts[3] == "SBR";
+        int core = (int)Math.Round(track.SampleRate);
+        int output = (int)Math.Round(track.OutputSampleRate);
+        if (sbr && output <= core) output = core * 2;
+        int channels = track.Channels == 8 ? 7 : track.Channels;
+        if (channels is < 1 or > 7) throw new NotSupportedException("The Matroska AAC track has no channel configuration.");
+        ulong bits = 0;
+        int count = 0;
+        void Put(int value, int width)
+        {
+            bits = bits << width | (uint)value;
+            count += width;
+        }
+        Put(sbr ? 5 : objectType, 5);
+        Put(RateIndex(core), 4);
+        Put(channels, 4);
+        if (sbr)
+        {
+            Put(RateIndex(output), 4);
+            Put(objectType, 5);
+        }
+        Put(0, 3); // GASpecificConfig: 1024-sample frames, no core coder, no extension.
+        int length = (count + 7) / 8;
+        bits <<= length * 8 - count;
+        byte[] config = new byte[length];
+        for (int i = 0; i < length; i++) config[i] = (byte)(bits >> (8 * (length - 1 - i)));
+        return config;
+    }
+
+    private static int RateIndex(int rate)
+    {
+        int index = Array.IndexOf(AacRates, rate);
+        return index >= 0 ? index : throw new NotSupportedException($"A legacy Matroska AAC track at {rate} Hz is not supported.");
+    }
+
+    private static PacketTrackDecoder OpenXiph(Stream stream, MatroskaTrack track, long[] offsets, int[] sizes)
+    {
         long[] starts = new long[offsets.Length + 1];
         IPacketCodec codec;
         long presentStart = 0;

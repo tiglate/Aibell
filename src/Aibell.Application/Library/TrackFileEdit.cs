@@ -28,8 +28,19 @@ public static class TrackFileEdit
         return patch == new MetadataEdit() ? null : patch;
     }
 
+    /// <summary>Matroska audio and WebM: their tags are written by Aibell's own writer, which knows the library's main fields only.</summary>
+    public static bool IsMatroska(string extension) =>
+        extension.Equals(".mka", StringComparison.OrdinalIgnoreCase) || extension.Equals(".webm", StringComparison.OrdinalIgnoreCase);
+
     public static void ValidateFormat(MetadataEdit edit, string extension)
     {
+        if (IsMatroska(extension))
+        {
+            MetadataEdit main = new(Title: edit.Title, Artist: edit.Artist, Album: edit.Album, AlbumArtist: edit.AlbumArtist, Genre: edit.Genre,
+                Composer: edit.Composer, Year: edit.Year, TrackNumber: edit.TrackNumber, DiscNumber: edit.DiscNumber, Comment: edit.Comment);
+            if (edit != main)
+                throw new NotSupportedException("Matroska file edits support title, artist, album, album artist, genre, composer, year, track and disc number and comment only. Choose Library for other changes.");
+        }
         if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
         {
             MetadataEdit basic = new(Title: edit.Title, Artist: edit.Artist, Album: edit.Album,
@@ -54,6 +65,20 @@ public static class TrackFileEdit
                 Genre = restored.Genre,
                 Year = restored.Year,
                 TrackNumber = restored.TrackNumber,
+                Comment = restored.Comment
+            };
+        if (IsMatroska(extension))
+            return library with
+            {
+                Title = restored.Title,
+                Artist = restored.Artist,
+                Album = restored.Album,
+                AlbumArtist = restored.AlbumArtist,
+                Genre = restored.Genre,
+                Composer = restored.Composer,
+                Year = restored.Year,
+                TrackNumber = restored.TrackNumber,
+                DiscNumber = restored.DiscNumber,
                 Comment = restored.Comment
             };
         TrackMetadata result = restored with { Rating = library.Rating };

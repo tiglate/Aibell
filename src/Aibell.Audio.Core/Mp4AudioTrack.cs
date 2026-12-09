@@ -156,12 +156,6 @@ public sealed class Mp4AudioTrack
         if (Find(table, "stsd") is not { } stsd || stsd.End - stsd.Start < 8) return null;
         var entries = Children(movie, stsd.Start + 8, stsd.End);
         if (entries.Count == 0 || !accept(entries[0].Type)) return null;
-        var entry = entries[0];
-        foreach (var other in entries.Skip(1))
-        {
-            if (other.Type != entry.Type || !movie.AsSpan(other.Start, other.End - other.Start).SequenceEqual(movie.AsSpan(entry.Start, entry.End - entry.Start)))
-                throw new NotSupportedException("The MP4 track switches between different audio configurations.");
-        }
         if (Find(mdiaChildren, "mdhd") is not { } mdhd) throw new InvalidDataException("The audio track has no media header.");
         uint mediaTimescale = ReadTimescale(movie, mdhd);
         if (mediaTimescale == 0) throw new InvalidDataException("The audio track has no time scale.");
@@ -173,6 +167,7 @@ public sealed class Mp4AudioTrack
         long[] offsets = ReadOffsets(movie, stsc, chunks, wide, sizes, fileLength);
         if (offsets.Length < sizes.Length) sizes = sizes[..offsets.Length];
         long[] durations = ReadDurations(movie, stts, offsets.Length);
+        int[] descriptions = Mp4SampleDescriptions.FromChunks(movie.AsSpan(stsc.Start, stsc.End - stsc.Start), ChunkCount(movie, chunks), offsets.Length);
         if (Find(top, "mvex") is { } mvex && Find(trakChildren, "tkhd") is { } tkhd)
         {
             Mp4FragmentSamples fragments = new();
@@ -180,11 +175,25 @@ public sealed class Mp4AudioTrack
             offsets = [.. offsets, .. fragments.Offsets];
             sizes = [.. sizes, .. fragments.Sizes];
             durations = [.. durations, .. fragments.Durations];
+            descriptions = [.. descriptions, .. fragments.Descriptions];
         }
         if (offsets.Length == 0) throw new NotSupportedException("The audio track holds no samples.");
+        // The samples decode with one configuration: every entry they use must be the first one's bytes (entries nothing uses do not matter).
+        var entry = entries[Math.Min(descriptions[0], entries.Count) - 1];
+        foreach (int used in Mp4SampleDescriptions.Used(descriptions))
+        {
+            if (used > entries.Count) throw new InvalidDataException("An MP4 sample names a sample entry the track does not have.");
+            var other = entries[used - 1];
+            if (other.Type != entry.Type || !movie.AsSpan(other.Start, other.End - other.Start).SequenceEqual(movie.AsSpan(entry.Start, entry.End - entry.Start)))
+                throw new NotSupportedException("The MP4 track switches between different audio configurations.");
+        }
+        if (!accept(entry.Type)) return null;
         Mp4EditListEntry[] edits = ReadEdits(movie, trakChildren);
         return new Mp4AudioTrack(entry.Type, movie[entry.Start..entry.End], mediaTimescale, movieTimescale, offsets, sizes, durations, edits);
     }
+
+    private static long ChunkCount(byte[] movie, (uint Type, int Start, int End) chunks) =>
+        chunks.End - chunks.Start >= 8 ? BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(chunks.Start + 4)) : 0;
 
     // tkhd: version and flags, creation and modification times (4 or 8 bytes each), then track_ID.
     private static uint ReadTrackId(byte[] movie, (uint Type, int Start, int End) tkhd)

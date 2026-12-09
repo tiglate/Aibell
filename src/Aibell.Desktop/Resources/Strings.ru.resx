@@ -395,6 +395,7 @@
   <data name="Meta.HintFile" xml:space="preserve"><value>Записывает изменённые теги и обновляет медиатеку. Резервная копия исходного файла сохраняется. Оценки остаются в медиатеке.</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>Изменения сохраняются в вашей медиатеке. Теги аудиофайла остаются без изменений.</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV: только название, исполнитель, альбом, жанр, год, номер трека и комментарий. Резервная копия исходного файла сохраняется.</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: только название, исполнитель, альбом, исполнитель альбома, жанр, композитор, год, номер трека и диска и комментарий. Резервная копия исходного файла сохраняется.</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>Импортировано</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>Ключевые слова</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>Последнее воспроизведение</value></data>

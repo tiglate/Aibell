@@ -19,9 +19,22 @@ internal sealed class Mp4AacTrack
         Offsets = offsets;
         Sizes = sizes;
         Timing = timing;
+        Configs = [config];
     }
 
+    /// <summary>The configuration of the first packet.</summary>
     public AudioSpecificConfig Config { get; }
+
+    /// <summary>A track whose raw data blocks another container located (Matroska): the blocks, their configuration and their timing.</summary>
+    internal static Mp4AacTrack Create(AudioSpecificConfig config, long[] offsets, int[] sizes, Mp4Timing timing) => new(config, offsets, sizes, timing);
+
+    /// <summary>Every configuration the packets use (P14: a track may switch between sample entries); the first is <see cref="Config"/>.</summary>
+    public AudioSpecificConfig[] Configs { get; private init; }
+
+    /// <summary>For each packet, its configuration's index in <see cref="Configs"/>; null when there is one configuration.</summary>
+    public int[]? PacketConfigs { get; private init; }
+
+    public AudioSpecificConfig ConfigOf(int packet) => PacketConfigs is null ? Config : Configs[PacketConfigs[packet]];
 
     /// <summary>Absolute file offset of each raw data block.</summary>
     public long[] Offsets { get; }
@@ -150,8 +163,7 @@ internal sealed class Mp4AacTrack
         if (Find(table, "stsd") is not { } stsd) return null;
 
         List<byte[]?> descriptions = ReadSampleDescriptions(movie, stsd);
-        if (descriptions.Count == 0 || descriptions[0] is not { } ascBytes) return null;
-        AudioSpecificConfig config = AudioSpecificConfig.Parse(ascBytes, ascBytes.Length * 8);
+        if (descriptions.Count == 0 || descriptions[0] is null) return null;
         if (Find(mdiaChildren, "mdhd") is not { } mdhd) throw new InvalidDataException("The AAC track has no media header.");
         uint mediaTimescale = ReadTimescale(movie, mdhd);
         if (mediaTimescale == 0) throw new InvalidDataException("The AAC track has no time scale.");
@@ -161,11 +173,12 @@ internal sealed class Mp4AacTrack
         if (chunkBox is not { } chunks) throw new InvalidDataException("The AAC track has no chunk offsets.");
         bool wide = Find(table, "stco") is null;
 
-        CheckDescriptionSwitches(movie, stscBox, descriptions);
         int[] sizes = ReadSizes(movie, stszBox, fileLength);
         long[] offsets = ReadOffsets(movie, stscBox, chunks, wide, sizes, fileLength);
         int count = offsets.Length;
         if (count < sizes.Length) sizes = sizes[..count];
+        long chunkCount = chunks.End - chunks.Start >= 8 ? BinaryPrimitives.ReadUInt32BigEndian(movie.AsSpan(chunks.Start + 4)) : 0;
+        int[] packetDescriptions = Mp4SampleDescriptions.FromChunks(movie.AsSpan(stscBox.Start, stscBox.End - stscBox.Start), chunkCount, count);
         // Unfragmented: the time-to-sample table gives the timing, every run counted (also samples cut off by a short file).
         (long totalTicks, long uniformDelta) = ReadTicks(movie, sttsBox);
 
@@ -176,33 +189,46 @@ internal sealed class Mp4AacTrack
             fragments.Offsets.AddRange(offsets);
             fragments.Sizes.AddRange(sizes);
             fragments.Durations.AddRange(durations);
+            fragments.Descriptions.AddRange(packetDescriptions);
             Mp4Fragments.Read(stream, movie.AsSpan(mvex.Start, mvex.End - mvex.Start), ReadTrackId(movie, tkhd), fileLength, MaxPacketBytes, fragments);
             offsets = [.. fragments.Offsets];
             sizes = [.. fragments.Sizes];
+            packetDescriptions = [.. fragments.Descriptions];
             (totalTicks, uniformDelta) = Ticks(fragments.Durations);
         }
         if (offsets.Length == 0) throw new NotSupportedException("The AAC track holds no samples.");
 
         (Mp4Edit? edit, Mp4EditEntry[]? edits, bool unsupported) = ReadEditList(movie, trakChildren, movieTimescale);
         Mp4Gapless? gapless = ReadGapless(movie, trakChildren) ?? movieGapless;
-        return new Mp4AacTrack(config, offsets, sizes, new Mp4Timing(mediaTimescale, movieTimescale, totalTicks, uniformDelta, edit, gapless, edits, unsupported));
+        (AudioSpecificConfig[] configs, int[]? packetConfigs) = ReadConfigs(descriptions, packetDescriptions);
+        return new Mp4AacTrack(configs[0], offsets, sizes, new Mp4Timing(mediaTimescale, movieTimescale, totalTicks, uniformDelta, edit, gapless, edits, unsupported))
+        {
+            Configs = configs,
+            PacketConfigs = packetConfigs
+        };
     }
 
-    // P14: every sample description the chunks refer to must carry the same AAC configuration (byte-identical ASC) as the first; a track
-    // switching to a different one is refused rather than decoded with the wrong configuration.
-    private static void CheckDescriptionSwitches(byte[] movie, Box stsc, List<byte[]?> descriptions)
+    // P14: the configuration of every sample entry the packets use, the first packet's first; entries with byte-identical ASCs count as one. An
+    // entry that is not AAC is refused. Whether the configurations can share one output is the decoder's question.
+    private static (AudioSpecificConfig[] Configs, int[]? PacketConfigs) ReadConfigs(List<byte[]?> descriptions, int[] packetDescriptions)
     {
-        if (descriptions.Count < 2) return;
-        ReadOnlySpan<byte> map = movie.AsSpan(stsc.Start, stsc.End - stsc.Start);
-        if (map.Length < 8) return;
-        uint runs = BinaryPrimitives.ReadUInt32BigEndian(map[4..]);
-        for (int run = 0; run < runs && 8 + run * 12 + 12 <= map.Length; run++)
+        List<byte[]> distinct = [];
+        Dictionary<int, int> configOfDescription = [];
+        foreach (int used in Mp4SampleDescriptions.Used(packetDescriptions))
         {
-            uint index = BinaryPrimitives.ReadUInt32BigEndian(map[(16 + run * 12)..]);
-            if (index <= 1) continue;
-            if (index > descriptions.Count || descriptions[(int)index - 1] is not { } other || !other.AsSpan().SequenceEqual(descriptions[0]))
-                throw new NotSupportedException("The MP4 track switches between different audio configurations.");
+            if (used > descriptions.Count) throw new InvalidDataException("An MP4 sample names a sample entry the track does not have.");
+            if (descriptions[used - 1] is not { } asc) throw new NotSupportedException("The MP4 track switches between different audio configurations.");
+            int found = distinct.FindIndex(d => d.AsSpan().SequenceEqual(asc));
+            if (found < 0)
+            {
+                found = distinct.Count;
+                distinct.Add(asc);
+            }
+            configOfDescription[used] = found;
         }
+        if (distinct.Count == 0) distinct.Add(descriptions[0]!);
+        AudioSpecificConfig[] configs = [.. distinct.Select(asc => AudioSpecificConfig.Parse(asc, asc.Length * 8))];
+        return (configs, configs.Length == 1 ? null : [.. packetDescriptions.Select(d => configOfDescription[d])]);
     }
 
     // iTunSMPB (udta/meta/ilst/'----' named iTunSMPB): " 00000000 PPPPPPPP QQQQQQQQ LLLLLLLLLLLLLLLL ..." in hexadecimal: priming,

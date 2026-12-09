@@ -74,7 +74,7 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
 - Point Aibell at your music folders; it notices added, changed and removed files on its own.
 - Customize the track list: resize, reorder, hide and sort columns. Rate tracks; play counts are kept for you.
 - Playlists and smart playlists (rules like "rating above 3 and genre is Rock"), with M3U, M3U8 and PLS import and export.
-- Edit tags and cover art right from the app, with a backup you can restore. Album covers can be looked up online.
+- Edit tags and cover art right from the app, with a backup you can restore (Matroska and WebM files: the main fields, without cover art). Album covers can be looked up online.
 
 **Playback**
 
@@ -87,8 +87,8 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
 - **Lyrics:** a tab beside the queue shows the lyrics of the playing track, highlighting the current line when they are
   time-synced. You can search, edit and save them into the file. (Lyrics lookups are on by default and can be switched
   off in **Preferences → Online**.)
-- Formats: MP3, FLAC (also in Ogg), Ogg Vorbis, Opus, WAV, AIFF, AAC, Apple Lossless (M4A), DSD (`.dsf` and `.dff`, played as PCM at 1/32 of the DSD rate) and Windows Media Audio (WMA 1 to 9 Standard),
-  Opus and Vorbis also in WebM and Matroska audio (`.webm`, `.mka`) and Opus in MP4,
+- Formats: MP3, FLAC (also in Ogg), Ogg Vorbis, Opus, WAV, AIFF, AAC, Apple Lossless (M4A), DSD (`.dsf` and `.dff`, DST-compressed `.dff` included, played as PCM at 1/32 of the DSD rate) and Windows Media Audio (WMA 1 to 9 Standard),
+  Opus and Vorbis also in WebM, Opus in MP4, and Opus, Vorbis, AAC, FLAC, MP3 (and MP1/MP2) and PCM in Matroska audio (`.mka`),
   plus **MIDI** (with the built-in synthesizer or a SoundFont you provide, `.sf2` or `.sf3`) and **Super Nintendo music** (`.spc`
   files and `.rsn` archives). WMA Professional, Lossless and Voice and a few rarer encodings work through the VLC backend (or
   Windows' own codecs); copy-protected (DRM) WMA files cannot be played.

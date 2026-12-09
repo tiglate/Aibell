@@ -407,6 +407,7 @@
   <data name="Meta.HintFile" xml:space="preserve"><value>يكتب الوسوم المعدّلة ويحدّث المكتبة. تُحفظ نسخة احتياطية من الملف الأصلي. تبقى التقييمات في المكتبة.</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>تُحفظ التغييرات في مكتبتك. تبقى وسوم الملف الصوتي دون تغيير.</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV: العنوان والفنان والألبوم والنوع والسنة ورقم المقطع والتعليق فقط. تُحفظ نسخة احتياطية من الملف الأصلي.</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: العنوان والفنان والألبوم وفنان الألبوم والنوع والملحن والسنة ورقم المقطع والقرص والتعليق فقط. تُحفظ نسخة احتياطية من الملف الأصلي.</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>تاريخ الاستيراد</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>الكلمات المفتاحية</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>آخر تشغيل</value></data>

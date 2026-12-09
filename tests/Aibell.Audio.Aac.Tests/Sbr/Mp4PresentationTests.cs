@@ -240,6 +240,44 @@ public sealed class Mp4PresentationTests
     }
 
     [Test]
+    public void File_SwitchToAnotherEntryWithTheSameOutput_PlaysAcrossTheSwitch()
+    {
+        // LC at 44.1 kHz mono: the second entry adds an explicit "SBR absent" extension (different ASC bytes, the same core-only output).
+        List<byte[]> lc = HeStreams.Lc("rate_44100_mono");
+        int at = lc.Count / 2;
+        Assert.That(lc.Count - at, Is.GreaterThanOrEqualTo(3));
+        byte[] other = AacTestData.Pack([(2, 5), (4, 4), (1, 4), (0, 3), (0x2b7, 11), (5, 5), (0, 1)]);
+        byte[] single = new Mp4Builder { Frames = lc, MediaTimescale = 44100 }.Build();
+        byte[] switching = new Mp4Builder { Frames = lc, MediaTimescale = 44100, SecondAsc = other, SecondFrom = at }.Build();
+
+        using Mp4AacDecoder a = Mp4AacDecoder.Open(new MemoryStream(single));
+        using Mp4AacDecoder b = Mp4AacDecoder.Open(new MemoryStream(switching));
+        float[] whole = FirstChannel(a), switched = FirstChannel(b);
+        Assert.That(b.TotalFrames, Is.EqualTo(a.TotalFrames));
+        // The switch starts a clean decoder, so the block where the new entry begins lacks the old one's overlap; the rest is the same audio.
+        Assert.That(switched.AsSpan(0, at * 1024).ToArray(), Is.EqualTo(whole.AsSpan(0, at * 1024).ToArray()));
+        Assert.That(switched.AsSpan((at + 1) * 1024).ToArray(), Is.EqualTo(whole.AsSpan((at + 1) * 1024).ToArray()));
+
+        // A seek past the switch lands where the whole decode is; one into the switch block pre-rolls no packet of the first entry.
+        float[] block = new float[512];
+        Assert.That(b.Seek(at * 1024 + 100), Is.True);
+        Assert.That(b.Read(block, 512), Is.EqualTo(512));
+        Assert.That(block, Is.EqualTo(switched.AsSpan(at * 1024 + 100, 512).ToArray()));
+        Assert.That(b.Seek((at + 1) * 1024 + 7), Is.True);
+        Assert.That(b.Read(block, 512), Is.EqualTo(512));
+        Assert.That(block, Is.EqualTo(whole.AsSpan((at + 1) * 1024 + 7, 512).ToArray()));
+    }
+
+    [Test]
+    public void File_SwitchToAnotherRate_IsRefusedAtOpen()
+    {
+        List<byte[]> lc = HeStreams.Lc("rate_44100_mono");
+        byte[] other = AacTestData.Pack([(2, 5), (3, 4), (1, 4), (0, 3)]);
+        byte[] file = new Mp4Builder { Frames = lc, MediaTimescale = 44100, SecondAsc = other, SecondFrom = 10 }.Build();
+        Assert.That(() => Mp4AacDecoder.Open(new MemoryStream(file)), Throws.TypeOf<NotSupportedException>().With.Message.Contain("configurations"));
+    }
+
+    [Test]
     public void File_LcWithOnlyABalancedITunSmpb_IsNowTrimmedByIt()
     {
         // Behaviour change pinned (P10): an LC file with a balanced iTunSMPB and no edit list used to play untrimmed; it now starts at P.

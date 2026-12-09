@@ -31,6 +31,9 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     private readonly Mp4AacTrack track;
     private readonly AacDecoder decoder = new();
     private readonly AacOutputFormat format;
+    private readonly SbrHandling handling;
+    // The configuration the decoder is set up for: a track that switches sample entries (P14) reconfigures it at each switch.
+    private AudioSpecificConfig activeConfig;
     private readonly int scale;
     private readonly Mp4Interval interval;
     private readonly int[] order;
@@ -52,8 +55,10 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         this.stream = stream;
         this.track = track;
         this.format = format;
+        this.handling = handling;
         decoder.SbrHandling = handling;
         decoder.Configure(track.Config);
+        activeConfig = track.Config;
         if (handling == SbrHandling.Decode) decoder.ConfigureOutput(format);
         scale = format.OutputFrameLength / AacDecoder.FrameLength;
         // Plan §4.4: the container's ticks become output samples at Fo, and the SBR delay d (Table 1.27) is added once, so the first presented
@@ -111,27 +116,69 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     internal static Mp4AacDecoder Open(Stream stream, SbrHandling handling)
     {
         if (!stream.CanSeek) throw new NotSupportedException("MP4 decoding needs a seekable stream.");
-        Mp4AacTrack track = Mp4AacTrack.Read(stream);
-        AudioSpecificConfig config = track.Config;
-        if (config.Sbr == true && handling != SbrHandling.Decode) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
-        AacOutputFormat format = AacOutputFormat.Core(config.SampleRate, config.Channels);
-        if (handling == SbrHandling.Decode)
+        return Open(stream, Mp4AacTrack.Read(stream), handling);
+    }
+
+    /// <summary>
+    /// Plays raw AAC data blocks that another container located (Matroska's A_AAC): block i is <paramref name="sizes"/>[i] bytes at
+    /// <paramref name="offsets"/>[i] of <paramref name="stream"/> (seekable), decoded with <paramref name="audioSpecificConfig"/>. The first
+    /// <paramref name="priming"/> and the last <paramref name="padding"/> ticks of <paramref name="timescale"/> are not played (Matroska's
+    /// CodecDelay and DiscardPadding, in nanoseconds); with HE-AAC the SBR delay is accounted for as in MP4. Throws
+    /// <see cref="NotSupportedException"/> for a profile this decoder does not play and <see cref="InvalidDataException"/> for a damaged configuration.
+    /// </summary>
+    public static Mp4AacDecoder Open(Stream stream, ReadOnlySpan<byte> audioSpecificConfig, long[] offsets, int[] sizes, long priming, long padding, uint timescale)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(offsets);
+        ArgumentNullException.ThrowIfNull(sizes);
+        if (!stream.CanSeek) throw new NotSupportedException("AAC decoding needs a seekable stream.");
+        if (offsets.Length != sizes.Length || timescale == 0) throw new ArgumentException("The block tables do not match.");
+        if (offsets.Length == 0) throw new NotSupportedException("The AAC track holds no audio.");
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(timescale, (uint)int.MaxValue);
+        AudioSpecificConfig config = AudioSpecificConfig.Parse(audioSpecificConfig);
+        long total = Mp4Presentation.Scale((long)offsets.Length * AacDecoder.FrameLength, (int)timescale, (uint)config.SampleRate);
+        priming = Math.Max(0, priming);
+        padding = Math.Max(0, padding);
+        Mp4Edit? edit = (priming > 0 || padding > 0) && total - priming - padding > 0 ? new Mp4Edit(priming, total - priming - padding) : null;
+        Mp4Timing timing = new(timescale, timescale, total, -1, edit, null);
+        return Open(stream, Mp4AacTrack.Create(config, offsets, sizes, timing), SbrHandling.Decode);
+    }
+
+    private static Mp4AacDecoder Open(Stream stream, Mp4AacTrack track, SbrHandling handling)
+    {
+        AacOutputFormat format = OutputFormat(stream, track, 0, handling);
+        // P14: a track that switches sample entries plays when every configuration gives the same output (rate, channels, SBR mode and the
+        // channel layout), so the switch is invisible past the decoder; anything else is refused rather than decoded at the wrong rate.
+        for (int i = 1; i < track.Configs.Length; i++)
         {
-            bool sbrSeen = config.Sbr is null && ProbeImplicitSbr(stream, track);
-            format = AacOutputFormat.Resolve(config.SampleRate, config, sbrSeen, config.Channels, config.ChannelConfiguration == 1);
+            if (OutputFormat(stream, track, i, handling) != format || track.Configs[i].ChannelConfiguration != track.Config.ChannelConfiguration)
+                throw new NotSupportedException("The MP4 track switches between different audio configurations.");
         }
         Mp4AacDecoder decoder = new(stream, track, handling, format);
         decoder.Start();
         return decoder;
     }
 
-    private static bool ProbeImplicitSbr(Stream stream, Mp4AacTrack track)
+    private static AacOutputFormat OutputFormat(Stream stream, Mp4AacTrack track, int configIndex, SbrHandling handling)
+    {
+        AudioSpecificConfig config = track.Configs[configIndex];
+        if (config.Sbr == true && handling != SbrHandling.Decode) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
+        if (handling != SbrHandling.Decode) return AacOutputFormat.Core(config.SampleRate, config.Channels);
+        bool sbrSeen = config.Sbr is null && ProbeImplicitSbr(stream, track, configIndex);
+        return AacOutputFormat.Resolve(config.SampleRate, config, sbrSeen, config.Channels, config.ChannelConfiguration == 1);
+    }
+
+    // The packet-zero probe (P9) on the first packets that use configuration `configIndex`.
+    private static bool ProbeImplicitSbr(Stream stream, Mp4AacTrack track, int configIndex)
     {
         AacDecoder probe = new() { SbrHandling = SbrHandling.CoreOnly };
-        AudioSpecificConfig config = track.Config;
+        AudioSpecificConfig config = track.Configs[configIndex];
         byte[] buffer = new byte[Math.Max(1, track.Sizes.Length == 0 ? 1 : track.Sizes.Max())];
-        for (int index = 0; index < Math.Min(track.PacketCount, MaxConsecutiveFailures); index++)
+        int tried = 0;
+        for (int index = 0; index < track.PacketCount && tried < MaxConsecutiveFailures; index++)
         {
+            if (track.PacketConfigs is { } map && map[index] != configIndex) continue;
+            tried++;
             try
             {
                 stream.Seek(track.Offsets[index], SeekOrigin.Begin);
@@ -223,8 +270,9 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         // The filterbank overlaps consecutive blocks: the one before the target is decoded (and dropped) so the target block comes out whole.
         decoder.Reset();
         failures = 0;
-        // One packet of pre-roll for AAC-LC, two when SBR is active (Errata L1).
+        // One packet of pre-roll for AAC-LC, two when SBR is active (Errata L1); never a packet of another configuration (P14).
         int preroll = Math.Min(index, format.SbrActive ? 2 : 1);
+        while (preroll > 0 && !ReferenceEquals(track.ConfigOf(index - preroll), track.ConfigOf(index))) preroll--;
         for (nextPacket = index - preroll; nextPacket < index;) LoadNextPacket();
         nextPacket = index;
         if (!LoadNextPacket()) return false;
@@ -255,7 +303,15 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         {
             if (stream.Position != track.Offsets[index]) stream.Seek(track.Offsets[index], SeekOrigin.Begin);
             stream.ReadExactly(packet.AsSpan(0, size));
-            AudioSpecificConfig config = track.Config;
+            AudioSpecificConfig config = track.ConfigOf(index);
+            if (!ReferenceEquals(config, activeConfig))
+            {
+                // A switch of sample entry (P14): the new configuration starts from a clean decoder, as a new stream would.
+                decoder.Configure(config);
+                if (handling == SbrHandling.Decode) decoder.ConfigureOutput(format);
+                decoder.Reset();
+                activeConfig = config;
+            }
             decoder.Decode(config.CoreObjectType, config.SamplingIndex, config.ChannelConfiguration, packet.AsSpan(0, size));
             failures = 0;
         }
@@ -266,7 +322,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         catch (Exception exception) when (exception is AacException or EndOfStreamException)
         {
             if (++failures >= MaxConsecutiveFailures) throw new InvalidDataException("The AAC stream is damaged.", exception);
-            decoder.Conceal(track.Config.Channels);
+            decoder.Conceal(activeConfig.Channels);
         }
         int length = PacketLength;
         if (decoder.OutputFrameLength != length) throw new InvalidDataException("The AAC stream does not match its configuration.");

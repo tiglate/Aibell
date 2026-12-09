@@ -389,6 +389,7 @@
   <data name="Meta.HintFile" xml:space="preserve"><value>כותב את התגיות ששונו ומעדכן את הספרייה. גיבוי של הקובץ המקורי נשמר. הדירוגים נשארים בספרייה.</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>השינויים נשמרים בספרייה שלכם. תגיות קובץ האודיו לא משתנות.</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV: כותרת, אמן, אלבום, סגנון, שנה, מספר רצועה והערה בלבד. גיבוי של הקובץ המקורי נשמר.</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: כותרת, אמן, אלבום, אמן האלבום, סגנון, מלחין, שנה, מספר רצועה ותקליטור והערה בלבד. גיבוי של הקובץ המקורי נשמר.</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>יובא</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>מילות מפתח</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>נוגן לאחרונה</value></data>

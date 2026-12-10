@@ -38,6 +38,9 @@ public class MatroskaCodecTests
     }
 
     [TestCase("matroska-codecs/he_aac_ps.mka", "matroska-codecs/he_aac_ps.m4a")]
+    // Channel configuration 0: the layout is the program config element of the CodecPrivate AudioSpecificConfig.
+    [TestCase("aac-pce/surround_51.mka", "aac-pce/surround_51.m4a")]
+    [TestCase("aac-pce/front_60.mka", "aac-pce/front_60.m4a")]
     [TestCase("matroska-codecs/flac_stereo.mka", "flac/s16_stereo_44k.flac")]
     [TestCase("matroska-codecs/flac_6ch.mka", "flac/s16_surround_48k.flac")]
     [TestCase("matroska-codecs/mp2_stereo.mka", "mp3-layer2/enc_32k_stereo_256k.mp2")]

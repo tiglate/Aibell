@@ -55,7 +55,13 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
     /// <summary>The output rate the configuration commits to: the extension rate with explicit SBR, otherwise the core rate (implicit SBR may still double it).</summary>
     public int OutputSampleRate => Sbr == true ? ExtensionSamplingRate : SampleRate;
 
-    public int Channels => ChannelConfiguration == 7 ? 8 : ChannelConfiguration;
+    /// <summary>The program_config_element() of the GASpecificConfig: the channel layout when <see cref="ChannelConfiguration"/> is 0, else null.</summary>
+    public ProgramLayout? Program { get; init; }
+
+    public int Channels => Program?.Channels ?? (ChannelConfiguration == 7 ? 8 : ChannelConfiguration);
+
+    /// <summary>True when the core is exactly one SCE: channel configuration 1, or a program of one SCE (P25).</summary>
+    public bool SingleSce => Program?.SingleSce ?? ChannelConfiguration == 1;
 
     /// <summary>
     /// Parses <paramref name="data"/>. <paramref name="bitLength"/> is the ASC length in bits (MP4: 8 × the DecoderSpecificInfo size); without it the
@@ -92,11 +98,15 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
                 throw new NotSupportedException($"AAC object type {objectType} is not supported.");
             }
             if (samplingIndex > 12) throw new NotSupportedException("This AAC sampling rate is not supported.");
-            if (channels is 0 or > 7) throw new NotSupportedException("This AAC channel configuration is not supported.");
+            if (channels > 7) throw new NotSupportedException("This AAC channel configuration is not supported.");
             // GASpecificConfig (subclause 4.4.1, Table 4.1) for object types 1 and 2.
             if (reader.ReadFlag()) throw new NotSupportedException("AAC frames of 960 samples are not supported.");
             if (reader.ReadFlag()) throw new NotSupportedException("Scalable AAC is not supported.");
-            if (reader.ReadFlag()) reader.Read(1); // extensionFlag, then extensionFlag3
+            bool extension = reader.ReadFlag();
+            // Channel configuration 0: the layout is the program_config_element() that follows (Table 4.1).
+            ProgramLayout? program = channels == 0 ? reader.ReadProgram() : null;
+            if (program?.Problem is { } problem) throw new NotSupportedException("This AAC channel layout is not supported: " + problem);
+            if (extension) reader.Read(1); // extensionFlag3
 
             int searchOffset = -1;
             if (sbr is null && bitLength is not null)
@@ -137,7 +147,8 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
                 Ps = ps,
                 ExtensionSamplingIndex = extensionIndex,
                 ExtensionSamplingRate = extensionRate,
-                ExtensionSearchOffsetBits = searchOffset
+                ExtensionSearchOffsetBits = searchOffset,
+                Program = program
             };
         }
         catch (AacException exception)
@@ -164,6 +175,14 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
         }
 
         public bool ReadFlag() => Read(1) != 0;
+
+        /// <summary>Reads a program_config_element(); its byte alignment is relative to the start of the ASC, where this reader starts.</summary>
+        public ProgramLayout ReadProgram()
+        {
+            ProgramLayout program = ProgramLayout.Read(ref bits);
+            if (bits.BitPosition > limit) throw new AacException("The AAC configuration ended inside its program config element.");
+            return program;
+        }
 
         public int ReadObjectType()
         {

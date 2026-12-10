@@ -185,6 +185,8 @@ public static class AacStreamInspector
         AacStatistics statistics = decoder.Statistics;
         bool ps = sbr && (statistics.PsDataFrames > 0 || statistics.PsHeaderlessBeforeActivation > 0);
         // A core that fails to decode makes an HE stream undecodable as much as an LC one.
-        return new AacStreamInfo(container, codec, first.ObjectType, first.SampleRate, first.ChannelConfiguration, sbr, problem, ps);
+        // The core channels the decoder found: configuration 7 has eight, and with configuration 0 the PCE gives the count.
+        int channels = decoder.Channels > 0 ? decoder.Channels : first.ChannelConfiguration == 7 ? 8 : first.ChannelConfiguration;
+        return new AacStreamInfo(container, codec, first.ObjectType, first.SampleRate, channels, sbr, problem, ps);
     }
 }

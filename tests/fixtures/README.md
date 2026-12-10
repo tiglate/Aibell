@@ -21,6 +21,17 @@ The original PNG artwork fixture also has a JPEG variant for embedded-image
 round-trip coverage. Regenerate it with:
 `ffmpeg -i artwork/cover.png -frames:v 1 -q:v 3 -y artwork/cover.jpg`.
 
+## AAC program config element fixtures
+
+`aac-pce/` holds AAC-LC from FFmpeg's encoder with `-aac_pce 1`, made by `generate-aac-pce.sh`: ADTS with channel configuration 0 and the PCE
+in the first frame only, and MP4 and Matroska remuxes whose AudioSpecificConfig carries the PCE. Input channel *i* of each layout (5.1, 7.1,
+6.0(front), quad(side)) is a sine of 300·(*i* + 1) Hz, so `PceTests` can tell which speaker every output channel carries.
+`surround_51.pcm.gz` is FFmpeg's decode of the 5.1 ADTS file, in the PCE's channel order.
+
+FFmpeg is only a partial oracle here. Its encoder writes PCEs that do not follow ISO/IEC 13818-7 §8.5.2.2: the front pair before the centre SCE,
+and the LFE of 4.1/5.1/6.1/7.1 as a lone *side* SCE. Its decoder (8.x, measured 2026-12-09) silences channels of several of its own layouts:
+6.0(front), 6.1(front), 7.0, 7.1(wide) and more. The tests therefore check each channel's tone, and compare PCM against FFmpeg only for 5.1.
+
 ## HE-AAC (SBR) fixtures and oracles
 
 `aac-he/` holds short fdkaac encodes made by `generate-aac-he.sh` from synthetic signals (no third-party recordings). `aac-he-synthetic/`

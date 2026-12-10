@@ -20,6 +20,9 @@ internal sealed class SyntheticStream
 
     public byte[] ToBytes() => AacTestData.Pack([.. bits]);
 
+    /// <summary>The bits written so far (for elements aligned to the start of the block).</summary>
+    public int BitCount => bits.Sum(entry => entry.Bits);
+
     /// <summary>Writes individual_channel_stream() (long window, shape 0) for the coefficient array (at most 1024 values, |value| at most 15).</summary>
     public void IndividualChannelStream(int globalGain, int maxSfb, int[] coefficients, bool kaiser = false, bool commonWindow = false, bool tns = false)
     {

@@ -7,8 +7,8 @@ namespace Aibell.Audio.Wav;
 /// <summary>
 /// RIFF/WAVE and RF64 reader: integer PCM (8 to 32 bits), IEEE float (32 and 64 bits), A-law and mu-law, including
 /// WAVE_FORMAT_EXTENSIBLE, the 4-bit IMA ADPCM (0x0011) and Microsoft ADPCM (0x0002) block codecs, and GSM 6.10 (0x0031). Works on forward-only streams (an
-/// unknown data size runs to the end of the stream) and seeks exactly when the stream can seek (GSM 6.10 after a pre-roll of a few blocks, in
-/// which its decoder state settles). Format reference: Microsoft's WAVE format
+/// unknown data size runs to the end of the stream) and seeks exactly when the stream can seek (GSM 6.10 after a pre-roll of 64 blocks, in
+/// which its decoder state catches up; a steady periodic tone never does, see Gsm610WavCodec). Format reference: Microsoft's WAVE format
 /// documentation and multimedia format notes, EBU Tech 3306 (RF64), ITU-T G.711, the IMA ADPCM recommended practice and ETSI EN 300 961
 /// (GSM 06.10).
 /// </summary>

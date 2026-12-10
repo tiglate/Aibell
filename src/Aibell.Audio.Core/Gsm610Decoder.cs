@@ -38,6 +38,29 @@ public sealed class Gsm610Decoder
     private short nrp = 40;
     private short msr;
 
+    /// <summary>The shorts <see cref="SaveState"/> writes: the previous LARs, the 120 past long-term samples, the lattice state, Nrp and msr.</summary>
+    public const int StateLength = 8 + 120 + 9 + 2;
+
+    /// <summary>Writes the state carried from one frame to the next into <paramref name="state"/> (<see cref="StateLength"/> shorts).</summary>
+    public void SaveState(Span<short> state)
+    {
+        previousLarpp.CopyTo(state);
+        drp.AsSpan(0, 120).CopyTo(state[8..]);
+        v.CopyTo(state[128..]);
+        state[137] = nrp;
+        state[138] = msr;
+    }
+
+    /// <summary>Takes back a state written by <see cref="SaveState"/>: decoding then goes on exactly as from where it was saved.</summary>
+    public void RestoreState(ReadOnlySpan<short> state)
+    {
+        state[..8].CopyTo(previousLarpp);
+        state.Slice(8, 120).CopyTo(drp);
+        state.Slice(128, 9).CopyTo(v);
+        nrp = state[137];
+        msr = state[138];
+    }
+
     /// <summary>Back to the initial state (the decoder home state of clause 4.6).</summary>
     public void Reset()
     {

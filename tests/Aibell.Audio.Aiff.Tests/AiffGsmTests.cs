@@ -56,6 +56,48 @@ public class AiffGsmTests
         }
     }
 
+    // tone_8k.aifc's chunks around other frames: COMM's numSampleFrames, SSND's and FORM's sizes follow.
+    private static byte[] Wrap(byte[] frames)
+    {
+        byte[] template = File.ReadAllBytes(FixturePath("tone_8k.aifc"));
+        int ssnd = template.AsSpan().IndexOf("SSND"u8);
+        byte[] file = [.. template.AsSpan(0, ssnd + 16), .. frames];
+        int comm = file.AsSpan().IndexOf("COMM"u8);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(comm + 10), (uint)(frames.Length / 33));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(ssnd + 4), (uint)(frames.Length + 8));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(4), (uint)(file.Length - 8));
+        return file;
+    }
+
+    [Test]
+    public void Gsm_SteadyTone_SeeksExactlyOncePlayed()
+    {
+        // Four minutes of a pure tone (sine_8k.gsm's steady part repeated), which a cold pre-roll never plays right: once played, the states
+        // saved on the way make seeks exact, also past the three minutes a seek decodes on to its target from the start.
+        byte[] sine = File.ReadAllBytes(FixturePath("sine_8k.gsm"));
+        byte[] steady = sine.AsSpan(50 * 33, 100 * 33).ToArray();
+        byte[] file = Wrap([.. sine.AsSpan(0, 50 * 33), .. Enumerable.Repeat(steady, 120).SelectMany(f => f)]);
+        using AiffDecoder whole = AiffDecoder.Open(new MemoryStream(file));
+        float[] reference = new float[whole.TotalFrames];
+        Assert.That(whole.Read(reference, reference.Length), Is.EqualTo(reference.Length));
+
+        using AiffDecoder decoder = AiffDecoder.Open(new MemoryStream(file));
+        float[] buffer = new float[8000];
+        float[] window = new float[4000];
+        long late = 230 * 8000L;
+        Assert.That(decoder.Seek(late), Is.True);
+        decoder.Read(window, 4000);
+        Assert.That(window, Is.Not.EqualTo(reference.AsSpan((int)late, 4000).ToArray()), "a cold pre-roll");
+        Assert.That(decoder.Seek(0), Is.True);
+        while (decoder.Read(buffer, 8000) > 0) { }
+        foreach (long frame in new[] { late, 100 * 8000L + 3, 5L, decoder.TotalFrames - 4000 })
+        {
+            Assert.That(decoder.Seek(frame), Is.True);
+            Assert.That(decoder.Read(window, 4000), Is.EqualTo(4000));
+            Assert.That(window, Is.EqualTo(reference.AsSpan((int)frame, 4000).ToArray()), $"frame {frame}");
+        }
+    }
+
     [Test]
     public void Gsm_Stereo_IsRefused()
     {

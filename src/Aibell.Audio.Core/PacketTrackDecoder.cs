@@ -23,17 +23,32 @@ public interface IPacketCodec
     int Decode(ReadOnlySpan<byte> packet, Span<float> output);
 }
 
+/// <summary>A packet codec that can start a seek exactly at an earlier packet, from a state it saved while decoding (GSM 06.10).</summary>
+public interface IResumablePacketCodec : IPacketCodec
+{
+    /// <summary>
+    /// After <see cref="IPacketCodec.Reset"/>, for a seek whose target is in packet <paramref name="target"/>: the packet to decode from, the
+    /// codec's state set up for it, or -1 to back off by the pre-roll instead.
+    /// </summary>
+    int ResumeAt(int target);
+
+    /// <summary>Called before packet <paramref name="index"/> decodes.</summary>
+    void BeforePacket(int index);
+}
+
 /// <summary>
 /// Plays a track whose packets are all known in advance (an MP4 sample table, the blocks of a Matroska file): packet i is at
 /// <c>offsets[i]</c>, <c>sizes[i]</c> bytes long, and its audio covers media frames [<c>starts[i]</c>, <c>starts[i + 1]</c>). The presentation
 /// is the media frames [<c>presentStart</c>, <c>presentStart + presentLength</c>). Seeking decodes the codec's pre-roll before the target, so it
-/// lands on the same samples as playing from the start (exactly for codecs whose state converges within it). A damaged packet becomes silence
+/// lands on the same samples as playing from the start (exactly for codecs whose state converges within it), or, for an
+/// <see cref="IResumablePacketCodec"/>, decodes on from the earlier packet where the codec restores a saved state. A damaged packet becomes silence
 /// of its length. Decoding allocates nothing once the decoder is made.
 /// </summary>
 public sealed class PacketTrackDecoder : IAudioDecoder
 {
     private readonly Stream stream;
     private readonly IPacketCodec codec;
+    private readonly IResumablePacketCodec? resumable;
     private readonly long[] offsets;
     private readonly int[] sizes;
     private readonly long[] starts;
@@ -63,6 +78,7 @@ public sealed class PacketTrackDecoder : IAudioDecoder
         if (sizes.Length != offsets.Length || starts.Length != offsets.Length + 1) throw new ArgumentException("The packet tables do not match.");
         this.stream = stream;
         this.codec = codec;
+        resumable = codec as IResumablePacketCodec;
         this.offsets = offsets;
         this.sizes = sizes;
         this.starts = starts;
@@ -109,6 +125,11 @@ public sealed class PacketTrackDecoder : IAudioDecoder
         if (offsets.Length == 0) return true;
         long target = presentStart + frame;
         int index = PacketAt(target);
+        if (resumable?.ResumeAt(index) is int from and >= 0)
+        {
+            next = Math.Min(from, index);
+            return true;
+        }
         // Back off by the codec's pre-roll: so many packets, and so many frames, before the target's packet.
         int first = Math.Max(0, index - codec.PreRollPackets);
         while (first > 0 && target - starts[first] < codec.PreRollFrames) first--;
@@ -147,6 +168,7 @@ public sealed class PacketTrackDecoder : IAudioDecoder
             try
             {
                 int size = sizes[index];
+                resumable?.BeforePacket(index);
                 if (stream.Position != offsets[index]) stream.Seek(offsets[index], SeekOrigin.Begin);
                 stream.ReadExactly(packet.AsSpan(prefix.Length, size));
                 frames = codec.Decode(packet.AsSpan(0, prefix.Length + size), pcm);

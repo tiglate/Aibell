@@ -80,6 +80,55 @@ public class GsmContainerTests
         AssertMatches(buffer, reference, 12000);
     }
 
+    // A raw stream of 4 minutes: sine_8k's first second (a pure 440 Hz tone), then its steady last two seconds over and over. The encoder carries a
+    // steady tone in the long-term predictor, so a cold pre-roll never plays it right.
+    private static byte[] LongTone()
+    {
+        byte[] sine = File.ReadAllBytes(FixturePath("sine_8k.gsm"));
+        const int Second = 50 * Gsm610Frames.StandardBytes;
+        byte[] steady = sine.AsSpan(Second, 2 * Second).ToArray();
+        return [.. sine.AsSpan(0, Second), .. Enumerable.Repeat(steady, 4 * 60 / 2).SelectMany(f => f)];
+    }
+
+    private static float[] Window(IAudioDecoder decoder, long frame, int length)
+    {
+        float[] buffer = new float[length];
+        Assert.That(decoder.Seek(frame), Is.True);
+        Assert.That(decoder.Read(buffer, length), Is.EqualTo(length));
+        return buffer;
+    }
+
+    [Test]
+    public void Raw_SteadyTone_SeeksExactly_FromSavedStates()
+    {
+        byte[] tone = LongTone();
+        using IAudioDecoder whole = GsmDecoders.OpenRaw(new MemoryStream(tone));
+        float[] reference = DecodeAll(whole);
+        const long Late = 230 * 8000L, Middle = 100 * 8000L;
+
+        // Within three minutes of the start (or of a saved state) a seek decodes on from there.
+        using IAudioDecoder fresh = GsmDecoders.OpenRaw(new MemoryStream(tone));
+        Assert.That(Window(fresh, Middle, 4000), Is.EqualTo(reference.AsSpan((int)Middle, 4000).ToArray()));
+
+        // Further on, only the cold pre-roll is left, and the tone stays some 30 dB off.
+        using IAudioDecoder cold = GsmDecoders.OpenRaw(new MemoryStream(tone));
+        float[] guessed = Window(cold, Late, 4000);
+        double signal = 0, error = 0;
+        for (int i = 0; i < guessed.Length; i++)
+        {
+            signal += (double)reference[Late + i] * reference[Late + i];
+            error += (double)(guessed[i] - reference[Late + i]) * (guessed[i] - reference[Late + i]);
+        }
+        Assert.That(10 * Math.Log10(signal / error), Is.LessThan(40));
+
+        // Once played through, its saved states make every seek exact, backwards and forwards.
+        while (cold.Read(new float[8000], 8000) > 0) { }
+        Assert.That(cold.Seek(0), Is.True);
+        DecodeAll(cold);
+        foreach (long frame in new[] { Late, 12345L, Middle + 77, whole.TotalFrames - 4000 })
+            Assert.That(Window(cold, frame, 4000), Is.EqualTo(reference.AsSpan((int)frame, 4000).ToArray()), $"frame {frame}");
+    }
+
     [Test]
     public void Raw_DamagedFrame_PlaysItsPacketAsSilence()
     {
@@ -114,6 +163,8 @@ public class GsmContainerTests
         while (decoder.Read(buffer, 512) > 0) { }
         decoder.Seek(decoder.TotalFrames - 700);
         while (decoder.Read(buffer, 512) > 0) { }
+        decoder.Seek(1234);
+        decoder.Read(buffer, 512);
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
     }
 }

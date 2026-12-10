@@ -7,7 +7,7 @@ namespace Aibell.Audio.Aiff;
 /// <summary>
 /// AIFF and AIFF-C reader: big-endian and little-endian (sowt) signed integer PCM (8 to 32 bits), unsigned 8-bit PCM (raw),
 /// IEEE float (32 and 64 bits), A-law and mu-law, Apple's IMA 4:1 ADPCM (ima4) and GSM 06.10 ('GSM ', see <see cref="Gsm610BlockCodec"/>). Works on
-/// forward-only streams (an unknown data size runs to the end of the stream) and seeks exactly when the stream can seek (GSM after a pre-roll). Format reference: Apple Computer's Audio Interchange File Format
+/// forward-only streams (an unknown data size runs to the end of the stream) and seeks exactly when the stream can seek (GSM from a decoder state saved while decoding, see Gsm610SeekPoints). Format reference: Apple Computer's Audio Interchange File Format
 /// (AIFF) v1.3, AIFF-C (1991), Apple's Sound Manager documentation (ima4), the IMA ADPCM recommended practice and ITU-T G.711.
 /// </summary>
 public sealed class AiffDecoder : IAudioDecoder
@@ -180,12 +180,11 @@ public sealed class AiffDecoder : IAudioDecoder
         if (TotalFrames >= 0 && frame > TotalFrames) frame = TotalFrames;
         if (codec is not null)
         {
-            // Start at the packet holding the frame (or the codec's pre-roll before it: GSM's state carries over) and drop the frames before it.
-            long block = Math.Max(0, frame / codec.FramesPerBlock - codec.PreRollBlocks);
+            // Start at the packet holding the frame (or where the codec resumes before it: GSM's state carries over) and drop the frames before it.
+            long block = codec.Seek(frame);
             stream.Seek(dataStart + block * blockAlign, SeekOrigin.Begin);
             dataRemaining = sizeKnown ? Math.Max(0, dataLength - block * blockAlign) : long.MaxValue;
             rawLength = rawOffset = 0;
-            codec.Reset(frame - block * codec.FramesPerBlock);
             return true;
         }
         long target = dataStart + frame * blockAlign;

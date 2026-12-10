@@ -26,6 +26,9 @@ done
 # here; numSampleFrames counts frames, as FFmpeg's reader takes it) and QuickTime 'agsm' (tone). GSM encoding is deterministic, so these frames are
 # those of the WAVE files and decode to the same references (<name>.wav.s16.gz); the tests check that, and FFmpeg's decodes of the new files too.
 ffmpeg -hide_banner -loglevel error -y -i "$work/busy.wav" -c:a libgsm -f gsm "$out/busy_8k.gsm"
+# A pure 440 Hz tone, which the encoder carries in the long-term predictor: a cold seek never plays it right, so the seek tests repeat its steady
+# frames into long files and hold seeks to the decode from the start (no FFmpeg reference needed).
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:sample_rate=8000:duration=3" -c:a libgsm -f gsm "$out/sine_8k.gsm"
 ffmpeg -hide_banner -loglevel error -y -i "$work/tone.wav" -c:a libgsm -f gsm "$work/tone.gsm"
 ffmpeg -hide_banner -loglevel error -y -i "$work/tone.gsm" -c:a copy -map_metadata -1 -fflags +bitexact "$out/tone_8k.mov"
 python3 -I - "$work/tone.gsm" "$out/tone_8k.aifc" <<'PY'

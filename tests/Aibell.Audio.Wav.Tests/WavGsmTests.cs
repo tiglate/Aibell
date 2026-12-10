@@ -88,6 +88,61 @@ public class WavGsmTests
     }
 
     [Test]
+    public void Seek_InALongFile_IsExactOncePlayed()
+    {
+        // Four minutes of a pure tone: sine_8k.gsm's first second, then its steady last two seconds over and over, repacked two frames to a
+        // 65-byte block. The encoder carries the tone in the long-term predictor, so a cold pre-roll never plays it right; past three minutes from
+        // the start a seek has no saved state to decode on from, but once the file has played the states saved on the way make every seek exact.
+        byte[] template = File.ReadAllBytes(FixturePath("loud_8k.wav"));
+        int data = template.AsSpan().IndexOf("data"u8);
+        byte[] sine = File.ReadAllBytes(FixturePath("sine_8k.gsm"));
+        byte[] steady = sine.AsSpan(50 * 33, 100 * 33).ToArray();
+        byte[] body = Microsoft([.. sine.AsSpan(0, 50 * 33), .. Enumerable.Repeat(steady, 120).SelectMany(f => f)]);
+        byte[] file = [.. template.AsSpan(0, data + 8), .. body];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(data + 4), (uint)body.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), (uint)(file.Length - 8));
+        int fact = file.AsSpan(0, data).IndexOf("fact"u8);
+        if (fact >= 0) System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(fact + 8), (uint)(body.Length / 65 * 320));
+
+        using WavDecoder whole = WavDecoder.Open(new MemoryStream(file));
+        float[] reference = new float[whole.TotalFrames];
+        Assert.That(whole.Read(reference, reference.Length), Is.EqualTo(reference.Length));
+        using WavDecoder decoder = WavDecoder.Open(new MemoryStream(file));
+        float[] buffer = new float[8000];
+        float[] window = new float[4000];
+        Assert.That(decoder.Seek(230 * 8000L), Is.True);
+        decoder.Read(window, 4000);
+        Assert.That(window, Is.Not.EqualTo(reference.AsSpan(230 * 8000, 4000).ToArray()), "a cold pre-roll");
+        Assert.That(decoder.Seek(0), Is.True);
+        while (decoder.Read(buffer, 8000) > 0) { }
+        foreach (long frame in new[] { 230 * 8000L + 11, 100 * 8000L, 321L, decoder.TotalFrames - 4000 })
+        {
+            Assert.That(decoder.Seek(frame), Is.True);
+            Assert.That(decoder.Read(window, 4000), Is.EqualTo(4000));
+            Assert.That(window, Is.EqualTo(reference.AsSpan((int)frame, 4000).ToArray()), $"frame {frame}");
+        }
+    }
+
+    // Plain 33-byte frames in Microsoft's packing: each frame's parameters LSB first, the second frame of a block from bit 260 (the inverse of
+    // Gsm610Frames.UnpackMicrosoft).
+    private static byte[] Microsoft(byte[] plain)
+    {
+        int frames = plain.Length / 33 / 2 * 2;
+        byte[] packed = new byte[frames / 2 * 65];
+        short[] parameters = new short[Gsm610Decoder.Parameters];
+        for (int f = 0; f < frames; f++)
+        {
+            Assert.That(Gsm610Frames.UnpackStandard(plain.AsSpan(f * 33, 33), parameters), Is.True);
+            int bit = f / 2 * 65 * 8 + f % 2 * 260;
+            for (int p = 0; p < parameters.Length; p++)
+            {
+                for (int j = 0; j < Gsm610Decoder.ParameterBits[p]; j++, bit++) packed[bit >> 3] |= (byte)((parameters[p] >> j & 1) << (bit & 7));
+            }
+        }
+        return packed;
+    }
+
+    [Test]
     public void UnsupportedLayouts_AreRefused()
     {
         byte[] file = File.ReadAllBytes(FixturePath("quiet_8k.wav"));

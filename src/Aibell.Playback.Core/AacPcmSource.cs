@@ -316,7 +316,7 @@ internal sealed class AacPcmSource : IPcmSource
 
     /// <summary>
     /// Local ADTS files seek exactly: the first seek indexes every frame's offset, then decoding restarts one frame before the target (to rebuild
-    /// the filterbank overlap; two with SBR, more with AAC Main's predictors, see AacDecoder.PrerollBlocks), accurate to one frame (about 21 ms). Network files that honour byte ranges seek by estimate, since indexing
+    /// the filterbank overlap; two with SBR, more with AAC Main's predictors and AAC LTP's history, see AacDecoder.PrerollBlocks), accurate to one frame (about 21 ms). Network files that honour byte ranges seek by estimate, since indexing
     /// would mean downloading the whole file: the byte position comes from the average frame size seen so far, which is exact for constant-bitrate
     /// files and approximate for variable-bitrate ones (the position then drifts by the estimate's error, as the player counts from the requested time).
     /// Live streams and HLS refuse, and playback goes on from where it is.
@@ -354,7 +354,7 @@ internal sealed class AacPcmSource : IPcmSource
                 return false;
             }
             // Landing mid-frame: the reader resynchronizes and the first frame found only rebuilds the overlap (two with SBR, Errata L1).
-            // AAC Main keeps the short pre-roll here: the frames dropped would shift the position, so its predictors resynchronise while playing.
+            // AAC Main and LTP keep the short pre-roll here: the frames dropped would shift the position, so their prediction recovers while playing.
             ResetAfterSeek(decoder.SbrActive ? 2 : 1);
             return true;
         }

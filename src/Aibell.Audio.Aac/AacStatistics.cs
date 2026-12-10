@@ -94,6 +94,12 @@ public sealed class AacStatistics
     /// <summary>AAC Main predictor reset groups signalled (13818-7 13.3.3).</summary>
     public long MainPredictorGroupResets { get; internal set; }
 
+    /// <summary>AAC LTP channel frames with ltp_data_present set on a long window.</summary>
+    public long LtpFrames { get; internal set; }
+
+    /// <summary>AAC LTP scalefactor bands reconstructed with the long-term prediction added.</summary>
+    public long LtpPredictedBands { get; internal set; }
+
     /// <summary>Dynamic range control fills (parsed and skipped, never applied; Errata L3).</summary>
     public long DrcFrames { get; internal set; }
 

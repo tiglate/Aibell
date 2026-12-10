@@ -120,13 +120,14 @@ public sealed class SbrFormatStateTests
     }
 
     [Test]
-    public void ProfileChangeToLtp_IsStillRefused()
+    public void ProfileChangeToSsr_IsStillRefused()
     {
         List<byte[]> he = [.. HeStreams.He("rate_24000_mono").Take(4)];
         AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
         DecodeAll(he.Take(2), decoder);
 
-        Assert.That(() => Decode(decoder, HeStreams.SetProfile(he[2], 3)), Throws.TypeOf<AacUnsupportedException>());
+        // ADTS profile 2 is AAC SSR (object type 3), which stays unsupported; profile 3 (LTP) now decodes.
+        Assert.That(() => Decode(decoder, HeStreams.SetProfile(he[2], 2)), Throws.TypeOf<AacUnsupportedException>());
     }
 
     [Test]

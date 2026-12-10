@@ -1,11 +1,11 @@
-namespace Aibell.Audio.Wav;
+namespace Aibell.Audio;
 
 /// <summary>
 /// The GSM 06.10 full-rate speech decoder (RPE-LTP, ETSI EN 300 961 V8.1.1 clause 5.3, bit-exact fixed point): 8 kHz mono, 160 samples from
 /// each 260-bit frame. The frame parameters are those of table 1.1. Decoder homing (clause 4) is not done: it only matters to network test
 /// equipment, and no file holds homing frames.
 /// </summary>
-internal sealed class Gsm610Decoder
+public sealed class Gsm610Decoder
 {
     // Table 5.1 (B and MIC), table 5.2 (INVA), table 5.3b (QLB) and table 5.6 (FAC).
     private static readonly short[] B = [0, 0, 2048, -2560, 94, -1792, -341, -1144];
@@ -37,6 +37,29 @@ internal sealed class Gsm610Decoder
     private readonly short[] erp = new short[40];
     private short nrp = 40;
     private short msr;
+
+    /// <summary>The shorts <see cref="SaveState"/> writes: the previous LARs, the 120 past long-term samples, the lattice state, Nrp and msr.</summary>
+    public const int StateLength = 8 + 120 + 9 + 2;
+
+    /// <summary>Writes the state carried from one frame to the next into <paramref name="state"/> (<see cref="StateLength"/> shorts).</summary>
+    public void SaveState(Span<short> state)
+    {
+        previousLarpp.CopyTo(state);
+        drp.AsSpan(0, 120).CopyTo(state[8..]);
+        v.CopyTo(state[128..]);
+        state[137] = nrp;
+        state[138] = msr;
+    }
+
+    /// <summary>Takes back a state written by <see cref="SaveState"/>: decoding then goes on exactly as from where it was saved.</summary>
+    public void RestoreState(ReadOnlySpan<short> state)
+    {
+        state[..8].CopyTo(previousLarpp);
+        state.Slice(8, 120).CopyTo(drp);
+        state.Slice(128, 9).CopyTo(v);
+        nrp = state[137];
+        msr = state[138];
+    }
 
     /// <summary>Back to the initial state (the decoder home state of clause 4.6).</summary>
     public void Reset()

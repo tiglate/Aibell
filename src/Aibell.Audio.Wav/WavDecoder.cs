@@ -7,8 +7,9 @@ namespace Aibell.Audio.Wav;
 /// <summary>
 /// RIFF/WAVE and RF64 reader: integer PCM (8 to 32 bits), IEEE float (32 and 64 bits), A-law and mu-law, including
 /// WAVE_FORMAT_EXTENSIBLE, the 4-bit IMA ADPCM (0x0011) and Microsoft ADPCM (0x0002) block codecs, and GSM 6.10 (0x0031). Works on forward-only streams (an
-/// unknown data size runs to the end of the stream) and seeks exactly when the stream can seek (GSM 6.10 after a pre-roll of 64 blocks, in
-/// which its decoder state catches up; a steady periodic tone never does, see Gsm610WavCodec). Format reference: Microsoft's WAVE format
+/// unknown data size runs to the end of the stream) and seeks exactly when the stream can seek (GSM 6.10 from a decoder state saved while
+/// decoding, see Gsm610SeekPoints; only far past every saved state after a pre-roll of 64 blocks, which a steady periodic tone never catches
+/// up from). Format reference: Microsoft's WAVE format
 /// documentation and multimedia format notes, EBU Tech 3306 (RF64), ITU-T G.711, the IMA ADPCM recommended practice and ETSI EN 300 961
 /// (GSM 06.10).
 /// </summary>
@@ -71,6 +72,16 @@ public sealed class WavDecoder : IAudioDecoder
 
     public int Channels { get; }
 
+    /// <summary>The dwChannelMask of a WAVE_FORMAT_EXTENSIBLE file when it names one speaker per channel, else 0 (the canonical layout).</summary>
+    public int ChannelMask { get; private set; }
+
+    private static int ExtensibleMask(byte[] format, int channels)
+    {
+        if (format.Length < 24 || BinaryPrimitives.ReadUInt16LittleEndian(format) != 0xFFFE) return 0;
+        int mask = (int)(BinaryPrimitives.ReadUInt32LittleEndian(format.AsSpan(20)) & 0x3FFFF);
+        return int.PopCount(mask) == channels ? mask : 0;
+    }
+
     public long TotalFrames { get; }
 
     /// <summary>True when the bytes start a RIFF/WAVE or RF64 file.</summary>
@@ -108,7 +119,9 @@ public sealed class WavDecoder : IAudioDecoder
                 if (size32 == UnknownSize && rf64 && ds64DataSize >= 0) size = ds64DataSize;
                 else if (size32 == UnknownSize || size32 == 0) { known = false; size = long.MaxValue; }
                 if (known && StreamLength.TryGet(stream, out long available)) size = Math.Min(size, available - position);
-                return Build(stream, tag, channels, sampleRate, align, bits, position, size, known, format, factFrames);
+                WavDecoder decoder = Build(stream, tag, channels, sampleRate, align, bits, position, size, known, format, factFrames);
+                decoder.ChannelMask = ExtensibleMask(format, channels);
+                return decoder;
             }
             if (id.SequenceEqual("fmt "u8))
             {
@@ -181,13 +194,12 @@ public sealed class WavDecoder : IAudioDecoder
         if (TotalFrames >= 0 && frame > TotalFrames) frame = TotalFrames;
         if (codec is not null)
         {
-            // Start at the block holding the frame (or the codec's pre-roll before it) and drop the frames before the target.
-            long block = Math.Max(0, frame / codec.FramesPerBlock - codec.PreRollBlocks);
+            // Start at the block holding the frame (or where the codec resumes before it) and drop the frames before the target.
+            long block = codec.Seek(frame);
             stream.Seek(dataStart + block * blockAlign, SeekOrigin.Begin);
             dataRemaining = sizeKnown ? Math.Max(0, dataLength - block * blockAlign) : long.MaxValue;
             rawLength = rawOffset = 0;
             position = frame;
-            codec.Reset(frame - block * codec.FramesPerBlock);
             return true;
         }
         long target = dataStart + frame * blockAlign;

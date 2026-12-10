@@ -149,6 +149,12 @@
   <data name="Common.OperationCancelled" xml:space="preserve"><value>أُلغيت العملية.</value></data>
   <data name="Common.OperationFailed" xml:space="preserve"><value>فشلت العملية: {0}</value></data>
   <data name="Common.Unknown" xml:space="preserve"><value>غير معروف</value></data>
+  <data name="AudioPassword.Title" xml:space="preserve"><value>ملف محمي بكلمة مرور</value></data>
+  <data name="AudioPassword.Prompt" xml:space="preserve"><value>الملف '{0}' محمي بكلمة مرور. أدخل كلمة المرور لتشغيله.</value></data>
+  <data name="AudioPassword.Label" xml:space="preserve"><value>كلمة المرور</value></data>
+  <data name="AudioPassword.Wrong" xml:space="preserve"><value>كلمة المرور هذه لا تشغّل هذا الملف. حاول مرة أخرى.</value></data>
+  <data name="AudioPassword.Note" xml:space="preserve"><value>تُحفظ كلمة المرور حتى يُغلق Aibell ولا تُخزَّن أبدًا.</value></data>
+  <data name="AudioPassword.Play" xml:space="preserve"><value>تشغيل</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>إلغاء</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>إغلاق {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>إنشاء</value></data>

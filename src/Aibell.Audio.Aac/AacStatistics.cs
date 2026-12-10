@@ -46,6 +46,9 @@ public sealed class AacStatistics
     /// <summary>SBR fills staged with an owner that may carry SBR (SCE, CPE or independent CCE).</summary>
     public long SbrFillsAssociated { get; internal set; }
 
+    /// <summary>Independently switched coupling channels run through SBR of their own and mixed in at the output rate (plan D9), per block.</summary>
+    public long SbrCceElements { get; internal set; }
+
     /// <summary>SBR fills whose payload was parsed and accepted (from S4).</summary>
     public long SbrFillsAccepted { get; internal set; }
 
@@ -83,6 +86,9 @@ public sealed class AacStatistics
     public long PceRejected { get; internal set; }
 
     /// <summary>Channel elements the program in force does not list: parsed, never output.</summary>
+    /// <summary>ADTS streams of channel configuration 0 that started from a PCE found by looking ahead (<see cref="AacDecoder.AdoptProgramAhead"/>).</summary>
+    public long PceAdoptedAhead { get; internal set; }
+
     public long PceUnlistedElements { get; internal set; }
 
     /// <summary>AAC Main channel frames with predictor_data_present set.</summary>

@@ -57,6 +57,25 @@ public sealed class StereoResamplerTests
     }
 
     [Test]
+    public void Adts_Configuration0_StartsFromAPceSomeFramesIn()
+    {
+        // FFmpeg's quad(side) stream sends its PCE in the first frame only; five of its later frames put in front make the PCE come sixth.
+        byte[] file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-pce", "quad_side.aac"));
+        List<int> starts = [];
+        for (int offset = 0; offset < file.Length && AdtsHeader.TryParse(file.AsSpan(offset), out AdtsHeader header); offset += header.FrameLength) starts.Add(offset);
+        byte[] stream = [.. file.AsSpan(starts[1], starts[6] - starts[1]), .. file];
+        using AacPcmSource source = AacPcmSource.TryOpen(new MemoryStream(stream), 48000)!;
+        float[] buffer = new float[2 * 48000];
+        while (source.Read(buffer, 48000) > 0) { }
+        Assert.Multiple(() =>
+        {
+            Assert.That(source.Statistics.PceAdoptedAhead, Is.EqualTo(1));
+            Assert.That(source.Statistics.PceLayoutChanges, Is.Zero);
+            Assert.That(source.Statistics.Reconfigurations, Is.Zero);
+        });
+    }
+
+    [Test]
     public void Convert_DownsamplingRemovesFrequenciesAboveTheNewNyquist()
     {
         // 30 kHz at a 96 kHz input would alias to 18 kHz in a naive 48 kHz decimation.
@@ -350,6 +369,48 @@ public sealed class AacPlaybackTests
         {
             File.Delete(path);
         }
+    }
+
+    // AAC Main (96-block pre-roll) and AAC LTP (32): a seek far enough in that the pre-roll does not reach the start.
+    [TestCase("aac-main/main_ms.aac", 2.4)]
+    [TestCase("aac-main/main_mono.aac", 2.6)]
+    [TestCase("aac-ltp/ltp_stereo.aac", 0.95)]
+    [TestCase("aac-ltp/ltp_tns.aac", 0.8)]
+    public async Task Factory_RangeCapableNetworkAacFile_SeekRebuildsThePrediction(string file, double seconds)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", file);
+        List<float> whole = [];
+        float[] buffer = new float[2 * 4096];
+        using (AacPcmSource local = AacPcmSource.TryOpen(File.OpenRead(path), 44100)!)
+        {
+            int got;
+            while ((got = local.Read(buffer, 4096)) > 0) whole.AddRange(buffer.AsSpan(0, 2 * got).ToArray());
+        }
+
+        using AudioTestServer fileServer = new(path, live: false);
+        using IPcmSource source = await new AudioSourceFactory(client, Fast).OpenAsync(fileServer.Address, 44100, CancellationToken.None);
+        Assert.That(source, Is.TypeOf<AacPcmSource>());
+        Assert.That(source.Read(buffer, 1024), Is.EqualTo(1024));
+        Assert.That(source.Seek((long)(seconds * 44100)), Is.True);
+        Assert.That(source.Read(buffer, 4096), Is.EqualTo(4096));
+
+        // The estimate lands on a frame near the target (four frames off on the variable-rate main_mono); the output starts at that frame. Past the converter's first frame, it must be the
+        // whole decode's samples there, prediction included (one frame of pre-roll left Main and LTP 20 to 40 dB off).
+        long frame = (long)(seconds * 44100) / 1024;
+        double best = double.NegativeInfinity;
+        for (long start = (frame - 6) * 1024; start <= (frame + 6) * 1024; start += 1024)
+        {
+            double signal = 0, error = 0;
+            for (int i = 2 * 1024; i < 2 * 4096 && 2 * start + i < whole.Count; i++)
+            {
+                double wanted = whole[(int)(2 * start) + i];
+                signal += wanted * wanted;
+                error += (buffer[i] - wanted) * (buffer[i] - wanted);
+            }
+            double snr = 10 * Math.Log10(signal / Math.Max(error, 1e-30));
+            best = Math.Max(best, snr);
+        }
+        Assert.That(best, Is.GreaterThan(60));
     }
 
     [Test]

@@ -11,6 +11,14 @@ public interface IAudioDecoder : IDisposable
 
     int Channels { get; }
 
+    /// <summary>
+    /// The speakers of the channels as a WAVE speaker mask (dwChannelMask: bit 0 front left, 1 front right, 2 front centre, 3 LFE, 4 back left, 5 back
+    /// right, 6 front left of centre, 7 front right of centre, 8 back centre, 9 side left, 10 side right, and the top speakers after them), the channels
+    /// in the order of their bits; or 0 for the canonical layout of the channel count (see <see cref="ChannelMixer"/>). It may change while decoding
+    /// (an AAC program config element), never with the channel count.
+    /// </summary>
+    int ChannelMask => 0;
+
     /// <summary>Length in frames, or -1 when the stream does not say.</summary>
     long TotalFrames { get; }
 

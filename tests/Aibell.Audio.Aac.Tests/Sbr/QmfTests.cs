@@ -234,14 +234,16 @@ public sealed class QmfTests
         analysis.Process(input, re, im);
         synthesis.Process(re, im, output);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int slot = 0; slot < 1000; slot++)
+        long allocated = Allocations.Least(() =>
         {
-            analysis.Process(input, re, im);
-            synthesis.Process(re, im, output);
-        }
+            for (int slot = 0; slot < 1000; slot++)
+            {
+                analysis.Process(input, re, im);
+                synthesis.Process(re, im, output);
+            }
+        });
 
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(allocated, Is.Zero);
     }
 
     [Test]

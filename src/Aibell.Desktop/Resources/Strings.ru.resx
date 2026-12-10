@@ -145,6 +145,12 @@
   <data name="Common.OperationCancelled" xml:space="preserve"><value>Операция отменена.</value></data>
   <data name="Common.OperationFailed" xml:space="preserve"><value>Операция не удалась: {0}</value></data>
   <data name="Common.Unknown" xml:space="preserve"><value>Неизвестно</value></data>
+  <data name="AudioPassword.Title" xml:space="preserve"><value>Файл, защищённый паролем</value></data>
+  <data name="AudioPassword.Prompt" xml:space="preserve"><value>Файл «{0}» защищён паролем. Введите пароль, чтобы воспроизвести его.</value></data>
+  <data name="AudioPassword.Label" xml:space="preserve"><value>Пароль</value></data>
+  <data name="AudioPassword.Wrong" xml:space="preserve"><value>Этот пароль не подходит к файлу. Попробуйте ещё раз.</value></data>
+  <data name="AudioPassword.Note" xml:space="preserve"><value>Пароль хранится до закрытия Aibell и никогда не сохраняется.</value></data>
+  <data name="AudioPassword.Play" xml:space="preserve"><value>Воспроизвести</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>Отмена</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>Закрыть {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>Создать</value></data>

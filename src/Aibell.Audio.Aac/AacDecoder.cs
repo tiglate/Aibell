@@ -95,6 +95,7 @@ public sealed class AacDecoder
     private ActivationPolicy policy = ActivationPolicy.PerFrameTrial;
     private SbrProcessor? sbr;
     private bool sbrActive;
+    private bool independentDeferred;
     private bool firstCommitDone;
     private bool reconfigurePending;
     private bool headerFlagSeen;
@@ -568,13 +569,26 @@ public sealed class AacDecoder
             }
         }
         firstCommitDone = true;
-        if (!sbrActive) return;
+        if (!sbrActive)
+        {
+            // SBR went with a reconfiguration in this block: the coupling channels it was to carry are mixed at the core rate after all.
+            if (independentDeferred)
+            {
+                Span<(int Channel, int List)> targets = stackalloc (int, int)[CouplingElement.MaxTargets * 2];
+                for (int channel = 0; channel < decodedChannels; channel++)
+                {
+                    if (filled[channel]) MixIndependent(channel, targets);
+                }
+            }
+            return;
+        }
         if (sbr!.CoreChannels != coreChannels) throw new AacException("The SBR channel count changed without a reconfiguration.");
         for (int i = 0; i < stagedCount && !headerFlagSeen; i++) headerFlagSeen = PeekHeaderFlag(payload, staged[i]);
         sbr.BeginFrame();
         for (int i = 0; i < stagedCount; i++) ReadSbrPayload(payload, staged[i]);
         Statistics.SbrHistoryClears += sbr.EndFrame();
         RecordSbr(sbr.Process(output));
+        if (independentDeferred) MixIndependentThroughSbr();
         if (!headerFlagSeen) Statistics.SbrFramesBeforeFirstHeader++;
     }
 
@@ -621,8 +635,8 @@ public sealed class AacDecoder
     /// </summary>
     private void ReadSbrPayload(ReadOnlySpan<byte> payload, in StagedFill fill)
     {
-        // Independent-coupling SBR is S7.
-        if (fill.Owner is not (OwnerKind.Single or OwnerKind.Pair)) return;
+        // An independently switched coupling channel owns its fill with the single-channel syntax (Errata C2 Table 5, plan D9).
+        if (fill.Owner is not (OwnerKind.Single or OwnerKind.Pair or OwnerKind.IndependentCoupling)) return;
         if (sbr!.Claim(fill.OwnerSlot, fill.Owner)) Statistics.SbrElementIdentityChanges++;
         SbrElement element = sbr.Element(fill.OwnerSlot);
         if (element.Accepted) return;
@@ -729,6 +743,83 @@ public sealed class AacDecoder
         BitReader reader = new(payload, fill.BitStart, fill.BitEnd, soft: true);
         if (fill.Type == 14) reader.Skip(10);
         return reader.ReadFlag() && !reader.Overrun;
+    }
+
+    /// <summary>
+    /// ADTS look-ahead, before the first frame decodes: finds the first program_config_element() of channel configuration 0 in the frames already
+    /// read (<paramref name="buffered"/>, from the start of the stream) and starts from its layout, as from an ASC's PCE. Without it, the blocks
+    /// before the PCE place their elements in the order they come, and a PCE that says otherwise then restarts the decoder mid-stream (P26). Only
+    /// a PCE that leads its block (after data stream and fill elements) is looked for; a frame of another configuration ends the search. True when
+    /// a layout was taken.
+    /// </summary>
+    public bool AdoptProgramAhead(ReadOnlySpan<byte> buffered)
+    {
+        if (samplingIndex >= 0 || config is not null) return false;
+        int at = 0;
+        bool synced = false;
+        while (at + AdtsHeader.MinimumHeaderLength <= buffered.Length)
+        {
+            ReadOnlySpan<byte> rest = buffered[at..];
+            int tag = Id3.TagLength(rest);
+            if (tag > 0)
+            {
+                at += tag;
+                continue;
+            }
+            // Until two frames follow each other, a header is only a candidate: a stray sync word is skipped byte by byte.
+            if (!AdtsHeader.TryParse(rest, out AdtsHeader header) || header.FrameLength > rest.Length)
+            {
+                if (synced) return false;
+                at++;
+                continue;
+            }
+            if (!synced && header.FrameLength + AdtsHeader.MinimumHeaderLength <= rest.Length && !AdtsHeader.TryParse(rest[header.FrameLength..], out _))
+            {
+                at++;
+                continue;
+            }
+            synced = true;
+            if (header.ChannelConfiguration != 0) return false;
+            ProgramLayout? program = LeadingProgram(rest.Slice(header.HeaderLength, header.PayloadLength));
+            at += header.FrameLength;
+            if (program is null) continue;
+            configLayout = program;
+            Statistics.PceAdoptedAhead++;
+            return true;
+        }
+        return false;
+    }
+
+    // The PCE at the head of a raw_data_block(), past any DSE and FIL; null when a channel element (or the end) comes first, or the PCE is not usable.
+    private static ProgramLayout? LeadingProgram(ReadOnlySpan<byte> payload)
+    {
+        try
+        {
+            BitReader reader = new(payload);
+            while (true)
+            {
+                switch (reader.ReadBits(3))
+                {
+                    case 4:
+                        SkipDataStream(ref reader);
+                        break;
+                    case 5:
+                        ProgramLayout program = ProgramLayout.Read(ref reader);
+                        return program.Problem is null && program.Channels > 0 ? program : null;
+                    case 6:
+                        int count = (int)reader.ReadBits(4);
+                        if (count == 15) count += (int)reader.ReadBits(8) - 1;
+                        reader.Skip(count * 8);
+                        break;
+                    default:
+                        return null;
+                }
+            }
+        }
+        catch (AacException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Forgets the overlap of every channel, as after a jump in the stream; the next frames fade in from silence.</summary>
@@ -1094,6 +1185,12 @@ public sealed class AacDecoder
     private void FinishChannels()
     {
         Span<(int Channel, int List)> targets = stackalloc (int, int)[CouplingElement.MaxTargets * 2];
+        // With SBR running, an independently switched coupling channel goes through SBR of its own and is mixed in at the output rate (plan D9).
+        // The commit decides whether SBR runs; this foresees it (an activating block included), and the commit mixes at the core rate if not.
+        bool sbrAhead = SbrHandling == SbrHandling.Decode && (sbrActive || fixedFormat is { SbrActive: true }
+            || (fixedFormat is null && stagedCount > 0 && (policy == ActivationPolicy.PerFrameTrial || !firstCommitDone || reconfigurePending)));
+        independentDeferred = false;
+        for (int k = 0; k < couplingCount; k++) independentDeferred |= couplings[k].Independent && sbrAhead;
         // An independently switched coupling channel is decoded to the time domain on its own and added to its targets afterwards.
         for (int k = 0; k < couplingCount; k++)
         {
@@ -1127,20 +1224,54 @@ public sealed class AacDecoder
                 CoupleDependent(cce, channel, stream, targets);
             }
             filterbanks[channel].Process(stream.Spectrum, stream.Info.Sequence, stream.Info.WindowShape, output[channel]);
-            for (int k = 0; k < couplingCount; k++)
-            {
-                CouplingElement cce = couplings[k];
-                if (!cce.Independent) continue;
-                int found = cce.Targets(sceChannel, cpeChannel, targets);
-                for (int t = 0; t < found; t++)
-                {
-                    if (targets[t].Channel != channel) continue;
-                    float factor = targets[t].List == 0 ? 1f : cce.GainFactor(cce.Gain[targets[t].List * 8 * ChannelStream.BandStride], 1, CouplingExponentSign);
-                    for (int n = 0; n < FrameLength; n++) output[channel][n] += factor * cce.Time[n];
-                }
-            }
+            if (!independentDeferred) MixIndependent(channel, targets);
             RememberLongTermOutput(channel);
         }
+    }
+
+    // Adds each independently switched coupling channel's core time signal to channel, with the gain of the list that targets it.
+    private void MixIndependent(int channel, Span<(int Channel, int List)> targets)
+    {
+        for (int k = 0; k < couplingCount; k++)
+        {
+            CouplingElement cce = couplings[k];
+            if (!cce.Independent) continue;
+            int found = cce.Targets(sceChannel, cpeChannel, targets);
+            for (int t = 0; t < found; t++)
+            {
+                if (targets[t].Channel != channel) continue;
+                float factor = IndependentFactor(cce, targets[t].List);
+                for (int n = 0; n < FrameLength; n++) output[channel][n] += factor * cce.Time[n];
+            }
+        }
+    }
+
+    private float IndependentFactor(CouplingElement cce, int list) =>
+        list == 0 ? 1f : cce.GainFactor(cce.Gain[list * 8 * ChannelStream.BandStride], 1, CouplingExponentSign);
+
+    // Plan D9: after SBR, each independently switched coupling channel runs through its own SBR path (with its fill's data, or the fallback
+    // path without one) and is added to its targets at the output rate, with the same gains as the core-rate mix.
+    private void MixIndependentThroughSbr()
+    {
+        Span<(int Channel, int List)> targets = stackalloc (int, int)[CouplingElement.MaxTargets * 2];
+        SbrHfReport report = default;
+        for (int k = 0; k < couplingCount; k++)
+        {
+            CouplingElement cce = couplings[k];
+            if (!cce.Independent) continue;
+            sbr!.ProcessCoupling(k, cce.Time, ref report);
+            Statistics.SbrCceElements++;
+            int found = cce.Targets(sceChannel, cpeChannel, targets);
+            for (int t = 0; t < found; t++)
+            {
+                if (targets[t].Channel < sbr.CoreChannels) sbr.AddCoupling(k, targets[t].Channel, IndependentFactor(cce, targets[t].List));
+            }
+        }
+        Statistics.SbrHfChannelFrames += report.HfChannels;
+        Statistics.SbrBorderMismatches += report.BorderMismatches;
+        Statistics.SbrUncoveredHfFrames += report.UncoveredFrames;
+        Statistics.SbrUncoveredHfSlots += report.UncoveredSlots;
+        Statistics.SbrNanGuardFlushes += report.NanFlushes;
     }
 
     // Adds the coupling channel's spectrum, band by band with the gain of its list, to a channel with the same window layout.

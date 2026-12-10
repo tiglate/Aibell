@@ -37,9 +37,11 @@ public sealed class PipeWirePlaybackEngine : IPlaybackEngine, IPlaybackRateContr
     /// <param name="http">Client for network streams.</param>
     /// <param name="soundFontPath">A SoundFont 2 file the user chose for MIDI playback, or null for the built-in instruments.</param>
     /// <param name="drives">Where audio CD tables of contents come from; without it the built-in player does not play discs.</param>
-    public PipeWirePlaybackEngine(HttpClient? http = null, string? soundFontPath = null, IOpticalDriveService? drives = null)
+    /// <param name="passwordPrompt">Asks for the password of a protected file; without it such files are refused.</param>
+    public PipeWirePlaybackEngine(HttpClient? http = null, string? soundFontPath = null, IOpticalDriveService? drives = null,
+        AudioPasswordPrompt? passwordPrompt = null)
     {
-        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives);
+        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives, passwordPrompt: passwordPrompt);
         positionTimer = new Timer(_ => Guarded(PublishPosition, "updating the playback position"), null, Timeout.Infinite, Timeout.Infinite);
     }
 

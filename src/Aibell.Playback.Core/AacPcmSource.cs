@@ -108,6 +108,7 @@ internal sealed class AacPcmSource : IPcmSource
         // Decode the first frames now: refusals (SBR, unsupported profile, a TS that carries MP3 or AC-3) must be reported before playback.
         try
         {
+            if (!transport) LookAhead();
             // P6: only frames that published audio count; blocks failing before the first format publish nothing. The decoder's failure budget
             // (ConsecutiveFailuresTolerated) bounds the probe.
             int decoded = 0;
@@ -124,6 +125,18 @@ internal sealed class AacPcmSource : IPcmSource
         if (demuxer is { Kind: not (TransportAudioKind.AacAdts or TransportAudioKind.None) })
             throw new NotSupportedException("The built-in player cannot play this HLS stream: its audio is not AAC.");
         primed = true;
+    }
+
+    // An ADTS stream of channel configuration 0 may carry its PCE only some frames in: the decoder takes its layout from the start. A file fills the
+    // reader's buffer (a few dozen frames); a network stream is not waited for, only what its first read brought is searched.
+    private void LookAhead()
+    {
+        do
+        {
+            FeedMore();
+        }
+        while (stream.CanSeek && !inputEnded && adts.GetWriteBuffer().Length > 0);
+        decoder.AdoptProgramAhead(adts.Pending);
     }
 
     public int Read(Span<float> destination, int frames)
@@ -319,6 +332,7 @@ internal sealed class AacPcmSource : IPcmSource
     /// the filterbank overlap; two with SBR, more with AAC Main's predictors and AAC LTP's history, see AacDecoder.PrerollBlocks), accurate to one frame (about 21 ms). Network files that honour byte ranges seek by estimate, since indexing
     /// would mean downloading the whole file: the byte position comes from the average frame size seen so far, which is exact for constant-bitrate
     /// files and approximate for variable-bitrate ones (the position then drifts by the estimate's error, as the player counts from the requested time).
+    /// They reach back by the same pre-roll as local files, estimated the same way, so AAC Main and LTP land with their prediction rebuilt.
     /// Live streams and HLS refuse, and playback goes on from where it is.
     /// </summary>
     public bool Seek(long frame)
@@ -343,7 +357,10 @@ internal sealed class AacPcmSource : IPcmSource
         {
             double averageFrame = (double)frameBytesSeen / framesSeen;
             inputFrame = (long)(seconds * decoder.SampleRate / AacDecoder.FrameLength);
-            byteOffset = (long)(firstFrameOffset + (inputFrame - 1) * averageFrame);
+            // The pre-roll starts that many frames early (at the first frame near the start). The estimate is exact for constant-size frames;
+            // landing mid-frame, the reader resynchronizes at the next one.
+            long preroll = Math.Min(decoder.PrerollBlocks, inputFrame);
+            byteOffset = (long)(firstFrameOffset + (inputFrame - preroll) * averageFrame);
             byteOffset = Math.Clamp(byteOffset, 0, Math.Max(0, network.Length - 1));
             try
             {
@@ -353,9 +370,8 @@ internal sealed class AacPcmSource : IPcmSource
             {
                 return false;
             }
-            // Landing mid-frame: the reader resynchronizes and the first frame found only rebuilds the overlap (two with SBR, Errata L1).
-            // AAC Main and LTP keep the short pre-roll here: the frames dropped would shift the position, so their prediction recovers while playing.
-            ResetAfterSeek(decoder.SbrActive ? 2 : 1);
+            // The pre-roll frames rebuild the overlap (two with SBR, Errata L1), AAC Main's predictors and AAC LTP's history, and are dropped.
+            ResetAfterSeek((int)preroll);
             return true;
         }
         return false;

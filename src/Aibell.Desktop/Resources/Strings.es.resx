@@ -141,6 +141,12 @@ El archivo de audio permanece en el disco.
   <data name="Common.OperationCancelled" xml:space="preserve"><value>Operación cancelada.</value></data>
   <data name="Common.OperationFailed" xml:space="preserve"><value>La operación falló: {0}</value></data>
   <data name="Common.Unknown" xml:space="preserve"><value>Desconocido</value></data>
+  <data name="AudioPassword.Title" xml:space="preserve"><value>Archivo protegido con contraseña</value></data>
+  <data name="AudioPassword.Prompt" xml:space="preserve"><value>'{0}' está protegido con contraseña. Introduce su contraseña para reproducirlo.</value></data>
+  <data name="AudioPassword.Label" xml:space="preserve"><value>Contraseña</value></data>
+  <data name="AudioPassword.Wrong" xml:space="preserve"><value>Esa contraseña no reproduce este archivo. Inténtalo de nuevo.</value></data>
+  <data name="AudioPassword.Note" xml:space="preserve"><value>La contraseña se conserva hasta que se cierra Aibell y nunca se guarda.</value></data>
+  <data name="AudioPassword.Play" xml:space="preserve"><value>Reproducir</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>Cancelar</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>Cerrar {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>Crear</value></data>

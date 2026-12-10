@@ -25,7 +25,8 @@ round-trip coverage. Regenerate it with:
 
 `aac-pce/` holds AAC-LC from FFmpeg's encoder with `-aac_pce 1`, made by `generate-aac-pce.sh`: ADTS with channel configuration 0 and the PCE
 in the first frame only, and MP4 and Matroska remuxes whose AudioSpecificConfig carries the PCE. Input channel *i* of each layout (5.1, 7.1,
-6.0(front), quad(side)) is a sine of 300·(*i* + 1) Hz, so `PceTests` can tell which speaker every output channel carries.
+6.0(front), quad(side)) is a sine of 300·(*i* + 1) Hz, so `PceTests` can tell which speaker every output channel carries. `config_40` is FFmpeg's 4.0
+without `-aac_pce`, for which it writes channel configuration 4 (centre, front pair, back centre) instead of a PCE.
 `surround_51.pcm.gz` is FFmpeg's decode of the 5.1 ADTS file, in the PCE's channel order.
 
 FFmpeg is only a partial oracle here. Its encoder writes PCEs that do not follow ISO/IEC 13818-7 §8.5.2.2: the front pair before the centre SCE,
@@ -46,6 +47,10 @@ element, used as a black box. faad2 drops the first frame. `main_pns` adds PNS, 
 `mono16-impulse-trace.tsv` and `vector-index.tsv`, from the spec's embedded `TTA-Synthetic-Vectors.zip`), plus FFmpeg TTA encodes of synthetic
 signals made by `generate-tta.sh`: `stereo_44k_s16` (three frames, also remuxed to Matroska as A_TTA1) and `surround_48k_s24` (24-bit 5.1). As
 TTA is lossless, their references are the SHA-256 digests of the source PCM (`.pcm.sha256`).
+
+`protected_utf8.tta` is password-protected (format 2, password `Café-π`): one second of 440 Hz left and 660 Hz right, written by the TTA tests'
+encoder (`TtaPasswordTests.WriteProtectedFixture`, run by hand) because FFmpeg's encoder cannot protect files. Its key is the password's raw UTF-8
+bytes, which is how FFmpeg reads non-ASCII passwords; `ffmpeg -password 'Café-π' -i protected_utf8.tta -f s16le -` gives back the exact signal.
 
 ## AAC LTP fixtures
 
@@ -94,7 +99,10 @@ the Aibell policy the band returns about 0.3 s earlier. The longest wait for HF 
 `generate-gsm.sh`, each with FFmpeg's own decode as `<name>.s16.gz`. The decoder follows the fixed-point description of ETSI EN 300 961 and must
 match these sample for sample. No written description of the 65-byte packing was found: its bit order was worked out against these references
 (black-box testing).
-`busy_8k` (ten seconds of loud, limited music) is the seek regression file: the decoder needs 40 blocks of pre-roll before every seek
+`busy_8k.gsm` (raw), `tone_8k.aifc` (AIFF-C `GSM `, wrapped by the script since FFmpeg cannot write it) and `tone_8k.mov` (QuickTime `agsm`)
+hold the same encodes in the plain 33-byte packing, so they decode to the references of their WAVE twins; the script checks that FFmpeg decodes
+them so too. `sine_8k.gsm` is a pure 440 Hz tone, which a seek that starts from a cold decoder never plays right (about 30 dB off at any
+pre-roll); the seek tests repeat its steady frames into four-minute files and check that seeks after playing are exact. `busy_8k` (ten seconds of loud, limited music) is the seek regression file: the decoder needs 40 blocks of pre-roll before every seek
 target in it is sample-exact.
 
 ## WMA fixtures

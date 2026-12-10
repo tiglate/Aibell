@@ -54,5 +54,40 @@ public class ChannelMixerTests
     }
 
     [Test]
+    public void Mask_PlacesACentreAndBackCentre()
+    {
+        // FL FR FC BC (AAC configuration 4): without the mask four channels are quad, which would put the centre on the left only.
+        ChannelMixer mixer = new(4, 0x107);
+        float[] centre = new float[2], back = new float[2];
+        mixer.ToStereo([0, 0, 1f, 0], centre, 1);
+        mixer.ToStereo([0, 0, 0, 1f], back, 1);
+        Assert.That(centre[0], Is.GreaterThan(0.2f).And.EqualTo(centre[1]));
+        Assert.That(back[0], Is.GreaterThan(0.1f).And.EqualTo(back[1]));
+        Assert.That(mixer.Mask, Is.EqualTo(0x107));
+    }
+
+    [Test]
+    public void Mask_KeepsFrontCentrePairOnTheirSides()
+    {
+        // FL FR FC LFE BL BR FLC FRC (7.1 wide): the front left of centre plays left, the LFE nowhere.
+        ChannelMixer mixer = new(8, 0xFF);
+        float[] stereo = new float[2];
+        mixer.ToStereo([0, 0, 0, 0, 0, 0, 1f, 0], stereo, 1);
+        Assert.That(stereo[0], Is.GreaterThan(0.2f));
+        Assert.That(stereo[1], Is.Zero);
+        mixer.ToStereo([0, 0, 0, 1f, 0, 0, 0, 0], stereo, 1);
+        Assert.That(stereo, Is.EqualTo(new[] { 0f, 0f }));
+    }
+
+    [Test]
+    public void Mask_OfAnotherCount_IsIgnored()
+    {
+        float[] withMask = new float[2], without = new float[2];
+        new ChannelMixer(4, 0x3F).ToStereo([0, 0, 1f, 0], withMask, 1);
+        new ChannelMixer(4).ToStereo([0, 0, 1f, 0], without, 1);
+        Assert.That(withMask, Is.EqualTo(without));
+    }
+
+    [Test]
     public void ZeroChannels_Throws() => Assert.Throws<ArgumentOutOfRangeException>(() => new ChannelMixer(0));
 }

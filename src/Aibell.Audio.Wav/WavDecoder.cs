@@ -71,6 +71,16 @@ public sealed class WavDecoder : IAudioDecoder
 
     public int Channels { get; }
 
+    /// <summary>The dwChannelMask of a WAVE_FORMAT_EXTENSIBLE file when it names one speaker per channel, else 0 (the canonical layout).</summary>
+    public int ChannelMask { get; private set; }
+
+    private static int ExtensibleMask(byte[] format, int channels)
+    {
+        if (format.Length < 24 || BinaryPrimitives.ReadUInt16LittleEndian(format) != 0xFFFE) return 0;
+        int mask = (int)(BinaryPrimitives.ReadUInt32LittleEndian(format.AsSpan(20)) & 0x3FFFF);
+        return int.PopCount(mask) == channels ? mask : 0;
+    }
+
     public long TotalFrames { get; }
 
     /// <summary>True when the bytes start a RIFF/WAVE or RF64 file.</summary>
@@ -108,7 +118,9 @@ public sealed class WavDecoder : IAudioDecoder
                 if (size32 == UnknownSize && rf64 && ds64DataSize >= 0) size = ds64DataSize;
                 else if (size32 == UnknownSize || size32 == 0) { known = false; size = long.MaxValue; }
                 if (known && StreamLength.TryGet(stream, out long available)) size = Math.Min(size, available - position);
-                return Build(stream, tag, channels, sampleRate, align, bits, position, size, known, format, factFrames);
+                WavDecoder decoder = Build(stream, tag, channels, sampleRate, align, bits, position, size, known, format, factFrames);
+                decoder.ChannelMask = ExtensibleMask(format, channels);
+                return decoder;
             }
             if (id.SequenceEqual("fmt "u8))
             {

@@ -25,7 +25,8 @@ round-trip coverage. Regenerate it with:
 
 `aac-pce/` holds AAC-LC from FFmpeg's encoder with `-aac_pce 1`, made by `generate-aac-pce.sh`: ADTS with channel configuration 0 and the PCE
 in the first frame only, and MP4 and Matroska remuxes whose AudioSpecificConfig carries the PCE. Input channel *i* of each layout (5.1, 7.1,
-6.0(front), quad(side)) is a sine of 300·(*i* + 1) Hz, so `PceTests` can tell which speaker every output channel carries.
+6.0(front), quad(side)) is a sine of 300·(*i* + 1) Hz, so `PceTests` can tell which speaker every output channel carries. `config_40` is FFmpeg's 4.0
+without `-aac_pce`, for which it writes channel configuration 4 (centre, front pair, back centre) instead of a PCE.
 `surround_51.pcm.gz` is FFmpeg's decode of the 5.1 ADTS file, in the PCE's channel order.
 
 FFmpeg is only a partial oracle here. Its encoder writes PCEs that do not follow ISO/IEC 13818-7 §8.5.2.2: the front pair before the centre SCE,

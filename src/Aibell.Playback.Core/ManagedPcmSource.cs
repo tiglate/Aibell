@@ -26,7 +26,7 @@ internal sealed class ManagedPcmSource : IPcmSource
 
     private readonly IAudioDecoder decoder;
     private readonly int outputRate;
-    private readonly ChannelMixer mixer;
+    private ChannelMixer mixer;
     private readonly StereoResampler resampler;
     private readonly float[] native;
     private readonly float[] stereo = new float[BlockFrames * 2];
@@ -37,7 +37,7 @@ internal sealed class ManagedPcmSource : IPcmSource
     {
         this.decoder = decoder;
         this.outputRate = (int)outputRate;
-        mixer = new ChannelMixer(decoder.Channels);
+        mixer = new ChannelMixer(decoder.Channels, decoder.ChannelMask);
         resampler = new StereoResampler(decoder.SampleRate, this.outputRate, BlockFrames);
         native = new float[BlockFrames * decoder.Channels];
     }
@@ -147,6 +147,8 @@ internal sealed class ManagedPcmSource : IPcmSource
                 inputEnded = true;
                 break;
             }
+            // The speakers may change while decoding (an AAC program config element); the channel count never does.
+            if (decoder.ChannelMask != mixer.Mask) mixer = new ChannelMixer(decoder.Channels, decoder.ChannelMask);
             mixer.ToStereo(native, stereo, decoded);
             resampler.Push(stereo, decoded);
         }

@@ -14,19 +14,6 @@ public sealed class Mp4AacDecoder : IAudioDecoder
 {
     private const int MaxConsecutiveFailures = 16;
 
-    // Index of each WAVE-order channel in the decoder's own order (centre first), per channel configuration.
-    private static readonly int[][] WaveOrder =
-    [
-        [],
-        [0],
-        [0, 1],
-        [1, 2, 0],
-        [1, 2, 0, 3],
-        [1, 2, 0, 3, 4],
-        [1, 2, 0, 5, 3, 4],
-        [1, 2, 0, 7, 5, 6, 3, 4]
-    ];
-
     private readonly Stream stream;
     private readonly Mp4AacTrack track;
     private readonly AacDecoder decoder = new();
@@ -79,7 +66,9 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         statistics.Mp4TailDeficitSamples = interval.TailDeficit;
         statistics.Mp4EditListUnsupported = track.Timing.EditListUnsupported;
         // A mono core with SBR and PS not explicitly off outputs two channels (D15).
-        order = format.OutputChannels == 2 && track.Config.SingleSce ? [0, 1] : [.. OrderOf(track.Config)];
+        bool parametricStereo = format.OutputChannels == 2 && track.Config.SingleSce;
+        order = parametricStereo ? [0, 1] : [.. OrderOf(track.Config)];
+        ChannelMask = parametricStereo ? 0 : MaskOf(track.Config);
         packet = new byte[Math.Max(1, track.Sizes.Length == 0 ? 1 : track.Sizes.Max())];
         block = new float[format.OutputFrameLength * order.Length];
     }
@@ -87,6 +76,9 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     public int SampleRate => format.OutputRate;
 
     public int Channels => order.Length;
+
+    /// <summary>The speakers of the output channels (see <see cref="IAudioDecoder.ChannelMask"/>): those of the channel configuration or the PCE in force.</summary>
+    public int ChannelMask { get; private set; }
 
     public long TotalFrames => interval.Length;
 
@@ -154,7 +146,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         for (int i = 1; i < track.Configs.Length; i++)
         {
             if (OutputFormat(stream, track, i, handling) != format || track.Configs[i].ChannelConfiguration != track.Config.ChannelConfiguration
-                || !OrderOf(track.Configs[i]).AsSpan().SequenceEqual(OrderOf(track.Config)))
+                || !OrderOf(track.Configs[i]).AsSpan().SequenceEqual(OrderOf(track.Config)) || MaskOf(track.Configs[i]) != MaskOf(track.Config))
                 throw new NotSupportedException("The MP4 track switches between different audio configurations.");
         }
         Mp4AacDecoder decoder = new(stream, track, handling, format);
@@ -171,8 +163,12 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         return AacOutputFormat.Resolve(config.SampleRate, config, sbrSeen, config.Channels, config.SingleSce);
     }
 
-    // The WAVE order of a configuration: per channel configuration, or from the speakers of its PCE.
-    private static int[] OrderOf(AudioSpecificConfig config) => config.Program?.WaveOrder ?? WaveOrder[config.ChannelConfiguration];
+    // The WAVE order and speaker mask of a configuration: those of its channel configuration (Table 1.19), or of the speakers of its PCE.
+    private static int[] OrderOf(AudioSpecificConfig config) => LayoutOf(config)?.WaveOrder ?? [];
+
+    private static int MaskOf(AudioSpecificConfig config) => LayoutOf(config)?.ChannelMask ?? 0;
+
+    private static ProgramLayout? LayoutOf(AudioSpecificConfig config) => config.Program ?? ProgramLayout.Standard(config.ChannelConfiguration);
 
     // The packet-zero probe (P9) on the first packets that use configuration `configIndex`.
     private static bool ProbeImplicitSbr(Stream stream, Mp4AacTrack track, int configIndex)
@@ -339,7 +335,11 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         {
             layoutVersion = decoder.LayoutVersion;
             // The decoder only follows a payload PCE that keeps the channel count here (the ASC fixes it).
-            if (decoder.Layout is { } program && program.Channels == channels) program.WaveOrder.CopyTo(order, 0);
+            if (decoder.Layout is { } program && program.Channels == channels)
+            {
+                program.WaveOrder.CopyTo(order, 0);
+                ChannelMask = program.ChannelMask;
+            }
         }
         for (int c = 0; c < channels; c++)
         {

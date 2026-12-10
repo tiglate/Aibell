@@ -41,6 +41,35 @@ public sealed class ManagedPcmSourceTests
     }
 
     [Test]
+    public async Task Factory_FoldsAacConfiguration4_WithTheCentreInTheMiddle()
+    {
+        // FL FR FC BC at 300, 600, 900 and 1200 Hz (AAC channel configuration 4). Without its channel mask the mixer would take the four channels as
+        // quad and play the centre on the left only.
+        using HttpClient client = new();
+        using IPcmSource source = await new AudioSourceFactory(client, managedCodecs: true).OpenAsync(new Uri(Fixture("aac-pce/config_40.m4a")), 48000, CancellationToken.None);
+        Assert.That(source, Is.InstanceOf<ManagedPcmSource>());
+        float[] buffer = new float[2 * 16384];
+        Assert.That(source.Read(buffer, 16384), Is.EqualTo(16384));
+        double Power(int channel, int tone)
+        {
+            double re = 0, im = 0;
+            for (int n = 4096; n < 16384; n++)
+            {
+                double phase = 2 * Math.PI * tone * n / 48000.0;
+                re += buffer[2 * n + channel] * Math.Cos(phase);
+                im += buffer[2 * n + channel] * Math.Sin(phase);
+            }
+            return re * re + im * im;
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(Power(0, 900) / Power(1, 900), Is.EqualTo(1).Within(0.05), "centre");
+            Assert.That(Power(0, 1200) / Power(1, 1200), Is.EqualTo(1).Within(0.05), "back centre");
+            Assert.That(Power(1, 300), Is.LessThan(Power(0, 300) * 1e-3), "front left");
+        });
+    }
+
+    [Test]
     public async Task Factory_PlaysWmaWithTheManagedDecoder()
     {
         // On Windows the default engine hands .wma to Media Foundation; the managed engine setting (or any other system) uses the C# decoder.

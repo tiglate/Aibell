@@ -35,7 +35,7 @@ internal sealed class ProgramLayout
 {
     public const int MaxChannels = 8;
 
-    // Speakers of the canonical WAVE layout for each channel count, as the player's ChannelMixer assumes them.
+    // Speakers of the canonical WAVE layout for each channel count, as the player's ChannelMixer assumes them without a channel mask.
     private static readonly Speaker[][] CanonicalWave =
     [
         [],
@@ -63,7 +63,7 @@ internal sealed class ProgramLayout
         Speakers = speakers;
         Problem = problem;
         Roles = Array.ConvertAll(speakers, Role);
-        WaveOrder = BuildWaveOrder(speakers);
+        (WaveOrder, ChannelMask) = BuildWaveOrder(speakers);
     }
 
     /// <summary>The speaker of each output slot.</summary>
@@ -82,6 +82,12 @@ internal sealed class ProgramLayout
 
     /// <summary>For each channel of the WAVE-order output, the slot that feeds it (see <see cref="BuildWaveOrder"/>).</summary>
     public int[] WaveOrder { get; }
+
+    /// <summary>
+    /// The WAVE speaker mask (dwChannelMask) of the <see cref="WaveOrder"/> output, or 0 when the speakers cannot all have a bit and the output takes
+    /// the canonical layout of its count instead.
+    /// </summary>
+    public int ChannelMask { get; }
 
     /// <summary>The first output slot of an SCE (0), CPE (1) or LFE (3) with this instance tag, or -1 when the program does not list it.</summary>
     public int Slot(int elementId, int tag)
@@ -244,17 +250,77 @@ internal sealed class ProgramLayout
         _ => "LFE"
     };
 
+    // The WAVE speaker bits (dwChannelMask) each AAC speaker may take, best first. The outermost front pair (of three) and the extra surround pair
+    // have no bits of their own: they take the nearest free ones (the sides for a front pair beyond FL/FR and FLC/FRC).
+    private static ReadOnlySpan<int> BitsFor(Speaker speaker) => speaker switch
+    {
+        Speaker.FrontLeft => [0, 6],
+        Speaker.FrontRight => [1, 7],
+        Speaker.FrontCentre => [2],
+        Speaker.Lfe => [3],
+        Speaker.BackLeft => [4, 9],
+        Speaker.BackRight => [5, 10],
+        Speaker.FrontLeftOfCentre => [6, 0],
+        Speaker.FrontRightOfCentre => [7, 1],
+        Speaker.BackCentre => [8],
+        Speaker.SideLeft => [9, 4],
+        Speaker.SideRight => [10, 5],
+        Speaker.WideLeft => [0, 6, 9],
+        Speaker.WideRight => [1, 7, 10],
+        Speaker.SurroundLeft => [4, 9],
+        _ => [5, 10]
+    };
+
+    /// <summary>
+    /// The WAVE-order output of the program's speakers: each speaker takes its WAVE speaker bit (or the nearest free one for the speakers WAVE has no
+    /// bit for), and the channels follow in the order of their bits, as dwChannelMask lays them out. Speakers that cannot all get a bit of their own
+    /// (two LFEs, say) fall back to the canonical layout of the count, which the player assumes without a mask (see <see cref="BuildCanonicalOrder"/>).
+    /// </summary>
+    private static (int[] Order, int Mask) BuildWaveOrder(Speaker[] speakers)
+    {
+        int count = speakers.Length;
+        if (count == 0) return ([], 0);
+        Span<int> bitOf = stackalloc int[count];
+        int mask = 0;
+        // Speakers with a bit of their own first, so the stand-ins only take what is left.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int s = 0; s < count; s++)
+            {
+                bool standIn = speakers[s] is Speaker.WideLeft or Speaker.WideRight or Speaker.SurroundLeft or Speaker.SurroundRight;
+                if (standIn != (pass == 1)) continue;
+                bitOf[s] = -1;
+                foreach (int bit in BitsFor(speakers[s]))
+                {
+                    if ((mask & 1 << bit) != 0) continue;
+                    bitOf[s] = bit;
+                    mask |= 1 << bit;
+                    break;
+                }
+                if (bitOf[s] < 0) return (BuildCanonicalOrder(speakers), 0);
+            }
+        }
+        int[] order = new int[count];
+        int next = 0;
+        for (int bit = 0; bit < 11; bit++)
+        {
+            for (int s = 0; s < count; s++)
+            {
+                if (bitOf[s] == bit) order[next++] = s;
+            }
+        }
+        return (order, mask);
+    }
+
     /// <summary>
     /// Fills the canonical WAVE layout of the channel count (the one the player's mixer assumes for it) from the program's speakers: first every exact
     /// speaker match, then the nearest kind (another left front speaker for front left, a side or extra surround for a back speaker and the reverse), then
-    /// what is left, in slot order. A program whose speakers have no place of their own in that layout (a back centre among six channels, say) is
-    /// therefore heard where the layout puts the slot it takes.
+    /// what is left, in slot order.
     /// </summary>
-    private static int[] BuildWaveOrder(Speaker[] speakers)
+    private static int[] BuildCanonicalOrder(Speaker[] speakers)
     {
         int count = speakers.Length;
         int[] order = new int[count];
-        if (count == 0) return order;
         Speaker[] canonical = CanonicalWave[count];
         Array.Fill(order, -1);
         Span<bool> used = stackalloc bool[count];

@@ -95,7 +95,10 @@ the Aibell policy the band returns about 0.3 s earlier. The longest wait for HF 
 `generate-gsm.sh`, each with FFmpeg's own decode as `<name>.s16.gz`. The decoder follows the fixed-point description of ETSI EN 300 961 and must
 match these sample for sample. No written description of the 65-byte packing was found: its bit order was worked out against these references
 (black-box testing).
-`busy_8k` (ten seconds of loud, limited music) is the seek regression file: the decoder needs 40 blocks of pre-roll before every seek
+`busy_8k.gsm` (raw), `tone_8k.aifc` (AIFF-C `GSM `, wrapped by the script since FFmpeg cannot write it) and `tone_8k.mov` (QuickTime `agsm`)
+hold the same encodes in the plain 33-byte packing, so they decode to the references of their WAVE twins; the script checks that FFmpeg decodes
+them so too. `sine_8k.gsm` is a pure 440 Hz tone, which a seek that starts from a cold decoder never plays right (about 30 dB off at any
+pre-roll); the seek tests repeat its steady frames into four-minute files and check that seeks after playing are exact. `busy_8k` (ten seconds of loud, limited music) is the seek regression file: the decoder needs 40 blocks of pre-roll before every seek
 target in it is sample-exact.
 
 ## WMA fixtures

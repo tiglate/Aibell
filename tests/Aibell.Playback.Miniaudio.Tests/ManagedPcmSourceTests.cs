@@ -40,6 +40,29 @@ public sealed class ManagedPcmSourceTests
         if (!tiny) Assert.That(source.Seek(60_000), Is.True);
     }
 
+    [TestCase("gsm/busy_8k.gsm")]
+    [TestCase("gsm/tone_8k.aifc")]
+    public async Task Factory_PlaysGsmWithTheManagedDecoder_OnTheDefaultEngine(string file)
+    {
+        // Raw .gsm has no header (the extension decides); AIFF-C GSM goes the AIFF way. Nothing else plays either.
+        using HttpClient client = new();
+        using IPcmSource source = await new AudioSourceFactory(client).OpenAsync(new Uri(Fixture(file)), 44100, CancellationToken.None);
+        Assert.That(source, Is.InstanceOf<ManagedPcmSource>());
+        float[] buffer = new float[2 * 4410];
+        Assert.That(source.Read(buffer, 4410), Is.EqualTo(4410));
+        Assert.That(buffer.Max(Math.Abs), Is.GreaterThan(0.01f));
+        Assert.That(source.Seek(44100), Is.True);
+    }
+
+    [Test]
+    public async Task Factory_RefusesAGsmFileThatIsNotGsm()
+    {
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "not-gsm.gsm");
+        await File.WriteAllBytesAsync(path, new byte[1000]);
+        using HttpClient client = new();
+        await Assert.ThatAsync(async () => await new AudioSourceFactory(client).OpenAsync(new Uri(path), 44100, CancellationToken.None), Throws.TypeOf<NotSupportedException>());
+    }
+
     [Test]
     public async Task Factory_FoldsAacConfiguration4_WithTheCentreInTheMiddle()
     {

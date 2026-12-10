@@ -211,7 +211,6 @@ Le fichier audio reste sur le disque.
   <data name="Equalizer.Preset.Vocal" xml:space="preserve"><value>Voix</value></data>
   <data name="Error.Reported" xml:space="preserve"><value>Un problème est survenu ({0}). Les détails ont été enregistrés dans {1}.</value></data>
   <data name="Crash.EngineBuiltIn" xml:space="preserve"><value>intégré</value></data>
-  <data name="Crash.EngineVlc" xml:space="preserve"><value>VLC</value></data>
   <data name="Crash.Message" xml:space="preserve"><value>La dernière session ne s'est pas terminée normalement.</value></data>
   <data name="Crash.Title" xml:space="preserve"><value>Aibell s'est fermé de façon inattendue</value></data>
   <data name="Crash.WhilePlaying" xml:space="preserve"><value>Il s'est arrêté pendant la lecture de « {0} » avec le lecteur {1}.</value></data>
@@ -225,7 +224,6 @@ Le fichier audio reste sur le disque.
   <data name="ErrorDialog.More" xml:space="preserve"><value>{0} autres problèmes sont survenus ; voir les détails.</value></data>
   <data name="ErrorDialog.Title" xml:space="preserve"><value>Un problème est survenu</value></data>
   <data name="Playback.FailedTitle" xml:space="preserve"><value>Ce morceau n'a pas pu être lu</value></data>
-  <data name="Playback.TryVlc" xml:space="preserve"><value>Si cela se reproduit, choisissez VLC dans Préférences &gt; Lecture.</value></data>
   <data name="Import.DuplicateCount.One" xml:space="preserve"><value>{0} doublon</value></data>
   <data name="Import.DuplicateCount.Other" xml:space="preserve"><value>{0} doublons</value></data>
   <data name="Import.Entry" xml:space="preserve"><value>Entrée {0} : {1}</value></data>
@@ -891,13 +889,10 @@ Modification temporaire : {1}</value></data>
   <data name="Main.BusyAutomation" xml:space="preserve"><value>Opération en cours</value></data>
   <data name="Sync.ProgressAutomation" xml:space="preserve"><value>Progression de la synchronisation</value></data>
   <data name="Prefs.Engine" xml:space="preserve"><value>Moteur de lecture</value></data>
-  <data name="Prefs.EngineMiniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="Prefs.EngineMiniaudioNative" xml:space="preserve"><value>miniaudio (Native)</value></data>
-  <data name="Prefs.EngineVlc" xml:space="preserve"><value>VLC</value></data>
-  <data name="Prefs.EngineManaged" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="Prefs.EnginePipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
   <data name="Prefs.EngineAlsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
-  <data name="Prefs.EngineNote" xml:space="preserve"><value>Le lecteur intégré n'exige rien d'installé et lit MP3, FLAC, Ogg Vorbis et WAV, ainsi qu'AAC et M4A sous Windows. Choisissez VLC pour AAC et M4A sous Linux et pour les CD audio. Le changement s'applique au prochain démarrage d'Aibell.</value></data>
+  <data name="Prefs.EngineWasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
+  <data name="Prefs.EngineNote" xml:space="preserve"><value>Tous les lecteurs décodent avec les décodeurs C# d'Aibell et n'exigent rien d'installé. Sous Linux, vous pouvez choisir PipeWire ou ALSA ; sous Windows, la lecture passe par WASAPI. Le changement s'applique au prochain démarrage d'Aibell.</value></data>
   <data name="Prefs.EngineRestart" xml:space="preserve"><value>Le moteur de lecture changera au prochain démarrage d'Aibell.</value></data>
   <data name="Prefs.Language" xml:space="preserve"><value>Langue</value></data>
   <data name="Prefs.LanguageSystem" xml:space="preserve"><value>Par défaut du système</value></data>
@@ -917,9 +912,8 @@ Modification temporaire : {1}</value></data>
   <data name="Radio.OptInPrivacy" xml:space="preserve"><value>Les logos sont téléchargés depuis le site web de chaque station, qui peut donc voir votre adresse IP. Rien n'est téléchargé tant que vous n'activez pas le catalogue.</value></data>
   <data name="Radio.OptInEnable" xml:space="preserve"><value>Activer le catalogue</value></data>
   <data name="Radio.OptInOff" xml:space="preserve"><value>Vous pouvez le désactiver à tout moment dans les Préférences.</value></data>
-  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · nécessite VLC</value></data>
-  <data name="Radio.FormatTipVlc" xml:space="preserve"><value>Le lecteur intégré ne peut pas lire {0}. Choisissez VLC dans Préférences &gt; Lecture pour écouter cette station.</value></data>
-  <data name="Radio.FormatTipVlcOrWindows" xml:space="preserve"><value>Le lecteur intégré ne peut pas lire {0} ici. Choisissez VLC dans Préférences &gt; Lecture, ou utilisez Aibell sous Windows, pour écouter cette station.</value></data>
+  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · non pris en charge</value></data>
+  <data name="Radio.FormatTip" xml:space="preserve"><value>Aibell ne peut pas lire {0} : cette station ne peut donc pas être écoutée.</value></data>
   <data name="Radio.SaveToMine" xml:space="preserve"><value>Enregistrer dans Mes stations</value></data>
   <data name="Radio.RemoveFromMine" xml:space="preserve"><value>Retirer de Mes stations</value></data>
   <data name="Radio.CatalogSaved" xml:space="preserve"><value>{0} a été enregistrée dans Mes stations.</value></data>
@@ -964,16 +958,12 @@ Modification temporaire : {1}</value></data>
   <data name="About.Section.Content" xml:space="preserve"><value>Contenu et services</value></data>
   <data name="About.Section.System" xml:space="preserve"><value>Système</value></data>
   <data name="About.Engine" xml:space="preserve"><value>Lecteur utilisé</value></data>
-  <data name="About.Engine.Miniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="About.Engine.Vlc" xml:space="preserve"><value>VLC (LibVLC)</value></data>
-  <data name="About.Engine.Managed" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="About.Engine.Alsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
   <data name="About.Engine.PipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
+  <data name="About.Engine.Wasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
   <data name="About.Status.InUse" xml:space="preserve"><value>Utilisé</value></data>
   <data name="About.Status.Available" xml:space="preserve"><value>Disponible</value></data>
   <data name="About.Status.Unavailable" xml:space="preserve"><value>Indisponible</value></data>
-  <data name="About.Status.VlcFound" xml:space="preserve"><value>Trouvé : à choisir dans Préférences &gt; Lecture</value></data>
-  <data name="About.Status.VlcMissing" xml:space="preserve"><value>Introuvable</value></data>
   <data name="About.Status.On" xml:space="preserve"><value>Activé</value></data>
   <data name="About.Status.Off" xml:space="preserve"><value>Désactivé</value></data>
   <data name="About.Status.None" xml:space="preserve"><value>Aucun en cours</value></data>
@@ -988,7 +978,7 @@ Modification temporaire : {1}</value></data>
   <data name="About.Credits.Songbird" xml:space="preserve"><value>Le lecteur multimédia libre. Une grande partie de l’interface d’Aibell (les volets de navigation, la liste des sources, le tableau dense des titres) suit la conception de Songbird, elle-même inspirée d’iTunes. Aibell ne reprend ni code ni illustrations de Songbird ; la ressemblance est un hommage assumé.</value></data>
   <data name="About.Credits.Banshee" xml:space="preserve"><value>Le lecteur multimédia Mono/GTK, dont la vue pratique de la bibliothèque et l’approche locale d’abord ont inspiré Aibell. Aibell ne contient aucun code source de Banshee.</value></data>
   <data name="About.Credits.Thanks" xml:space="preserve"><value>Merci aux personnes qui animent ces deux projets. Aibell n’est ni affilié à eux ni approuvé par eux. Songbird et iTunes sont des marques de leurs propriétaires respectifs.</value></data>
-  <data name="About.Credits.Libraries" xml:space="preserve"><value>Les bibliothèques tierces conservent leurs propres licences, notamment LibVLC et LibVLCSharp (LGPL), miniaudio et stb_vorbis (domaine public / MIT-0), Avalonia (MIT), les bibliothèques Microsoft .NET (MIT) et ATL .NET (MIT).</value></data>
+  <data name="About.Credits.Libraries" xml:space="preserve"><value>Les bibliothèques tierces conservent leurs propres licences, notamment Avalonia (MIT), les bibliothèques Microsoft .NET (MIT) et ATL .NET (MIT).</value></data>
   <data name="Menu.Shortcuts" xml:space="preserve"><value>Raccourcis</value></data>
   <data name="Shortcuts.Title" xml:space="preserve"><value>Raccourcis clavier</value></data>
   <data name="Shortcuts.Section.General" xml:space="preserve"><value>Général</value></data>
@@ -1180,7 +1170,7 @@ Modification temporaire : {1}</value></data>
   <data name="Prefs.LyricsNote" xml:space="preserve"><value>Si cette option est activée, l'onglet Paroles apparaît à côté de la file de lecture, et le titre, l'artiste, l'album et la durée de chaque piste sont envoyés au module de paroles installé (LRCLIB par défaut) à sa première lecture, sauf si les paroles sont déjà enregistrées. Les paroles trouvées sont conservées sur cet ordinateur. Désactivez-la pour arrêter toutes les recherches de paroles et masquer l'onglet.</value></data>
   <data name="Prefs.Visualizer" xml:space="preserve"><value>Afficher le visualiseur audio derrière la barre de progression</value></data>
   <data name="Prefs.VisualizerAutomation" xml:space="preserve"><value>Afficher le visualiseur audio derrière la barre de progression</value></data>
-  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>Dessine un spectre en direct du son derrière la barre de progression pendant la lecture. Indisponible lorsqu'un serveur MPD joue ou avec le lecteur VLC. Désactivez-le pour arrêter l'analyse.</value></data>
+  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>Dessine un spectre en direct du son derrière la barre de progression pendant la lecture. Indisponible lorsqu'un serveur MPD joue. Désactivez-le pour arrêter l'analyse.</value></data>
   <data name="Classic.Mode" xml:space="preserve"><value>Mode lecteur classique</value></data>
   <data name="Classic.StandardMode" xml:space="preserve"><value>Mode standard</value></data>
   <data name="Classic.Skins" xml:space="preserve"><value>Habillages</value></data>

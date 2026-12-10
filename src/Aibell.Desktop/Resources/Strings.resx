@@ -211,7 +211,6 @@ The audio file stays on disk.
   <data name="Equalizer.Preset.Vocal" xml:space="preserve"><value>Vocal</value></data>
   <data name="Error.Reported" xml:space="preserve"><value>Something went wrong ({0}). Details were saved to {1}.</value></data>
   <data name="Crash.EngineBuiltIn" xml:space="preserve"><value>built-in</value></data>
-  <data name="Crash.EngineVlc" xml:space="preserve"><value>VLC</value></data>
   <data name="Crash.Message" xml:space="preserve"><value>The last session did not end normally.</value></data>
   <data name="Crash.Title" xml:space="preserve"><value>Aibell closed unexpectedly</value></data>
   <data name="Crash.WhilePlaying" xml:space="preserve"><value>It stopped while playing “{0}” with the {1} player.</value></data>
@@ -225,7 +224,6 @@ The audio file stays on disk.
   <data name="ErrorDialog.More" xml:space="preserve"><value>{0} more problems occurred; see Details.</value></data>
   <data name="ErrorDialog.Title" xml:space="preserve"><value>Something went wrong</value></data>
   <data name="Playback.FailedTitle" xml:space="preserve"><value>This track could not be played</value></data>
-  <data name="Playback.TryVlc" xml:space="preserve"><value>If this keeps happening, choose VLC under Preferences &gt; Playback.</value></data>
   <data name="Import.DuplicateCount.One" xml:space="preserve"><value>{0} duplicate</value></data>
   <data name="Import.DuplicateCount.Other" xml:space="preserve"><value>{0} duplicates</value></data>
   <data name="Import.Entry" xml:space="preserve"><value>Entry {0}: {1}</value></data>
@@ -891,13 +889,10 @@ Temporary edit: {1}</value></data>
   <data name="Main.BusyAutomation" xml:space="preserve"><value>Working</value></data>
   <data name="Sync.ProgressAutomation" xml:space="preserve"><value>Synchronization progress</value></data>
   <data name="Prefs.Engine" xml:space="preserve"><value>Playback engine</value></data>
-  <data name="Prefs.EngineMiniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="Prefs.EngineMiniaudioNative" xml:space="preserve"><value>miniaudio (Native)</value></data>
-  <data name="Prefs.EngineVlc" xml:space="preserve"><value>VLC</value></data>
-  <data name="Prefs.EngineManaged" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="Prefs.EnginePipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
   <data name="Prefs.EngineAlsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
-  <data name="Prefs.EngineNote" xml:space="preserve"><value>The built-in player needs nothing else installed and plays MP3, FLAC, Ogg Vorbis and WAV, plus AAC and M4A on Windows. Choose VLC for AAC and M4A on Linux and for audio CDs. The change applies the next time Aibell starts.</value></data>
+  <data name="Prefs.EngineWasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
+  <data name="Prefs.EngineNote" xml:space="preserve"><value>Every player decodes with Aibell's own C# decoders and needs nothing else installed. PipeWire and ALSA are the choices on Linux; Windows plays through WASAPI. The change applies the next time Aibell starts.</value></data>
   <data name="Prefs.EngineRestart" xml:space="preserve"><value>The playback engine changes the next time Aibell starts.</value></data>
   <data name="Prefs.Language" xml:space="preserve"><value>Language</value></data>
   <data name="Prefs.LanguageSystem" xml:space="preserve"><value>System default</value></data>
@@ -917,9 +912,8 @@ Temporary edit: {1}</value></data>
   <data name="Radio.OptInPrivacy" xml:space="preserve"><value>Station logos are downloaded from each station's own website, so those sites can see your IP address. Nothing is downloaded until you enable the catalog.</value></data>
   <data name="Radio.OptInEnable" xml:space="preserve"><value>Enable catalog</value></data>
   <data name="Radio.OptInOff" xml:space="preserve"><value>You can turn this off again at any time in Preferences.</value></data>
-  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · needs VLC</value></data>
-  <data name="Radio.FormatTipVlc" xml:space="preserve"><value>The built-in player cannot play {0}. Choose VLC under Preferences &gt; Playback to listen to this station.</value></data>
-  <data name="Radio.FormatTipVlcOrWindows" xml:space="preserve"><value>The built-in player cannot play {0} here. Choose VLC under Preferences &gt; Playback, or run Aibell on Windows, to listen to this station.</value></data>
+  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · not supported</value></data>
+  <data name="Radio.FormatTip" xml:space="preserve"><value>Aibell cannot play {0}, so this station cannot be listened to.</value></data>
   <data name="Radio.SaveToMine" xml:space="preserve"><value>Save to My stations</value></data>
   <data name="Radio.RemoveFromMine" xml:space="preserve"><value>Remove from My stations</value></data>
   <data name="Radio.CatalogSaved" xml:space="preserve"><value>Saved {0} to My stations.</value></data>
@@ -964,16 +958,12 @@ Temporary edit: {1}</value></data>
   <data name="About.Section.Content" xml:space="preserve"><value>Content and services</value></data>
   <data name="About.Section.System" xml:space="preserve"><value>System</value></data>
   <data name="About.Engine" xml:space="preserve"><value>Player in use</value></data>
-  <data name="About.Engine.Miniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="About.Engine.Vlc" xml:space="preserve"><value>VLC (LibVLC)</value></data>
-  <data name="About.Engine.Managed" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="About.Engine.Alsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
   <data name="About.Engine.PipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
+  <data name="About.Engine.Wasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
   <data name="About.Status.InUse" xml:space="preserve"><value>In use</value></data>
   <data name="About.Status.Available" xml:space="preserve"><value>Available</value></data>
   <data name="About.Status.Unavailable" xml:space="preserve"><value>Not available</value></data>
-  <data name="About.Status.VlcFound" xml:space="preserve"><value>Found — choose it in Preferences &gt; Playback</value></data>
-  <data name="About.Status.VlcMissing" xml:space="preserve"><value>Not found</value></data>
   <data name="About.Status.On" xml:space="preserve"><value>On</value></data>
   <data name="About.Status.Off" xml:space="preserve"><value>Off</value></data>
   <data name="About.Status.None" xml:space="preserve"><value>None running</value></data>
@@ -988,7 +978,7 @@ Temporary edit: {1}</value></data>
   <data name="About.Credits.Songbird" xml:space="preserve"><value>The open-source media player. Much of Aibell's interface (the browsing panes, the source list, the dense track table) follows Songbird's design, which in turn drew on iTunes. Aibell copies no Songbird code or artwork; the resemblance is a deliberate homage.</value></data>
   <data name="About.Credits.Banshee" xml:space="preserve"><value>The Mono/GTK media player, whose practical library view and local-first approach inspired Aibell. Aibell contains no Banshee source code.</value></data>
   <data name="About.Credits.Thanks" xml:space="preserve"><value>Thank you to the people behind both projects. Aibell is not affiliated with or endorsed by them. Songbird and iTunes are trademarks of their respective owners.</value></data>
-  <data name="About.Credits.Libraries" xml:space="preserve"><value>Third-party libraries keep their own licenses, including LibVLC and LibVLCSharp (LGPL), miniaudio and stb_vorbis (public domain / MIT-0), Avalonia (MIT), Microsoft .NET libraries (MIT) and ATL .NET (MIT).</value></data>
+  <data name="About.Credits.Libraries" xml:space="preserve"><value>Third-party libraries keep their own licenses, including Avalonia (MIT), Microsoft .NET libraries (MIT) and ATL .NET (MIT).</value></data>
   <data name="Menu.Shortcuts" xml:space="preserve"><value>Shortcuts</value></data>
   <data name="Shortcuts.Title" xml:space="preserve"><value>Keyboard shortcuts</value></data>
   <data name="Shortcuts.Section.General" xml:space="preserve"><value>General</value></data>
@@ -1180,7 +1170,7 @@ Temporary edit: {1}</value></data>
   <data name="Prefs.LyricsNote" xml:space="preserve"><value>When on, the Lyrics tab appears beside the play queue and each track's title, artist, album and length are sent to the installed lyrics plugin (LRCLIB by default) the first time it plays, unless the lyrics are already stored. Found lyrics are kept on this computer. Turn it off to stop all lyrics lookups and hide the tab.</value></data>
   <data name="Prefs.Visualizer" xml:space="preserve"><value>Show the audio visualizer behind the progress bar</value></data>
   <data name="Prefs.VisualizerAutomation" xml:space="preserve"><value>Show the audio visualizer behind the progress bar</value></data>
-  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>Draws a live spectrum of the sound behind the progress bar while a track plays. It is not available when an MPD server is playing or with the VLC player. Turn it off to stop the analysis.</value></data>
+  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>Draws a live spectrum of the sound behind the progress bar while a track plays. It is not available when an MPD server is playing. Turn it off to stop the analysis.</value></data>
   <data name="Classic.Mode" xml:space="preserve"><value>Classic Player Mode</value></data>
   <data name="Classic.StandardMode" xml:space="preserve"><value>Standard mode</value></data>
   <data name="Classic.Skins" xml:space="preserve"><value>Skins</value></data>

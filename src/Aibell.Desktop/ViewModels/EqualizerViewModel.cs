@@ -16,7 +16,7 @@ public interface IEqualizerHost
     /// <summary>The left/right balance, -1 (left) to 1 (right).</summary>
     double Balance { get; }
 
-    /// <summary>Whether the player can apply a balance at all (the built-in player can; VLC and MPD cannot).</summary>
+    /// <summary>Whether the player can apply a balance at all (the built-in player can; MPD cannot).</summary>
     bool CanUseBalance { get; }
 
     Task SetBalanceAsync(double value, bool persist, CancellationToken cancellationToken = default);
@@ -96,7 +96,7 @@ public sealed partial class EqualizerViewModel : ObservableObject, IDisposable
         finally { updating = false; }
     }
 
-    /// <summary>Whether the player can apply a balance (not with VLC or MPD).</summary>
+    /// <summary>Whether the player can apply a balance (not with MPD).</summary>
     public bool CanUseBalance => host.CanUseBalance;
 
     [ObservableProperty]

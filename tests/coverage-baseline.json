@@ -29,17 +29,25 @@
       "linePercentMinimum": 66,
       "branchPercentMinimum": 51
     },
-    "Aibell.Audio.Midi": {
-      "linePercentMinimum": 93,
-      "branchPercentMinimum": 77
-    },
     "Aibell.Audio.Core": {
       "linePercentMinimum": 78.5,
       "branchPercentMinimum": 72
     },
+    "Aibell.Audio.Dsd": {
+      "linePercentMinimum": 98.5,
+      "branchPercentMinimum": 81
+    },
     "Aibell.Audio.Flac": {
       "linePercentMinimum": 74,
       "branchPercentMinimum": 60
+    },
+    "Aibell.Audio.Matroska": {
+      "linePercentMinimum": 93,
+      "branchPercentMinimum": 75.5
+    },
+    "Aibell.Audio.Midi": {
+      "linePercentMinimum": 93,
+      "branchPercentMinimum": 77
     },
     "Aibell.Audio.Mp3": {
       "linePercentMinimum": 97,
@@ -56,6 +64,10 @@
     "Aibell.Audio.Spc": {
       "linePercentMinimum": 78,
       "branchPercentMinimum": 61
+    },
+    "Aibell.Audio.Tta": {
+      "linePercentMinimum": 94,
+      "branchPercentMinimum": 78
     },
     "Aibell.Audio.Vorbis": {
       "linePercentMinimum": 89,
@@ -102,26 +114,22 @@
       "branchPercentMinimum": 32,
       "measurementScope": "Portable adapter/ABI paths executed on Linux; native Windows pump, notification-area and WinRT code runs only on Windows and stays separate acceptance work."
     },
-    "Aibell.Playback.LibVLC": {
-      "linePercentMinimum": 85.5,
-      "branchPercentMinimum": 76
+    "Aibell.Playback.Alsa": {
+      "linePercentMinimum": 46,
+      "branchPercentMinimum": 30
     },
     "Aibell.Playback.Core": {
-      "linePercentMinimum": 85,
-      "branchPercentMinimum": 79
+      "linePercentMinimum": 95,
+      "branchPercentMinimum": 85.5
     },
     "Aibell.Playback.PipeWire": {
       "linePercentMinimum": 49,
       "branchPercentMinimum": 38
     },
-    "Aibell.Playback.Alsa": {
-      "linePercentMinimum": 46,
-      "branchPercentMinimum": 30
-    },
-    "Aibell.Playback.Miniaudio": {
-      "linePercentMinimum": 80.5,
-      "branchPercentMinimum": 77.5,
-      "measurementScope": "Everything except the Windows-only Media Foundation source (MediaFoundationSource), which runs only on Windows CI."
+    "Aibell.Playback.Wasapi": {
+      "linePercentMinimum": 6,
+      "branchPercentMinimum": 3.5,
+      "measurementScope": "Only the off-Windows refusals run on Linux; the WASAPI device code needs a Windows audio device and is not measured."
     },
     "Aibell.Skins.Classic": {
       "linePercentMinimum": 93,

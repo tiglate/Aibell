@@ -213,7 +213,6 @@
   <data name="Equalizer.Preset.Vocal" xml:space="preserve"><value>שירה</value></data>
   <data name="Error.Reported" xml:space="preserve"><value>משהו השתבש ({0}). הפרטים נשמרו ב-{1}.</value></data>
   <data name="Crash.EngineBuiltIn" xml:space="preserve"><value>המובנה</value></data>
-  <data name="Crash.EngineVlc" xml:space="preserve"><value>VLC</value></data>
   <data name="Crash.Message" xml:space="preserve"><value>ההפעלה הקודמת לא הסתיימה כרגיל.</value></data>
   <data name="Crash.Title" xml:space="preserve"><value>Aibell נסגרה באופן בלתי צפוי</value></data>
   <data name="Crash.WhilePlaying" xml:space="preserve"><value>היא נעצרה בעת ניגון “{0}” עם הנגן {1}.</value></data>
@@ -227,7 +226,6 @@
   <data name="ErrorDialog.More" xml:space="preserve"><value>אירעו עוד {0} בעיות; ראו פרטים.</value></data>
   <data name="ErrorDialog.Title" xml:space="preserve"><value>משהו השתבש</value></data>
   <data name="Playback.FailedTitle" xml:space="preserve"><value>לא ניתן היה לנגן את הרצועה</value></data>
-  <data name="Playback.TryVlc" xml:space="preserve"><value>אם הבעיה חוזרת, בחרו VLC תחת העדפות &gt; ניגון.</value></data>
   <data name="Import.DuplicateCount.One" xml:space="preserve"><value>כפילות אחת</value></data>
   <data name="Import.DuplicateCount.Other" xml:space="preserve"><value>{0} כפילויות</value></data>
   <data name="Import.DuplicateCount.Two" xml:space="preserve"><value>{0} כפילויות</value></data>
@@ -912,13 +910,10 @@
   <data name="Main.BusyAutomation" xml:space="preserve"><value>בביצוע</value></data>
   <data name="Sync.ProgressAutomation" xml:space="preserve"><value>התקדמות הסנכרון</value></data>
   <data name="Prefs.Engine" xml:space="preserve"><value>מנוע ניגון</value></data>
-  <data name="Prefs.EngineMiniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="Prefs.EngineMiniaudioNative" xml:space="preserve"><value>miniaudio (Native)</value></data>
-  <data name="Prefs.EngineVlc" xml:space="preserve"><value>VLC</value></data>
-  <data name="Prefs.EngineManaged" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="Prefs.EnginePipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
   <data name="Prefs.EngineAlsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
-  <data name="Prefs.EngineNote" xml:space="preserve"><value>הנגן המובנה אינו דורש התקנה של דבר נוסף ומנגן MP3‏, FLAC‏, Ogg Vorbis ו-WAV, ובווינדוס גם AAC ו-M4A. בחרו ב-VLC עבור AAC ו-M4A בלינוקס ועבור תקליטורי שמע. השינוי ייכנס לתוקף בפעם הבאה ש-Aibell יופעל.</value></data>
+  <data name="Prefs.EngineWasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
+  <data name="Prefs.EngineNote" xml:space="preserve"><value>כל הנגנים מפענחים באמצעות מפענחי ה-C# של Aibell ואינם דורשים התקנה של דבר נוסף. בלינוקס אפשר לבחור ב-PipeWire או ב-ALSA, ובווינדוס הניגון עובר דרך WASAPI. השינוי ייכנס לתוקף בפעם הבאה ש-Aibell יופעל.</value></data>
   <data name="Prefs.EngineRestart" xml:space="preserve"><value>מנוע הניגון יוחלף בפעם הבאה ש-Aibell יופעל.</value></data>
   <data name="Prefs.Language" xml:space="preserve"><value>שפה</value></data>
   <data name="Prefs.LanguageSystem" xml:space="preserve"><value>ברירת המחדל של המערכת</value></data>
@@ -938,9 +933,8 @@
   <data name="Radio.OptInPrivacy" xml:space="preserve"><value>הלוגואים מורדים מאתר האינטרנט של כל תחנה, ולכן אתרים אלה יכולים לראות את כתובת ה-IP שלכם. דבר אינו מורד עד שתפעילו את הקטלוג.</value></data>
   <data name="Radio.OptInEnable" xml:space="preserve"><value>הפעלת הקטלוג</value></data>
   <data name="Radio.OptInOff" xml:space="preserve"><value>אפשר לכבות זאת בכל עת בהעדפות.</value></data>
-  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · נדרש VLC</value></data>
-  <data name="Radio.FormatTipVlc" xml:space="preserve"><value>הנגן המובנה אינו יכול לנגן {0}. בחרו VLC תחת העדפות &gt; ניגון כדי להאזין לתחנה זו.</value></data>
-  <data name="Radio.FormatTipVlcOrWindows" xml:space="preserve"><value>הנגן המובנה אינו יכול לנגן {0} כאן. בחרו VLC תחת העדפות &gt; ניגון, או הריצו את Aibell ב-Windows, כדי להאזין לתחנה זו.</value></data>
+  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · לא נתמך</value></data>
+  <data name="Radio.FormatTip" xml:space="preserve"><value>לא ניתן לנגן {0} ב-Aibell, ולכן לא ניתן להאזין לתחנה זו.</value></data>
   <data name="Radio.SaveToMine" xml:space="preserve"><value>שמירה ב״התחנות שלי״</value></data>
   <data name="Radio.RemoveFromMine" xml:space="preserve"><value>הסרה מ״התחנות שלי״</value></data>
   <data name="Radio.CatalogSaved" xml:space="preserve"><value>{0} נשמרה ב״התחנות שלי״.</value></data>
@@ -986,16 +980,12 @@
   <data name="About.Section.Content" xml:space="preserve"><value>תוכן ושירותים</value></data>
   <data name="About.Section.System" xml:space="preserve"><value>מערכת</value></data>
   <data name="About.Engine" xml:space="preserve"><value>הנגן בשימוש</value></data>
-  <data name="About.Engine.Miniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="About.Engine.Vlc" xml:space="preserve"><value>VLC (LibVLC)</value></data>
-  <data name="About.Engine.Managed" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="About.Engine.Alsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
   <data name="About.Engine.PipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
+  <data name="About.Engine.Wasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
   <data name="About.Status.InUse" xml:space="preserve"><value>בשימוש</value></data>
   <data name="About.Status.Available" xml:space="preserve"><value>זמין</value></data>
   <data name="About.Status.Unavailable" xml:space="preserve"><value>לא זמין</value></data>
-  <data name="About.Status.VlcFound" xml:space="preserve"><value>נמצא — ניתן לבחור בהעדפות &gt; השמעה</value></data>
-  <data name="About.Status.VlcMissing" xml:space="preserve"><value>לא נמצא</value></data>
   <data name="About.Status.On" xml:space="preserve"><value>פעיל</value></data>
   <data name="About.Status.Off" xml:space="preserve"><value>כבוי</value></data>
   <data name="About.Status.None" xml:space="preserve"><value>אף אחד לא פועל</value></data>
@@ -1010,7 +1000,7 @@
   <data name="About.Credits.Songbird" xml:space="preserve"><value>נגן המדיה בקוד פתוח. חלק גדול מהממשק של Aibell (חלוניות הדפדוף, רשימת המקורות, טבלת הרצועות הצפופה) מבוסס על העיצוב של Songbird, שבתורו שאב מ-iTunes. Aibell אינו מעתיק קוד או יצירות גרפיות של Songbird; הדמיון הוא מחווה מכוונת.</value></data>
   <data name="About.Credits.Banshee" xml:space="preserve"><value>נגן המדיה של Mono/GTK, שתצוגת הספרייה המעשית שלו וגישת ״מקומי קודם״ שלו היוו השראה ל-Aibell. Aibell אינו כולל קוד מקור של Banshee.</value></data>
   <data name="About.Credits.Thanks" xml:space="preserve"><value>תודה לאנשים שמאחורי שני הפרויקטים. Aibell אינו קשור אליהם ואינו מאושר על ידם. Songbird ו-iTunes הם סימנים מסחריים של בעליהם.</value></data>
-  <data name="About.Credits.Libraries" xml:space="preserve"><value>ספריות צד שלישי שומרות על הרישיונות שלהן, ובהן LibVLC ו-LibVLCSharp (LGPL), ‏miniaudio ו-stb_vorbis (נחלת הכלל / MIT-0), ‏Avalonia (MIT), ספריות Microsoft .NET (MIT) ו-ATL .NET (MIT).</value></data>
+  <data name="About.Credits.Libraries" xml:space="preserve"><value>ספריות צד שלישי שומרות על הרישיונות שלהן, ובהן ‏Avalonia (MIT), ספריות Microsoft .NET (MIT) ו-ATL .NET (MIT).</value></data>
   <data name="Menu.Shortcuts" xml:space="preserve"><value>קיצורי דרך</value></data>
   <data name="Shortcuts.Title" xml:space="preserve"><value>קיצורי מקלדת</value></data>
   <data name="Shortcuts.Section.General" xml:space="preserve"><value>כללי</value></data>
@@ -1202,7 +1192,7 @@
   <data name="Prefs.LyricsNote" xml:space="preserve"><value>כשהאפשרות פעילה, הלשונית מילים מופיעה לצד תור הניגון, והכותרת, האמן, האלבום והאורך של כל רצועה נשלחים לתוספת המילים המותקנת (כברירת מחדל LRCLIB) בפעם הראשונה שהיא מתנגנת, אלא אם המילים כבר שמורות. מילים שנמצאו נשמרות במחשב זה. כבו את האפשרות כדי לעצור את כל חיפושי המילים ולהסתיר את הלשונית.</value></data>
   <data name="Prefs.Visualizer" xml:space="preserve"><value>הצג את הוויזואליזר של השמע מאחורי סרגל ההתקדמות</value></data>
   <data name="Prefs.VisualizerAutomation" xml:space="preserve"><value>הצג את הוויזואליזר של השמע מאחורי סרגל ההתקדמות</value></data>
-  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>משרטט ספקטרום חי של הצליל מאחורי סרגל ההתקדמות בזמן ניגון רצועה. אינו זמין כשנגן שרת MPD או עם נגן VLC. כבו כדי לעצור את הניתוח.</value></data>
+  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>משרטט ספקטרום חי של הצליל מאחורי סרגל ההתקדמות בזמן ניגון רצועה. אינו זמין כשנגן שרת MPD. כבו כדי לעצור את הניתוח.</value></data>
   <data name="Classic.Mode" xml:space="preserve"><value>מצב נגן קלאסי</value></data>
   <data name="Classic.StandardMode" xml:space="preserve"><value>מצב רגיל</value></data>
   <data name="Classic.Skins" xml:space="preserve"><value>סקינים</value></data>

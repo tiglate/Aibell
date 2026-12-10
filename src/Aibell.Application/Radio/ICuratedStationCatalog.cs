@@ -7,7 +7,7 @@ namespace Aibell.Application.Radio;
 /// <summary>
 /// One entry of the curated station list that ships with the application. Browsing the list never contacts a station:
 /// only <see cref="Logo"/> is ever fetched, and only after the user has turned the catalog on. <see cref="UnsupportedFormat"/> names the audio
-/// format (Opus, fragmented MP4...) that the built-in player cannot play; entries still marked HE-AAC predate the managed HE-AAC decoder, so the UI can say the station needs VLC; null when it can.
+/// format (Opus, fragmented MP4...) that the built-in player cannot play; entries still marked HE-AAC predate the managed HE-AAC decoder and are played; null when it can.
 /// </summary>
 public sealed record CuratedStation(string Id, string Name, string CountryCode, string Country, string Genre, string Description,
     Uri Stream, Uri? Logo = null, Uri? Homepage = null, string? UnsupportedFormat = null)

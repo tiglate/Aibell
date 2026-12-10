@@ -4,7 +4,7 @@ namespace Aibell.Playback.Alsa;
 
 /// <summary>
 /// The ALSA playback device. A thread of its own pulls the audio and writes it to the device,
-/// because the library has no callback of its own the way miniaudio has: the writing blocks until
+/// because the library has no pull callback: the writing blocks until
 /// the device has room, so it cannot happen on the thread that decodes.
 /// </summary>
 internal sealed class AlsaOutput : IDisposable

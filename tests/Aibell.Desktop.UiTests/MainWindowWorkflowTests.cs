@@ -490,17 +490,18 @@ public sealed partial class MainWindowWorkflowTests
         dialog.GetVisualDescendants().OfType<TabControl>().Single().SelectedIndex = 1; Dispatcher.UIThread.RunJobs();
         ComboBox engine = dialog.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "PlaybackEngine");
         string[] expectedItems = OperatingSystem.IsLinux()
-            ? ["PipeWire (Managed)", "ALSA (Managed)", "miniaudio", "VLC"]
-            : ["miniaudio (Native)", "miniaudio (Managed)", "VLC"];
+            ? ["PipeWire (Managed)", "ALSA (Managed)"]
+            : ["WASAPI (Managed)"];
         Assert.That(engine.Items.Cast<string>(), Is.EqualTo(expectedItems));
         Assert.That(engine.SelectedIndex, Is.EqualTo(0), "the platform's preferred player is the default");
         engine.SelectedIndex = engine.ItemCount - 1;
         dialog.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "SavePreferences").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await UntilAsync(() => !dialog.IsVisible);
-        Assert.That(viewModel.GetPreferences().PlaybackEngine, Is.EqualTo(PlaybackEngineKind.Vlc));
+        PlaybackEngineKind last = OperatingSystem.IsLinux() ? PlaybackEngineKind.Alsa : PlaybackEngineKind.Wasapi;
+        Assert.That(viewModel.GetPreferences().PlaybackEngine, Is.EqualTo(last));
         await CloseAsync(); await ReleaseServicesAsync(); Open();
         await UntilAsync(() => !viewModel.IsBusy && viewModel.Playlists.Count > 0);
-        Assert.That(viewModel.GetPreferences().PlaybackEngine, Is.EqualTo(PlaybackEngineKind.Vlc));
+        Assert.That(viewModel.GetPreferences().PlaybackEngine, Is.EqualTo(last));
     }
 
     [AvaloniaTest]

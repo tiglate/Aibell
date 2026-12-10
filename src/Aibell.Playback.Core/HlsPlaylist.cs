@@ -16,7 +16,7 @@ internal sealed record HlsMediaPlaylist(long MediaSequence, double TargetDuratio
 /// <summary>
 /// A strict, bounded reader for the subset of RFC 8216 the built-in player needs: master playlists (to pick one variant) and media
 /// playlists (segment list, sequence numbers, live/endlist). Encryption, byte ranges and fMP4 initialization sections are refused
-/// with the usual "choose VLC" message rather than played wrongly.
+/// with a message saying so rather than played wrongly.
 /// </summary>
 internal static class HlsPlaylistParser
 {
@@ -82,12 +82,12 @@ internal static class HlsPlaylistParser
                         break;
                     case "#EXT-X-KEY" or "#EXT-X-SESSION-KEY":
                         if (tag == "#EXT-X-KEY" && ParseAttributes(value).GetValueOrDefault("METHOD", "NONE") != "NONE")
-                            throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play encrypted HLS streams."));
+                            throw new NotSupportedException("The built-in player cannot play encrypted HLS streams.");
                         break;
                     case "#EXT-X-MAP":
-                        throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play HLS streams made of fragmented MP4 segments."));
+                        throw new NotSupportedException("The built-in player cannot play HLS streams made of fragmented MP4 segments.");
                     case "#EXT-X-BYTERANGE":
-                        throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play HLS streams that use byte ranges."));
+                        throw new NotSupportedException("The built-in player cannot play HLS streams that use byte ranges.");
                 }
                 continue;
             }

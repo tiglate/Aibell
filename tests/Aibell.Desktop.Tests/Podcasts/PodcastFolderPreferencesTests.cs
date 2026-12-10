@@ -159,13 +159,13 @@ public sealed class PodcastFolderPreferencesTests
     {
         // With nothing chosen, the platform's own choice is used: PipeWire on Linux.
         Assert.That(viewModel.GetPreferences().PlaybackEngine, Is.EqualTo(PlaybackEngineDefaults.Preferred));
-        Task save = viewModel.SavePreferencesAsync(viewModel.GetPreferences() with { PlaybackEngine = PlaybackEngineKind.Vlc });
+        Task save = viewModel.SavePreferencesAsync(viewModel.GetPreferences() with { PlaybackEngine = PlaybackEngineKind.Alsa });
         await store.WaitForSaveAsync(1);
         store.Complete(1);
         await save;
 
-        Assert.That(store.Persisted.Single().PlaybackEngine, Is.EqualTo(PlaybackEngineKind.Vlc));
-        Assert.That(viewModel.GetPreferences().PlaybackEngine, Is.EqualTo(PlaybackEngineKind.Vlc));
+        Assert.That(store.Persisted.Single().PlaybackEngine, Is.EqualTo(PlaybackEngineKind.Alsa));
+        Assert.That(viewModel.GetPreferences().PlaybackEngine, Is.EqualTo(PlaybackEngineKind.Alsa));
         Assert.That(viewModel.StatusMessage, Does.Contain("next time Aibell starts"), "the new engine applies on the next start");
     }
 

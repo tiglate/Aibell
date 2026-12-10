@@ -115,7 +115,7 @@ internal sealed class HlsAudioStream : Stream
     {
         HlsSegmentKind kind = SniffSegment(segment);
         if (kind == HlsSegmentKind.Mp4)
-            throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play this HLS stream: its fragmented MP4 segments are not readable here."));
+            throw new NotSupportedException("The built-in player cannot play this HLS stream: its fragmented MP4 segments are not readable here.");
         return kind;
     }
 

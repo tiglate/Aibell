@@ -21,7 +21,7 @@ internal static class Program
               Build a snap with snapcraft (core24, gnome extension); --stage-only writes just the snapcraft project.
           msi [--publish-dir <dir>] [--output <dir>]
               Build a per-machine Windows Installer package (.msi, x64) from a self-contained win-x64 publish folder with WiX.
-          package --rid <linux-x64|win-x64> [--publish-dir <dir>] [--output <dir>] [--bundle-libvlc <dir>]
+          package --rid <linux-x64|win-x64> [--publish-dir <dir>] [--output <dir>]
               Build an auditable candidate archive from a self-contained publish folder.
           smoke-linux [binary] [--profile-override] [--media-session] [--keyboard-close] [--sigterm]
               Start a Linux publish under Xvfb (run it with xvfb-run -a) and exercise it.

@@ -39,7 +39,7 @@ public sealed class PipeWirePlaybackEngine : IPlaybackEngine, IPlaybackRateContr
     /// <param name="drives">Where audio CD tables of contents come from; without it the built-in player does not play discs.</param>
     public PipeWirePlaybackEngine(HttpClient? http = null, string? soundFontPath = null, IOpticalDriveService? drives = null)
     {
-        sources = new AudioSourceFactory(http, managedCodecs: true, soundFontPath: soundFontPath, drives: drives);
+        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives);
         positionTimer = new Timer(_ => Guarded(PublishPosition, "updating the playback position"), null, Timeout.Infinite, Timeout.Infinite);
     }
 

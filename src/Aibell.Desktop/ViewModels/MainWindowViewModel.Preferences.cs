@@ -8,7 +8,7 @@ namespace Aibell.Desktop.ViewModels;
 
 public sealed record PreferencesData(ApplicationTheme Theme, bool ShowPlayQueue, double Volume, bool Muted,
     bool Shuffle, RepeatMode Repeat, bool ShowNotifications = false, string? PodcastFolder = null,
-    bool PodcastAutoRefresh = true, bool OnlineLookup = false, PlaybackEngineKind PlaybackEngine = PlaybackEngineKind.Miniaudio,
+    bool PodcastAutoRefresh = true, bool OnlineLookup = false, PlaybackEngineKind PlaybackEngine = PlaybackEngineKind.PipeWire,
     string? Language = null, bool RadioCatalog = false, string? SoundFont = null, bool Lyrics = true, bool Visualizer = true);
 
 public sealed partial class MainWindowViewModel

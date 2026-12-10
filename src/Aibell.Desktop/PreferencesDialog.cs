@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Aibell.Application.Settings;
+using Aibell.Desktop.Services;
 using Aibell.Desktop.Localization;
 using Aibell.Desktop.ViewModels;
 using Aibell.Domain.Playback;
@@ -24,18 +25,12 @@ public sealed class PreferencesDialog : Window
         PreferencesData initial = model.GetPreferences();
         ComboBox theme = Choice("AppearanceTheme", [Loc.Get("Prefs.ThemeSystem"), Loc.Get("Prefs.ThemeLight"), Loc.Get("Prefs.ThemeDark")], (int)initial.Theme);
         ComboBox repeat = Choice("PlaybackRepeat", [Loc.Get("Prefs.RepeatOff"), Loc.Get("Prefs.RepeatAll"), Loc.Get("Prefs.RepeatOne")], (int)initial.Repeat);
-        (PlaybackEngineKind Kind, string Label)[] engineChoices = OperatingSystem.IsLinux()
-            ? [
-                (PlaybackEngineKind.PipeWire, Loc.Get("Prefs.EnginePipeWire")),
-                (PlaybackEngineKind.Alsa, Loc.Get("Prefs.EngineAlsa")),
-                (PlaybackEngineKind.Miniaudio, Loc.Get("Prefs.EngineMiniaudio")),
-                (PlaybackEngineKind.Vlc, Loc.Get("Prefs.EngineVlc"))
-            ]
-            : [
-                (PlaybackEngineKind.Miniaudio, Loc.Get("Prefs.EngineMiniaudioNative")),
-                (PlaybackEngineKind.Managed, Loc.Get("Prefs.EngineManaged")),
-                (PlaybackEngineKind.Vlc, Loc.Get("Prefs.EngineVlc"))
-            ];
+        (PlaybackEngineKind Kind, string Label)[] engineChoices = [.. PlaybackEngineChooser.Offered.Select(kind => (kind, kind switch
+        {
+            PlaybackEngineKind.PipeWire => Loc.Get("Prefs.EnginePipeWire"),
+            PlaybackEngineKind.Alsa => Loc.Get("Prefs.EngineAlsa"),
+            _ => Loc.Get("Prefs.EngineWasapi"),
+        }))];
         int selectedEngine = Array.FindIndex(engineChoices, choice => choice.Kind == initial.PlaybackEngine);
         ComboBox engine = Choice("PlaybackEngine", [.. engineChoices.Select(choice => choice.Label)], selectedEngine >= 0 ? selectedEngine : 0);
         ComboBox languageChoice = Choice("AppearanceLanguage", [Loc.Get("Prefs.LanguageSystem"), .. AppLanguages.All.Select(item => item.Name)],

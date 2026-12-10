@@ -2,8 +2,7 @@
 
 Plays Windows Media Audio Standard in ASF (`.wma`): **v1** (tag 0x0160, WMA 1) and **v2** (tag 0x0161, WMA 2, 7, 8 and 9 Standard), mono
 or stereo, with the bit reservoir, variable block sizes, differential or LSP envelopes and noise substitution. WMA Professional (0x0162),
-Lossless (0x0163) and Voice (0x000A), and protected (DRM) files, are refused with `NotSupportedException`; on Windows they fall back to
-Media Foundation.
+Lossless (0x0163) and Voice (0x000A), and protected (DRM) files, are refused with `NotSupportedException`; nothing else plays them.
 
 **Sources.** The independent "Windows Media Audio bitstream specification" (first edition, revision 1, 2026-12-05), clauses 4 to 6 and
 Annexes A and B, and Microsoft's ASF specification (revision 01.20.05) for the container. The code tables in `WmaTables.g.cs` are generated
@@ -11,7 +10,7 @@ from the specification's embedded `WMA-Numerical-Tables.zip` by `scripts/generat
 Annex A.2 consistency rules. No other implementation was read; FFmpeg was only run as a black box to make fixtures and reference decodes.
 
 **Routing.** `AudioSniffer` reports `AudioContainer.Asf`; `ManagedPcmSource` opens `WmaDecoder`. `.wma` goes to the managed decoder on every
-system except Windows with the default engine, which keeps Media Foundation first (the "C# Playback" engine uses the managed one there too).
+system.
 
 ## Decisions where the specification leaves room
 

@@ -13,7 +13,7 @@ using Aibell.Infrastructure.Metadata;
 using Aibell.Infrastructure.Settings;
 using Aibell.Infrastructure.Storage;
 using Aibell.Infrastructure.Radio;
-using Aibell.Playback.LibVLC;
+using Aibell.Playback.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -39,7 +39,8 @@ public sealed class NativeRadioWorkflowTests
             using JsonApplicationSettingsStore settings = new(Path.Combine(directory, "settings.json"));
             LibraryImportService importer = new(new FileSystemMediaDiscovery(), new AtlMediaMetadataReader(), repository);
             using LibraryMonitoringService monitoring = new(repository, importer, NullLogger<LibraryMonitoringService>.Instance);
-            using LibVlcPlaybackEngine engine = new(["--aout=dummy"]);
+            using HttpClient http = new();
+            using PcmPlaybackEngine engine = PcmPlaybackEngine.CreateSilent(http);
             using MainWindowViewModel model = new(importer, repository, repository, repository, repository, settings,
                 monitoring, engine, radioRepository: repository,
                 radioPlaylistFiles: new RadioPlaylistImportService(new RadioPlaylistFileStore(), repository));

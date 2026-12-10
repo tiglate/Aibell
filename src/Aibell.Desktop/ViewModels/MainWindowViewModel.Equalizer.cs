@@ -22,7 +22,7 @@ public sealed partial class MainWindowViewModel : IEqualizerHost
 
     EqualizerSettings IEqualizerHost.Current => equalizer;
 
-    /// <summary>The left/right balance, -1 to 1; the built-in player applies it, VLC and MPD play centred.</summary>
+    /// <summary>The left/right balance, -1 to 1; the built-in player applies it, MPD plays centred.</summary>
     public double Balance => balance;
 
     public bool CanUseBalance => playbackEngine is IBalanceControl;
@@ -106,7 +106,7 @@ public sealed partial class MainWindowViewModel : IEqualizerHost
         while (trackCurves.Count > Aibell.Application.Settings.ApplicationPreferences.MaximumEqualizerTrackCurves) trackCurves.Remove(trackCurves.Keys.First());
     }
 
-    // Startup restore: the engine keeps the values until its player exists, so this never loads LibVLC by itself.
+    // Startup restore: the engine keeps the values until its output exists, so this never opens the sound device by itself.
     private async Task RestoreEqualizerAsync(Aibell.Application.Settings.ApplicationPreferences preferences, CancellationToken cancellationToken)
     {
         equalizer = preferences.Equalizer?.Normalized() ?? EqualizerSettings.Flat;

@@ -8,7 +8,7 @@ namespace Aibell.Playback.Alsa;
 
 /// <summary>
 /// The built-in player through ALSA: the managed decoders and the equalizer, with the sound going
-/// to the ALSA device instead of miniaudio. It is the fallback for Linux systems without a
+/// to the ALSA device. It is the fallback for Linux systems without a
 /// PipeWire daemon, and it can be chosen by hand.
 /// </summary>
 public sealed class AlsaPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, ISpectrumSource, IDisposable
@@ -42,7 +42,7 @@ public sealed class AlsaPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, 
     /// <param name="device">The ALSA device to play through, such as "default".</param>
     public AlsaPlaybackEngine(HttpClient? http = null, string? soundFontPath = null, IOpticalDriveService? drives = null, string device = "default")
     {
-        sources = new AudioSourceFactory(http, managedCodecs: true, soundFontPath: soundFontPath, drives: drives);
+        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives);
         this.device = device;
         positionTimer = new Timer(_ => Guarded(PublishPosition, "updating the playback position"), null, Timeout.Infinite, Timeout.Infinite);
     }

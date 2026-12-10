@@ -4,14 +4,14 @@ namespace Aibell.Application.Settings;
 
 /// <summary>
 /// The player to use when the user has not chosen one. Linux gets the PipeWire output, with ALSA
-/// and miniaudio as fallbacks when no PipeWire daemon is running; the other systems get miniaudio.
+/// as the fallback when no PipeWire daemon is running; Windows gets WASAPI.
 /// </summary>
 public static class PlaybackEngineDefaults
 {
     /// <summary>The player to use when nothing has been chosen.</summary>
     public static PlaybackEngineKind Preferred => OperatingSystem.IsLinux()
         ? PlaybackEngineKind.PipeWire
-        : PlaybackEngineKind.Miniaudio;
+        : PlaybackEngineKind.Wasapi;
 }
 
 public sealed record ApplicationPreferences(
@@ -36,7 +36,7 @@ public sealed record ApplicationPreferences(
     double SidebarNowPlayingHeight = 250,
     double SidebarLibraryFraction = 0.3,
     EqualizerSettings? Equalizer = null,
-    PlaybackEngineKind PlaybackEngine = PlaybackEngineKind.Miniaudio,
+    PlaybackEngineKind PlaybackEngine = PlaybackEngineKind.PipeWire,
     string? Language = null,
     bool RadioCatalogEnabled = false,
     string? SoundFontPath = null,
@@ -61,26 +61,20 @@ public sealed record ApplicationPreferences(
 public enum ApplicationTheme { System, Light, Dark }
 
 /// <summary>
-/// Which player produces the sound: the built-in miniaudio engine, LibVLC, the built-in engine with the managed C# decoders ("C# Playback"),
-/// or the managed PipeWire and ALSA outputs on Linux.
-/// Applied when the application starts.
+/// Which output the built-in player sends its sound to. Every player decodes with the managed (C#) decoders.
+/// Applied when the application starts. The values are saved as numbers: 0 to 2 were the miniaudio, VLC and
+/// "C# Playback" players, which are gone, and settings that still hold them load as <see cref="PlaybackEngineDefaults.Preferred"/>.
 /// </summary>
 public enum PlaybackEngineKind
 {
-    /// <summary>The built-in player through miniaudio.</summary>
-    Miniaudio,
+    /// <summary>The managed PipeWire output (Linux).</summary>
+    PipeWire = 3,
 
-    /// <summary>LibVLC.</summary>
-    Vlc,
+    /// <summary>The ALSA output (Linux).</summary>
+    Alsa = 4,
 
-    /// <summary>The built-in player with the managed C# decoders, still through miniaudio.</summary>
-    Managed,
-
-    /// <summary>The built-in player through the managed PipeWire output (Linux).</summary>
-    PipeWire,
-
-    /// <summary>The built-in player through the ALSA output (Linux).</summary>
-    Alsa,
+    /// <summary>The WASAPI output (Windows).</summary>
+    Wasapi = 5,
 }
 
 public sealed record TrackColumnPreference(

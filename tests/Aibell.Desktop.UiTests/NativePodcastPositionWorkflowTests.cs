@@ -1,5 +1,3 @@
-using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Avalonia.Controls;
 using Avalonia.Headless.NUnit;
@@ -18,8 +16,7 @@ using Aibell.Infrastructure.Files;
 using Aibell.Infrastructure.Metadata;
 using Aibell.Infrastructure.Settings;
 using Aibell.Infrastructure.Storage;
-using Aibell.Playback.LibVLC;
-using LibVLCSharp.Shared;
+using Aibell.Playback.Core;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
@@ -55,14 +52,13 @@ public sealed class NativePodcastPositionWorkflowTests
                 Assert.That(await profile.Capture.FirstSample.Task.WaitAsync(TimeSpan.FromSeconds(10)), Is.EqualTo(1000));
                 await UntilAsync(() => profile.Engine.Snapshot.Status == PlaybackStatus.Playing && !profile.CatalogModel.IsPositionBusy);
                 await profile.Model.SeekAsync(5);
-                await UntilAsync(() => profile.Player.Time >= 5200 && profile.Engine.Snapshot.Position >= TimeSpan.FromSeconds(5.2));
+                await UntilAsync(() => profile.Engine.Snapshot.Position >= TimeSpan.FromSeconds(5.2));
                 Assert.That(profile.Model.TryReturnFromOverlayToMusic(), Is.True);
                 Assert.That(profile.Model.IsPodcastsView, Is.False);
                 await profile.Model.TogglePlaybackAsync();
                 await UntilAsync(() => profile.Engine.Snapshot.Status == PlaybackStatus.Paused);
                 saved = profile.Engine.Snapshot.Position;
                 Assert.That(saved, Is.InRange(TimeSpan.FromSeconds(5.2), TimeSpan.FromSeconds(8)));
-                Assert.That(Math.Abs(profile.Player.Time - saved.TotalMilliseconds), Is.LessThan(400));
                 await profile.Model.FlushPodcastProgressAsync();
                 Assert.That((await profile.Repository.ListEpisodesAsync(id)).Single().SavedProgress!.Position, Is.EqualTo(saved), "Automatic progress continues while the Podcasts pane is hidden.");
                 await profile.OpenCatalogAsync();
@@ -215,15 +211,15 @@ public sealed class NativePodcastPositionWorkflowTests
         private readonly JsonApplicationSettingsStore settings;
         private readonly LibraryMonitoringService monitoring;
         public SqliteTrackRepository Repository { get; }
-        public LibVlcPlaybackEngine Engine { get; } = new(["--aout=dummy"]);
+        public PcmPlaybackEngine Engine { get; }
         public MainWindowViewModel Model { get; }
         public MainWindow Window { get; }
         public PodcastsViewModel? CatalogModel { get; private set; }
-        public MediaPlayer Player { get; }
-        public PcmCapture Capture { get; }
+        public PcmCapture Capture { get; } = new();
 
         public Profile(string directory, IMediaMetadataReader? positionMetadata = null)
         {
+            Engine = Capture.NewEngine();
             Repository = new(Path.Combine(directory, "library.db"));
             settings = new(Path.Combine(directory, "settings.json"));
             AtlMediaMetadataReader reader = new();
@@ -237,8 +233,6 @@ public sealed class NativePodcastPositionWorkflowTests
             Model.ConfigurePodcastProgress(service);
             Window = new(Model, podcastViewModelFactory: handoff => CatalogModel = new(service, handoff));
             Engine.SetVolumeAsync(1).GetAwaiter().GetResult();
-            Player = (MediaPlayer)typeof(LibVlcPlaybackEngine).GetField("player", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Engine)!;
-            Capture = new(Player);
         }
 
         public async Task OpenAsync()
@@ -257,12 +251,11 @@ public sealed class NativePodcastPositionWorkflowTests
 
         public async ValueTask DisposeAsync()
         {
-            Capture.Release();
             Window.Close();
             await UntilAsync(() => !Window.IsVisible);
             await Model.WaitForPlaybackOperationsAsync();
             await Model.ShutdownPodcastProgressAsync();
-            Capture.Dispose(); Model.Dispose(); Engine.Dispose(); monitoring.Dispose(); settings.Dispose();
+            Model.Dispose(); Engine.Dispose(); monitoring.Dispose(); settings.Dispose();
             await Repository.DisposeAsync();
         }
     }
@@ -285,40 +278,5 @@ public sealed class NativePodcastPositionWorkflowTests
             throw new AssertionException("Native position workflow must remain offline.");
         public Task<PodcastDownloadResult> DownloadAsync(PodcastDownloadRequest request, CancellationToken cancellationToken = default) =>
             throw new AssertionException("Native position workflow must not redownload media.");
-    }
-
-    private sealed class PcmCapture : IDisposable
-    {
-        private readonly MediaPlayer player;
-        private readonly CancellationTokenSource closing = new();
-        private readonly MediaPlayer.LibVLCAudioPlayCb callback;
-        private TaskCompletionSource<short> firstSample = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<short> FirstSample => Volatile.Read(ref firstSample);
-        public void Reset() => Volatile.Write(ref firstSample, new(TaskCreationOptions.RunContinuationsAsynchronously));
-
-        public PcmCapture(MediaPlayer player)
-        {
-            this.player = player;
-            callback = (_, samples, count, _) =>
-            {
-                if (count == 0) return;
-                FirstSample.TrySetResult(Marshal.ReadInt16(samples));
-                // A virtual sink consumes the supplied PCM at its sample rate.
-                // Teardown releases the wait before Stop joins native threads.
-                closing.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(count / 48000d));
-            };
-            player.SetAudioFormat("S16N", 48000, 1);
-            player.SetAudioCallbacks(callback, null, null, null, null);
-        }
-
-        public void Release() => closing.Cancel();
-
-        public void Dispose()
-        {
-            Release();
-            player.Stop();
-            GC.KeepAlive(callback);
-            closing.Dispose();
-        }
     }
 }

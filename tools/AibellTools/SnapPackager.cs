@@ -35,7 +35,7 @@ internal static class SnapPackager
         description: |
           Aibell is a desktop music library and player built with .NET and Avalonia. It has a dense library browser,
           playlists and smart playlists, podcasts, audiobooks, internet radio, a ten-band equalizer and tag and artwork editing.
-          The built-in player plays MP3, FLAC, Ogg Vorbis and WAV; LibVLC is not part of this snap.
+          The built-in player decodes MP3, FLAC, Ogg Vorbis, Opus, AAC, ALAC, WMA, WAV and more itself, with no other media player.
         license: MIT
         website: https://github.com/tiglate/Aibell
         issues: https://github.com/tiglate/Aibell/issues

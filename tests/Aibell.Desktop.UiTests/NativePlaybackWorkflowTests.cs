@@ -10,7 +10,7 @@ using Aibell.Infrastructure.Files;
 using Aibell.Infrastructure.Metadata;
 using Aibell.Infrastructure.Settings;
 using Aibell.Infrastructure.Storage;
-using Aibell.Playback.LibVLC;
+using Aibell.Playback.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -41,7 +41,8 @@ public sealed class NativePlaybackWorkflowTests
             BlockingPlaybackRepository tracks = new(repository) { BlockStarts = true };
             LibraryImportService importer = new(new FileSystemMediaDiscovery(), new AtlMediaMetadataReader(), tracks);
             using LibraryMonitoringService monitoring = new(repository, importer, NullLogger<LibraryMonitoringService>.Instance);
-            using LibVlcPlaybackEngine engine = new(["--aout=dummy"]);
+            using HttpClient http = new();
+            using PcmPlaybackEngine engine = PcmPlaybackEngine.CreateSilent(http);
             using MainWindowViewModel model = new(importer, tracks, repository, repository, repository, settings,
                 monitoring, engine);
             MainWindow window = new(model);

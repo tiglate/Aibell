@@ -74,12 +74,12 @@ public sealed partial class MainWindowWorkflowTests
         (ApplicationErrorReporter reporter, _) = await OpenWithErrorReportingAsync("fixture.mp3");
 
         viewModel.ReportPreviousSession(new PreviousSessionCrash(DateTimeOffset.UtcNow.AddMinutes(-3), DateTimeOffset.UtcNow.AddMinutes(-2),
-            new SessionActivity("playing", "/music/Ghost - Jigolo Har Megiddo.ogg", "Miniaudio")));
+            new SessionActivity("playing", "/music/Ghost - Jigolo Har Megiddo.ogg", "PipeWire")));
         await UntilAsync(() => window.OwnedWindows.OfType<ErrorDialog>().Any());
 
         ErrorDialog dialog = window.OwnedWindows.OfType<ErrorDialog>().Single();
         Assert.That(dialog.Title, Is.EqualTo("Aibell closed unexpectedly"));
-        Assert.That(dialog.DetailText, Does.Contain("/music/Ghost - Jigolo Har Megiddo.ogg").And.Contain("Miniaudio").And.Contain("native code"));
+        Assert.That(dialog.DetailText, Does.Contain("/music/Ghost - Jigolo Har Megiddo.ogg").And.Contain("PipeWire").And.Contain("native code"));
         Assert.That(File.ReadAllText(reporter.LogPath), Does.Contain("[previous-session]"));
     }
 

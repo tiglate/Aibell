@@ -27,8 +27,8 @@ using Aibell.Mpd.Client;
 using Aibell.Infrastructure.Storage;
 using Aibell.Infrastructure.Settings;
 using Aibell.Infrastructure.Radio;
-using Aibell.Playback.LibVLC;
-using Aibell.Playback.Miniaudio;
+using Aibell.Playback.Core;
+using Aibell.Playback.Wasapi;
 using Aibell.Platform.Linux;
 using Aibell.Platform.Windows;
 using Microsoft.Extensions.DependencyInjection;
@@ -241,23 +241,23 @@ internal static class Program
             model.ReleasePlaybackAsync = engine.ReleaseAsync;
             return model;
         });
-        PlaybackEngineKind engineKind = PlaybackEngineChooser.Choose(Path.Combine(dataDirectory, "settings.json"), dataDirectory, MiniaudioRuntime.IsAvailable);
+        PlaybackEngineKind engineKind = PlaybackEngineChooser.Choose(Path.Combine(dataDirectory, "settings.json"), dataDirectory);
         builder.Services.AddSingleton(new ActivePlaybackEngine(engineKind));
         string soundFontPath = PlaybackEngineChooser.SavedSoundFont(Path.Combine(dataDirectory, "settings.json")) ?? "";
-        if (engineKind is PlaybackEngineKind.Miniaudio or PlaybackEngineKind.Managed)
-            builder.Services.AddSingleton<IPlaybackEngine>(services => new MpdPlaybackRouter(new MiniaudioPlaybackEngine(services.GetRequiredService<HttpClient>(), engineKind == PlaybackEngineKind.Managed,
-                soundFontPath,
-                services.GetRequiredService<IOpticalDriveService>()), services.GetRequiredService<MpdPlaybackEngine>()));
-        else if (engineKind == PlaybackEngineKind.PipeWire)
-            builder.Services.AddSingleton<IPlaybackEngine>(services => new MpdPlaybackRouter(new PipeWirePlaybackEngine(services.GetRequiredService<HttpClient>(),
-                soundFontPath,
-                services.GetRequiredService<IOpticalDriveService>()), services.GetRequiredService<MpdPlaybackEngine>()));
-        else if (engineKind == PlaybackEngineKind.Alsa)
-            builder.Services.AddSingleton<IPlaybackEngine>(services => new MpdPlaybackRouter(new AlsaPlaybackEngine(services.GetRequiredService<HttpClient>(),
-                soundFontPath,
-                services.GetRequiredService<IOpticalDriveService>()), services.GetRequiredService<MpdPlaybackEngine>()));
-        else
-            builder.Services.AddSingleton<IPlaybackEngine>(services => new MpdPlaybackRouter(ActivatorUtilities.CreateInstance<LibVlcPlaybackEngine>(services), services.GetRequiredService<MpdPlaybackEngine>()));
+        // AIBELL_AUDIO_NULL=1 plays through a silent output paced like a real device (tests, machines without sound).
+        bool silent = Environment.GetEnvironmentVariable("AIBELL_AUDIO_NULL") == "1";
+        builder.Services.AddSingleton<IPlaybackEngine>(services =>
+        {
+            HttpClient http = services.GetRequiredService<HttpClient>();
+            IOpticalDriveService drives = services.GetRequiredService<IOpticalDriveService>();
+            IPlaybackEngine local = silent ? PcmPlaybackEngine.CreateSilent(http, soundFontPath, drives) : engineKind switch
+            {
+                PlaybackEngineKind.PipeWire => new PipeWirePlaybackEngine(http, soundFontPath, drives),
+                PlaybackEngineKind.Alsa => new AlsaPlaybackEngine(http, soundFontPath, drives),
+                _ => WasapiPlaybackEngine.Create(http, soundFontPath, drives),
+            };
+            return new MpdPlaybackRouter(local, services.GetRequiredService<MpdPlaybackEngine>());
+        });
         if (OperatingSystem.IsLinux())
         {
             builder.Services.AddSingleton<IMediaSession>(_ => new MprisMediaSession());

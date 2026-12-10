@@ -12,16 +12,14 @@ namespace AibellTools;
 internal static partial class Packager
 {
     internal static readonly string[] Rids = ["linux-x64", "win-x64"];
-    private static readonly string[] LibVlcLibraries = ["libvlc.dll", "libvlccore.dll"];
     private static readonly string[] NoticeWords = ["license", "notice", "copying"];
-    private static readonly string[] NoticePrefixes = ["copying", "license", "notice", "authors"];
     private static readonly string[] JsonFiles = ["Aibell.Desktop.deps.json", "Aibell.Desktop.runtimeconfig.json"];
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public static int Run(string[] args)
     {
         string root = RepositoryRoot.Find();
-        Options options = new(args, new HashSet<string>(), new HashSet<string> { "--rid", "--publish-dir", "--output", "--bundle-libvlc" });
+        Options options = new(args, new HashSet<string>(), new HashSet<string> { "--rid", "--publish-dir", "--output" });
         string rid = options.Value("--rid") ?? throw new ToolException("--rid is required.");
         (_, string revision, _) = RepositoryRoot.Run("git", ["rev-parse", "HEAD"], root);
         (_, string status, _) = RepositoryRoot.Run("git", ["status", "--porcelain", "--untracked-files=normal"], root);
@@ -29,7 +27,7 @@ internal static partial class Packager
         {
             (string archive, string checksum) = Package(Path.GetFullPath(options.Value("--publish-dir") ?? Path.Combine(root, "artifacts", rid)),
                 Path.GetFullPath(options.Value("--output") ?? Path.Combine(root, "artifacts/packages")), rid, revision.Trim(), status.Trim().Length > 0,
-                Path.Combine(root, "LICENSE"), null, options.Value("--bundle-libvlc") is { } vlc ? Path.GetFullPath(vlc) : null);
+                Path.Combine(root, "LICENSE"), null);
             Console.WriteLine(archive);
             Console.WriteLine(checksum);
             return 0;
@@ -76,59 +74,6 @@ internal static partial class Packager
         Require(windows ? magic[0] == 'M' && magic[1] == 'Z' : magic[0] == 0x7F && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F', "The application host does not match the requested platform.");
         Require(windows || OperatingSystem.IsWindows() || (File.GetUnixFileMode(host) & UnixFileMode.UserExecute) != 0, "The Linux application host must be executable.");
         return files;
-    }
-
-    internal static (List<(string Source, string Relative)> Payload, List<string> Excluded, SortedDictionary<string, string> Licenses) LibVlcBundlePayload(string path)
-    {
-        const string Shape = "--bundle-libvlc must name a directory with libvlc.dll, libvlccore.dll and a plugins subfolder.";
-        Require(Directory.Exists(path) && !RepositoryRoot.IsLink(path), Shape);
-        string plugins = Path.Combine(path, "plugins");
-        Require(File.Exists(Path.Combine(path, "libvlc.dll")) || RepositoryRoot.IsLink(Path.Combine(path, "libvlc.dll")), Shape);
-        Require(File.Exists(Path.Combine(path, "libvlccore.dll")) || RepositoryRoot.IsLink(Path.Combine(path, "libvlccore.dll")), Shape);
-        Require(Directory.Exists(plugins) && !RepositoryRoot.IsLink(plugins), Shape);
-        List<(string, string)> payload = [];
-        foreach (string name in LibVlcLibraries)
-        {
-            Require(Regular(Path.Combine(path, name)), "LibVLC libraries must be ordinary files, not links.");
-            payload.Add((Path.Combine(path, name), name));
-        }
-        List<string> excluded = [];
-        SortedDictionary<string, string> licenses = new(StringComparer.Ordinal);
-        foreach (string entry in Directory.EnumerateFileSystemEntries(plugins, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-        {
-            string relative = Path.GetRelativePath(path, entry).Replace('\\', '/');
-            Require(!RepositoryRoot.IsLink(entry) && !relative.Split('/').Any(part => part.StartsWith('.')), "Hidden files and links are not LibVLC plugin payload.");
-            if (Directory.Exists(entry)) continue;
-            Require(Regular(entry), "Only regular LibVLC plugin files are allowed.");
-            if (Path.GetFileName(entry).Equals("plugins.dat", StringComparison.OrdinalIgnoreCase)) continue;
-            if (Path.GetExtension(entry).Equals(".dll", StringComparison.OrdinalIgnoreCase))
-            {
-                string? declared = VlcLicenses.PluginLicense(entry);
-                VlcLicenses.Kind kind = VlcLicenses.Classify(declared);
-                Require(kind != VlcLicenses.Kind.Unknown, $"Cannot read the declared license of {relative}; only plugins that declare LGPL-2.1 or later may be bundled.");
-                if (kind == VlcLicenses.Kind.Gpl)
-                {
-                    excluded.Add(relative);
-                    continue;
-                }
-                licenses[relative] = declared!;
-            }
-            payload.Add((entry, relative));
-        }
-        return (payload, excluded, licenses);
-    }
-
-    private static List<string> LibVlcNotices(string path)
-    {
-        List<string> notices = [];
-        foreach (string entry in Directory.EnumerateFileSystemEntries(path).Order(StringComparer.Ordinal))
-        {
-            string name = Path.GetFileName(entry).ToLowerInvariant();
-            if (!NoticePrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal))) continue;
-            Require(Regular(entry) && new FileInfo(entry).Length <= 4 * 1024 * 1024, "Supplied LibVLC notices must be regular files no larger than 4 MiB.");
-            notices.Add(entry);
-        }
-        return notices;
     }
 
     [GeneratedRegex("^[A-Za-z0-9_.-]+$")]
@@ -207,20 +152,10 @@ internal static partial class Packager
     private static partial Regex SafeAppVersion();
 
     internal static (string Archive, string Checksum) Package(string source, string output, string rid, string revision, bool dirty, string licensePath,
-        string? packageCache, string? bundleLibVlc)
+        string? packageCache)
     {
         Require(Rids.Contains(rid) && FullSha().IsMatch(revision), "Use a supported RID and a full lowercase Git commit SHA.");
         bool windows = rid.StartsWith("win-", StringComparison.Ordinal);
-        List<(string Source, string Relative)> bundleFiles = [];
-        List<string> bundleNotices = [], excludedPlugins = [];
-        SortedDictionary<string, string> pluginLicenses = new(StringComparer.Ordinal);
-        if (bundleLibVlc is not null)
-        {
-            Require(windows, "--bundle-libvlc is only supported for win-x64; Linux keeps native LibVLC as a system dependency.");
-            (bundleFiles, excludedPlugins, pluginLicenses) = LibVlcBundlePayload(bundleLibVlc);
-            bundleNotices = LibVlcNotices(bundleLibVlc);
-            bundleLibVlc = Path.GetFullPath(bundleLibVlc);
-        }
         Require(!RepositoryRoot.IsLink(source), "Publish input must not be a symbolic link.");
         source = Path.GetFullPath(source);
         output = Path.GetFullPath(output);
@@ -256,17 +191,6 @@ internal static partial class Packager
                 File.Copy(path, destination);
                 SetMode(destination, Executable(path));
             }
-            if (bundleLibVlc is not null)
-            {
-                string hostDirectory = Path.GetDirectoryName(Path.Combine(stage, files.Select(path => Path.GetRelativePath(source, path)).First(name => Path.GetFileName(name) == "Aibell.Desktop.exe")))!;
-                foreach ((string itemSource, string relative) in bundleFiles)
-                {
-                    string destination = Path.Combine(hostDirectory, relative);
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    File.Copy(itemSource, destination);
-                    SetMode(destination, false);
-                }
-            }
             File.Copy(licensePath, Path.Combine(stage, "LICENSE"));
             string opusNotice = Path.Combine(Path.GetDirectoryName(licensePath)!, "src", "Aibell.Audio.Opus", "COPYING.Opus");
             if (File.Exists(opusNotice)) File.Copy(opusNotice, Path.Combine(stage, "COPYING.Opus"));
@@ -275,20 +199,12 @@ internal static partial class Packager
             string alacDirectory = Path.Combine(Path.GetDirectoryName(licensePath)!, "src", "Aibell.Audio.Alac");
             if (File.Exists(Path.Combine(alacDirectory, "LICENSE.Alac"))) File.Copy(Path.Combine(alacDirectory, "LICENSE.Alac"), Path.Combine(stage, "LICENSE.Alac"));
             if (File.Exists(Path.Combine(alacDirectory, "NOTICE"))) File.Copy(Path.Combine(alacDirectory, "NOTICE"), Path.Combine(stage, "NOTICE.Alac"));
-            string libVlcText = bundleLibVlc is not null
-                ? "The .NET runtime is included. Native LibVLC is bundled for Windows from\n" +
-                  $"a locally supplied VLC installation at {bundleLibVlc} (its VLC version\n" +
-                  "is not verified by this packaging tool). Only plugins that declare LGPL-2.1 or later are\n" +
-                  $"bundled ({pluginLicenses.Count}); {excludedPlugins.Count} GPL plugins were left out. See dependency-notices/LibVLC/.\n" +
-                  "Linux: install compatible system LibVLC 3 and its codec/output plugins.\n"
-                : "The .NET runtime is included. Native LibVLC is NOT bundled.\n" +
-                  "Linux: install compatible system LibVLC 3 and its codec/output plugins.\n" +
-                  "Windows: install VLC 3, or set AIBELL_LIBVLC_PATH to an absolute folder\n" +
-                  "containing libvlc.dll and libvlccore.dll with its plugins.\n";
             File.WriteAllText(Path.Combine(stage, "CANDIDATE.txt"),
                 "Aibell candidate build — not a signed release or installer.\n" +
                 $"Revision: {revision}\nCompiled application version: {version}\nRID: {rid}\n" +
-                $"Source worktree dirty: {(dirty ? "True" : "False")}\n\n" + libVlcText +
+                $"Source worktree dirty: {(dirty ? "True" : "False")}\n\n" +
+                "The .NET runtime is included. Aibell decodes and plays audio itself and needs no\n" +
+                "other media player: PipeWire or ALSA on Linux, WASAPI on Windows.\n" +
                 "Run Aibell.Desktop (Linux) or Aibell.Desktop.exe (Windows).\n" +
                 "To isolate evaluation, set AIBELL_DATA_DIRECTORY to an absolute temporary\n" +
                 "directory. No user profile or media is included in this archive.\n\n" +
@@ -299,7 +215,6 @@ internal static partial class Packager
             string cache = packageCache ?? Environment.GetEnvironmentVariable("NUGET_PACKAGES") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget/packages");
             List<Dictionary<string, object?>> inventory = DependencyNotices(deps.GetProperty("libraries"), cache, stage);
             File.WriteAllText(Path.Combine(stage, "dependency-inventory.json"), JsonSerializer.Serialize(inventory, Indented) + "\n");
-            if (bundleLibVlc is not null) WriteLibVlcNotices(stage, bundleLibVlc, bundleNotices, pluginLicenses, excludedPlugins);
             var entries = Directory.EnumerateFiles(stage, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(path => new
             {
                 path = Path.GetRelativePath(stage, path).Replace('\\', '/'),
@@ -317,7 +232,6 @@ internal static partial class Packager
                 rid,
                 runtimeTarget,
                 selfContained = true,
-                libVlcBundled = bundleLibVlc is not null,
                 files = entries
             };
             File.WriteAllText(Path.Combine(stage, "candidate-manifest.json"), JsonSerializer.Serialize(manifest, Indented) + "\n");
@@ -354,32 +268,6 @@ internal static partial class Packager
         UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
         if (executable) mode |= UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
         File.SetUnixFileMode(path, mode);
-    }
-
-    private static void WriteLibVlcNotices(string stage, string bundle, List<string> supplied, SortedDictionary<string, string> licenses, List<string> excluded)
-    {
-        string directory = Path.Combine(stage, "dependency-notices", "LibVLC");
-        Directory.CreateDirectory(directory);
-        foreach (string notice in supplied)
-        {
-            string target = Path.Combine(directory, "supplied", Path.GetFileName(notice));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(notice, target);
-        }
-        File.WriteAllText(Path.Combine(directory, "NOTICE.txt"),
-            "VideoLAN documents an LGPL libVLC core (libvlc.dll, libvlccore.dll). VLC plugins can use different licenses, including GPL.\n" +
-            "https://videolan.videolan.me/vlc/master/libvlc.html\n\n" +
-            "This tool read the license each plugin DLL declares about itself (its vlc_entry_license export) and bundled only plugins that\n" +
-            $"declare LGPL-2.1 or later: {licenses.Count} plugins bundled, {excluded.Count} GPL plugins left out (listed in\n" +
-            "excluded-gpl-plugins.txt). A plugin whose declared license cannot be read stops the build. bundled-plugin-licenses.txt lists\n" +
-            "every bundled plugin with its declared license. plugins.dat (VLC's generated cache) is not bundled; VLC rebuilds it.\n\n" +
-            "Available installation COPYING/LICENSE/NOTICE/AUTHORS files are retained under supplied/. The core libraries' LGPL status\n" +
-            "comes from VideoLAN's documentation; this tool does not machine-verify it. The license text of the LGPL must accompany the\n" +
-            "binaries and users must be able to replace the LibVLC libraries (they are dynamically loaded).\n\n" +
-            "This candidate bundles a copy from a locally supplied VLC installation at\n" +
-            $"{bundle}. Its reported VLC version is not verified by this packaging tool.\n");
-        File.WriteAllText(Path.Combine(directory, "excluded-gpl-plugins.txt"), string.Concat(excluded.Select(item => item + "\n")));
-        File.WriteAllText(Path.Combine(directory, "bundled-plugin-licenses.txt"), string.Concat(licenses.Select(item => $"{item.Key}\t{item.Value}\n")));
     }
 
     private static void WriteZip(string archive, string stage, string candidate)
@@ -420,5 +308,5 @@ internal static partial class Packager
     }
 }
 
-/// <summary>An input that must not be packaged (the equivalent of a rejected publish folder or LibVLC bundle).</summary>
+/// <summary>An input that must not be packaged (such as a rejected publish folder).</summary>
 internal sealed class PackagingException(string message) : Exception(message);

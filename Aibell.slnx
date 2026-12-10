@@ -22,11 +22,10 @@
   <Project Path="src/Aibell.Archive.Rar/Aibell.Archive.Rar.csproj" />
   <Project Path="src/Aibell.Skins.Classic/Aibell.Skins.Classic.csproj" />
   <Project Path="src/Aibell.Audio.Spc/Aibell.Audio.Spc.csproj" />
-  <Project Path="src/Aibell.Playback.LibVLC/Aibell.Playback.LibVLC.csproj" />
   <Project Path="src/Aibell.Playback.Core/Aibell.Playback.Core.csproj" />
-  <Project Path="src/Aibell.Playback.Miniaudio/Aibell.Playback.Miniaudio.csproj" />
   <Project Path="src/Aibell.Playback.Alsa/Aibell.Playback.Alsa.csproj" />
   <Project Path="src/Aibell.Playback.PipeWire/Aibell.Playback.PipeWire.csproj" />
+  <Project Path="src/Aibell.Playback.Wasapi/Aibell.Playback.Wasapi.csproj" />
   <Project Path="src/Aibell.Metadata.MusicBrainz/Aibell.Metadata.MusicBrainz.csproj" />
   <Project Path="src/Aibell.Lyrics.Lrclib/Aibell.Lyrics.Lrclib.csproj" />
   <Project Path="src/Aibell.Platform.Linux/Aibell.Platform.Linux.csproj" />
@@ -57,9 +56,10 @@
   <Project Path="tests/Aibell.Archive.Rar.Tests/Aibell.Archive.Rar.Tests.csproj" />
   <Project Path="tests/Aibell.Skins.Classic.Tests/Aibell.Skins.Classic.Tests.csproj" />
   <Project Path="tests/Aibell.Audio.Spc.Tests/Aibell.Audio.Spc.Tests.csproj" />
-  <Project Path="tests/Aibell.Playback.Miniaudio.Tests/Aibell.Playback.Miniaudio.Tests.csproj" />
+  <Project Path="tests/Aibell.Playback.Core.Tests/Aibell.Playback.Core.Tests.csproj" />
   <Project Path="tests/Aibell.Playback.Alsa.Tests/Aibell.Playback.Alsa.Tests.csproj" />
   <Project Path="tests/Aibell.Playback.PipeWire.Tests/Aibell.Playback.PipeWire.Tests.csproj" />
+  <Project Path="tests/Aibell.Playback.Wasapi.Tests/Aibell.Playback.Wasapi.Tests.csproj" />
   <Project Path="tests/AibellTools.Tests/AibellTools.Tests.csproj" />
   <Project Path="tests/Aibell.Platform.Linux.Tests/Aibell.Platform.Linux.Tests.csproj" />
   <Project Path="tests/Aibell.Platform.Windows.Tests/Aibell.Platform.Windows.Tests.csproj" />

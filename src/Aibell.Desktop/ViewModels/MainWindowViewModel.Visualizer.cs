@@ -12,7 +12,7 @@ public sealed partial class MainWindowViewModel
     private Services.SharedSpectrumSource? sharedSpectrum;
 
     /// <summary>
-    /// The engine's spectrum feed, or null when the engine cannot provide one (the VLC player). Every visualizer gets the same
+    /// The engine's spectrum feed, or null when the engine cannot provide one (an MPD server). Every visualizer gets the same
     /// shared feed, so the analysis keeps running while any of them is showing.
     /// </summary>
     public ISpectrumSource? SpectrumSource => playbackEngine is ISpectrumSource source

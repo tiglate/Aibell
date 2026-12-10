@@ -185,7 +185,7 @@ public sealed class RadioCheckTests
     }
 
     [Test]
-    public async Task Check_EncryptedHls_NeedsVlcEvenWhenTheAudioIsAac()
+    public async Task Check_EncryptedHls_IsUnsupportedEvenWhenTheAudioIsAac()
     {
         RadioCheck.Result result = await RadioCheck.CheckAsync(http, Station("encrypted.m3u8", hls: true));
         Assert.That(result.Ok, Is.True);
@@ -204,12 +204,12 @@ public sealed class RadioCheckTests
     }
 
     [Test]
-    public void Report_SummarizesWhichStationsNeedVlc()
+    public void Report_SummarizesWhichStationsCannotBePlayed()
     {
         RadioCheck.Station a = Station("adts"), b = Station("sbr");
         using StringWriter text = new();
         RadioCheck.Report([new(a, true, "audio/aac", "ADTS AAC-LC", RadioCheck.Native.Yes), new(b, true, "audio/aacp", "ADTS AAC-LC + SBR", RadioCheck.Native.No)], text);
-        Assert.That(text.ToString(), Does.Contain("1 play natively, 1 need VLC").And.Contain("needs VLC: ADTS AAC-LC + SBR x1"));
+        Assert.That(text.ToString(), Does.Contain("1 play natively, 1 cannot be played").And.Contain("cannot play: ADTS AAC-LC + SBR x1"));
     }
 
     [Test]

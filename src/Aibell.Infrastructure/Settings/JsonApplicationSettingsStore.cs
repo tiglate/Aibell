@@ -192,8 +192,8 @@ public sealed class JsonApplicationSettingsStore(string settingsPath) :
     private static PlaybackEngineKind NormalizePlaybackEngine(PlaybackEngineKind engine)
     {
         if (!Enum.IsDefined(engine)) return PlaybackEngineDefaults.Preferred;
-        if (OperatingSystem.IsLinux() && engine == PlaybackEngineKind.Managed) return PlaybackEngineDefaults.Preferred;
-        if (!OperatingSystem.IsLinux() && engine is PlaybackEngineKind.PipeWire or PlaybackEngineKind.Alsa) return PlaybackEngineDefaults.Preferred;
+        // The Linux outputs are only offered on Linux and WASAPI only elsewhere; a settings file carried between systems gets that system's player.
+        if (OperatingSystem.IsLinux() != (engine is PlaybackEngineKind.PipeWire or PlaybackEngineKind.Alsa)) return PlaybackEngineDefaults.Preferred;
         return engine;
     }
 

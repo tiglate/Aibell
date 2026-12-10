@@ -219,7 +219,6 @@
   <data name="Equalizer.Preset.Vocal" xml:space="preserve"><value>غناء</value></data>
   <data name="Error.Reported" xml:space="preserve"><value>حدث خطأ ({0}). حُفظت التفاصيل في {1}.</value></data>
   <data name="Crash.EngineBuiltIn" xml:space="preserve"><value>المدمج</value></data>
-  <data name="Crash.EngineVlc" xml:space="preserve"><value>VLC</value></data>
   <data name="Crash.Message" xml:space="preserve"><value>لم تنتهِ الجلسة الأخيرة بشكل طبيعي.</value></data>
   <data name="Crash.Title" xml:space="preserve"><value>أُغلق Aibell بشكل غير متوقع</value></data>
   <data name="Crash.WhilePlaying" xml:space="preserve"><value>توقف أثناء تشغيل «{0}» بمشغّل {1}.</value></data>
@@ -233,7 +232,6 @@
   <data name="ErrorDialog.More" xml:space="preserve"><value>حدثت {0} مشكلات أخرى؛ راجع التفاصيل.</value></data>
   <data name="ErrorDialog.Title" xml:space="preserve"><value>حدث خطأ ما</value></data>
   <data name="Playback.FailedTitle" xml:space="preserve"><value>تعذّر تشغيل هذا المقطع</value></data>
-  <data name="Playback.TryVlc" xml:space="preserve"><value>إذا تكرر ذلك، اختر VLC من التفضيلات &gt; التشغيل.</value></data>
   <data name="Import.DuplicateCount.Few" xml:space="preserve"><value>{0} نسخ مكررة</value></data>
   <data name="Import.DuplicateCount.Many" xml:space="preserve"><value>{0} نسخة مكررة</value></data>
   <data name="Import.DuplicateCount.One" xml:space="preserve"><value>نسخة مكررة واحدة</value></data>
@@ -975,13 +973,10 @@
   <data name="Main.BusyAutomation" xml:space="preserve"><value>قيد التنفيذ</value></data>
   <data name="Sync.ProgressAutomation" xml:space="preserve"><value>تقدّم المزامنة</value></data>
   <data name="Prefs.Engine" xml:space="preserve"><value>محرك التشغيل</value></data>
-  <data name="Prefs.EngineMiniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="Prefs.EngineMiniaudioNative" xml:space="preserve"><value>miniaudio (Native)</value></data>
-  <data name="Prefs.EngineVlc" xml:space="preserve"><value>VLC</value></data>
-  <data name="Prefs.EngineManaged" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="Prefs.EnginePipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
   <data name="Prefs.EngineAlsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
-  <data name="Prefs.EngineNote" xml:space="preserve"><value>لا يحتاج المشغّل المدمج إلى تثبيت أي شيء آخر، ويشغّل MP3 وFLAC وOgg Vorbis وWAV، إضافةً إلى AAC وM4A على ويندوز. اختر VLC لتشغيل AAC وM4A على لينكس ولأقراص الصوت المدمجة. يسري التغيير عند تشغيل Aibell في المرة القادمة.</value></data>
+  <data name="Prefs.EngineWasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
+  <data name="Prefs.EngineNote" xml:space="preserve"><value>تفك جميع المشغّلات الترميز بمفكّكات C# الخاصة بـ Aibell ولا تحتاج إلى تثبيت أي شيء آخر. على لينكس يمكن الاختيار بين PipeWire وALSA، وعلى ويندوز يكون التشغيل عبر WASAPI. يسري التغيير عند تشغيل Aibell في المرة القادمة.</value></data>
   <data name="Prefs.EngineRestart" xml:space="preserve"><value>سيتغير محرك التشغيل عند تشغيل Aibell في المرة القادمة.</value></data>
   <data name="Prefs.Language" xml:space="preserve"><value>اللغة</value></data>
   <data name="Prefs.LanguageSystem" xml:space="preserve"><value>افتراضي النظام</value></data>
@@ -1001,9 +996,8 @@
   <data name="Radio.OptInPrivacy" xml:space="preserve"><value>تُنزَّل الشعارات من الموقع الإلكتروني الخاص بكل محطة، لذا تستطيع تلك المواقع رؤية عنوان IP الخاص بك. لا يُنزَّل أي شيء حتى تفعّل الكتالوج.</value></data>
   <data name="Radio.OptInEnable" xml:space="preserve"><value>تفعيل الكتالوج</value></data>
   <data name="Radio.OptInOff" xml:space="preserve"><value>يمكنك إيقاف ذلك في أي وقت من التفضيلات.</value></data>
-  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · يتطلب VLC</value></data>
-  <data name="Radio.FormatTipVlc" xml:space="preserve"><value>المشغّل المدمج لا يستطيع تشغيل {0}. اختر VLC من التفضيلات &gt; التشغيل للاستماع إلى هذه المحطة.</value></data>
-  <data name="Radio.FormatTipVlcOrWindows" xml:space="preserve"><value>المشغّل المدمج لا يستطيع تشغيل {0} هنا. اختر VLC من التفضيلات &gt; التشغيل، أو شغّل Aibell على ويندوز، للاستماع إلى هذه المحطة.</value></data>
+  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · غير مدعوم</value></data>
+  <data name="Radio.FormatTip" xml:space="preserve"><value>لا يستطيع Aibell تشغيل {0}، لذا لا يمكن الاستماع إلى هذه المحطة.</value></data>
   <data name="Radio.SaveToMine" xml:space="preserve"><value>حفظ في «محطاتي»</value></data>
   <data name="Radio.RemoveFromMine" xml:space="preserve"><value>إزالة من «محطاتي»</value></data>
   <data name="Radio.CatalogSaved" xml:space="preserve"><value>تم حفظ {0} في «محطاتي».</value></data>
@@ -1052,16 +1046,12 @@
   <data name="About.Section.Content" xml:space="preserve"><value>المحتوى والخدمات</value></data>
   <data name="About.Section.System" xml:space="preserve"><value>النظام</value></data>
   <data name="About.Engine" xml:space="preserve"><value>المشغّل المستخدم</value></data>
-  <data name="About.Engine.Miniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="About.Engine.Vlc" xml:space="preserve"><value>VLC (LibVLC)</value></data>
-  <data name="About.Engine.Managed" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="About.Engine.Alsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
   <data name="About.Engine.PipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
+  <data name="About.Engine.Wasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
   <data name="About.Status.InUse" xml:space="preserve"><value>قيد الاستخدام</value></data>
   <data name="About.Status.Available" xml:space="preserve"><value>متاح</value></data>
   <data name="About.Status.Unavailable" xml:space="preserve"><value>غير متاح</value></data>
-  <data name="About.Status.VlcFound" xml:space="preserve"><value>موجود — اخترْه من التفضيلات &gt; التشغيل</value></data>
-  <data name="About.Status.VlcMissing" xml:space="preserve"><value>غير موجود</value></data>
   <data name="About.Status.On" xml:space="preserve"><value>مفعّل</value></data>
   <data name="About.Status.Off" xml:space="preserve"><value>معطّل</value></data>
   <data name="About.Status.None" xml:space="preserve"><value>لا شيء قيد التشغيل</value></data>
@@ -1076,7 +1066,7 @@
   <data name="About.Credits.Songbird" xml:space="preserve"><value>مشغّل الوسائط مفتوح المصدر. يتبع جزء كبير من واجهة Aibell (لوحات التصفح وقائمة المصادر وجدول المقاطع الكثيف) تصميم Songbird، الذي استلهم بدوره iTunes. لا ينسخ Aibell أي شيفرة أو أعمال فنية من Songbird؛ والتشابه تحية مقصودة.</value></data>
   <data name="About.Credits.Banshee" xml:space="preserve"><value>مشغّل الوسائط المبني على Mono/GTK، وقد ألهمت واجهة مكتبته العملية ونهجه المحلي أولاً مشروع Aibell. لا يحتوي Aibell على أي شيفرة مصدرية من Banshee.</value></data>
   <data name="About.Credits.Thanks" xml:space="preserve"><value>شكراً للقائمين على المشروعين. Aibell غير تابع لهما ولا معتمد منهما. Songbird وiTunes علامتان تجاريتان لمالكيهما.</value></data>
-  <data name="About.Credits.Libraries" xml:space="preserve"><value>تحتفظ المكتبات الخارجية بتراخيصها الخاصة، ومنها LibVLC وLibVLCSharp (LGPL) وminiaudio وstb_vorbis (ملكية عامة / MIT-0) وAvalonia (MIT) ومكتبات Microsoft .NET (MIT) وATL .NET (MIT).</value></data>
+  <data name="About.Credits.Libraries" xml:space="preserve"><value>تحتفظ المكتبات الخارجية بتراخيصها الخاصة، ومنها Avalonia (MIT) ومكتبات Microsoft .NET (MIT) وATL .NET (MIT).</value></data>
   <data name="Menu.Shortcuts" xml:space="preserve"><value>الاختصارات</value></data>
   <data name="Shortcuts.Title" xml:space="preserve"><value>اختصارات لوحة المفاتيح</value></data>
   <data name="Shortcuts.Section.General" xml:space="preserve"><value>عام</value></data>
@@ -1268,7 +1258,7 @@
   <data name="Prefs.LyricsNote" xml:space="preserve"><value>عند التفعيل يظهر تبويب كلمات الأغاني بجانب قائمة التشغيل، ويُرسَل عنوان كل مقطع وفنانه وألبومه ومدته إلى إضافة الكلمات المثبتة (LRCLIB افتراضيًا) عند تشغيله لأول مرة ما لم تكن الكلمات محفوظة بالفعل. تُحفَظ الكلمات التي يُعثر عليها على هذا الحاسوب. عطّل الخيار لإيقاف كل عمليات البحث عن الكلمات وإخفاء التبويب.</value></data>
   <data name="Prefs.Visualizer" xml:space="preserve"><value>إظهار مؤثّر الصوت المرئي خلف شريط التقدّم</value></data>
   <data name="Prefs.VisualizerAutomation" xml:space="preserve"><value>إظهار مؤثّر الصوت المرئي خلف شريط التقدّم</value></data>
-  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>يرسم طيف الصوت مباشرةً خلف شريط التقدّم أثناء تشغيل المقطع. غير متاح عند التشغيل من خادم MPD أو مع مشغّل VLC. أوقفه لإيقاف التحليل.</value></data>
+  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>يرسم طيف الصوت مباشرةً خلف شريط التقدّم أثناء تشغيل المقطع. غير متاح عند التشغيل من خادم MPD. أوقفه لإيقاف التحليل.</value></data>
   <data name="Classic.Mode" xml:space="preserve"><value>وضع المشغل الكلاسيكي</value></data>
   <data name="Classic.StandardMode" xml:space="preserve"><value>الوضع القياسي</value></data>
   <data name="Classic.Skins" xml:space="preserve"><value>السمات</value></data>

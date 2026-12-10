@@ -270,7 +270,11 @@ public sealed class JsonApplicationSettingsStoreTests
             [
                 new TrackColumnPreference("Artist", true),
                 new TrackColumnPreference("Location", false)
-            ]);
+            ])
+        {
+            // The record's constant default is a Linux output, which loads as WASAPI on Windows; this one round-trips everywhere.
+            PlaybackEngine = PlaybackEngineDefaults.Preferred
+        };
 
         await store.SaveAsync(expected);
         ApplicationPreferences actual = await store.LoadAsync();

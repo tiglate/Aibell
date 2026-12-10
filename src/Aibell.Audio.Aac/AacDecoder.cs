@@ -31,6 +31,8 @@ public sealed class AacDecoder
     private readonly ChannelStream[] chans = new ChannelStream[MaxChannels + 2];
     private readonly bool[] filled = new bool[MaxChannels];
     private readonly CouplingElement[] couplings = new CouplingElement[MaxCouplings];
+    // AAC Main prediction state per output channel, created at the first Main block.
+    private readonly MainPredictor?[] predictors = new MainPredictor?[MaxChannels];
     private readonly int[] sceChannel = new int[16];
     private readonly int[] cpeChannel = new int[16];
     private int couplingCount;
@@ -279,7 +281,7 @@ public sealed class AacDecoder
     // The core of a block, up to (not including) the commit: elements parsed, channels reconstructed, fills staged.
     private void DecodeUncommitted(int audioObjectType, int sfIndex, int channelConfig, ReadOnlySpan<byte> payload)
     {
-        if (audioObjectType is not (1 or 2)) throw new AacUnsupportedException("Only AAC LC (and Main without prediction) streams are supported.");
+        if (audioObjectType is not (1 or 2)) throw new AacUnsupportedException("Only AAC Main and LC streams are supported.");
         if (sfIndex is < 0 or > 12) throw new AacUnsupportedException("This sampling rate is not supported.");
         if (channelConfig is < 0 or > 7) throw new AacUnsupportedException("This channel configuration is not supported.");
         if (sfIndex != samplingIndex || channelConfig != channelConfiguration)
@@ -295,6 +297,7 @@ public sealed class AacDecoder
             foreach (Filterbank bank in filterbanks) bank.Reset();
             // A new header configuration drops a program adopted from the payload: configuration 0 starts again from the ASC's PCE, if any.
             SetLayout(channelConfig == 0 ? configLayout : null);
+            ResetPredictors();
         }
         objectType = audioObjectType;
         roles = layout?.Roles ?? Layouts[channelConfig];
@@ -490,6 +493,8 @@ public sealed class AacDecoder
         // detection reopened at the commit, unless the configuration fixes the output format; then only its memory goes, as the slots now carry other
         // channels.
         foreach (Filterbank bank in filterbanks) bank.Reset();
+        // The slots now carry other channels: AAC Main predictors start again too.
+        ResetPredictors();
         noiseSeed = InitialNoiseSeed;
         if (fixedFormat is null) reconfigurePending = true;
         else sbr?.ResetMemory();
@@ -721,6 +726,9 @@ public sealed class AacDecoder
     public void Reset()
     {
         foreach (Filterbank bank in filterbanks) bank.Reset();
+        // AAC Main: the predictors start again from their initial state, as at the start of a stream; the encoder's reset groups resynchronise
+        // them within one reset cycle (PrerollBlocks).
+        ResetPredictors();
         // D11/P7: a seek clears decoder memory and keeps the configuration and the committed format, PS included.
         if (sbr?.Ps is { Active: true }) Statistics.PsClearedBySeek++;
         sbr?.ResetMemory();
@@ -744,6 +752,8 @@ public sealed class AacDecoder
             Array.Clear(output[c]);
             filterbanks[c].Reset();
         }
+        // The lost frame's reconstructed values are gone, so AAC Main predictors cannot follow the encoder's.
+        ResetPredictors();
         // A fixed SBR format (explicit ASC or the MP4 probe) is committed even when the very first block is concealed.
         if (!sbrActive && SbrHandling == SbrHandling.Decode && fixedFormat is { SbrActive: true } format)
         {
@@ -821,6 +831,20 @@ public sealed class AacDecoder
         return length;
     }
 
+    /// <summary>
+    /// Blocks to decode (and drop) before a seek target so the output there is right: one for the filterbank overlap, two with SBR (Errata L1). AAC
+    /// Main predictors restart from zero after a seek and only converge as they adapt and as the encoder resets their groups (13818-7 13.3.3);
+    /// after <see cref="MainPredictionPreroll"/> blocks the remaining error is small (measured 66-82 dB below the signal on FFmpeg encodes) and keeps
+    /// fading.
+    /// </summary>
+    public int PrerollBlocks => objectType == 1 ? MainPredictionPreroll : sbrActive ? 2 : 1;
+
+    /// <summary>The seek pre-roll of an AAC Main stream, in blocks.</summary>
+    public const int MainPredictionPreroll = 96;
+
+    /// <summary>Decodes AAC Main as if no band used prediction (the predictors still adapt): for tests that prove a stream needs prediction.</summary>
+    internal bool IgnorePrediction { get; set; }
+
     /// <summary>Bytes the last decoded raw_data_block() occupied, including its closing alignment.</summary>
     public int LastBlockBytes { get; private set; }
 
@@ -833,6 +857,7 @@ public sealed class AacDecoder
         Dequantize(stream);
         GenerateNoise(stream, null, default);
         if (channel >= MaxChannels) return;
+        Predict(stream, channel, right: false);
         filled[channel] = true;
         decodedChannels = Math.Max(decodedChannels, channel + 1);
     }
@@ -876,7 +901,7 @@ public sealed class AacDecoder
         secondStreamStart = reader.BitPosition;
         ReadChannel(ref reader, right, common);
         PairContext context = new(maskPresent, common);
-        Reconstruct(left, right, context);
+        Reconstruct(left, right, context, channel);
         if (channel >= MaxChannels) return;
         filled[channel] = filled[channel + 1] = true;
         decodedChannels = Math.Max(decodedChannels, channel + 2);
@@ -884,16 +909,38 @@ public sealed class AacDecoder
 
     private readonly record struct PairContext(int MaskPresent, bool Common);
 
-    private void Reconstruct(ChannelStream left, ChannelStream right, PairContext context)
+    // The spectral tools of a pair in the order of ISO/IEC 14496-3 Figure 4.2: M/S, then AAC Main prediction, then intensity stereo. The left
+    // channel is predicted before intensity copies it, and the right channel's predictors are updated with its intensity bands as decoded
+    // (13818-7 12.2.4). faad2 decodes this way bit for bit; FFmpeg's decoder (8.x, measured 2026-12-09) runs the right channel's predictors before
+    // intensity, so they adapt to zero in those bands and its output departs from both where prediction and intensity stereo meet.
+    private void Reconstruct(ChannelStream left, ChannelStream right, PairContext context, int channel)
     {
         Dequantize(left);
         Dequantize(right);
         GenerateNoise(left, null, context);
         GenerateNoise(right, left, context);
-        if (!context.Common) return;
-        IcsInfo info = left.Info;
-        if (context.MaskPresent != 0) ApplyMidSide(left, right, info, context.MaskPresent);
-        ApplyIntensity(left, right, info, context.MaskPresent);
+        if (context.Common && context.MaskPresent != 0) ApplyMidSide(left, right, left.Info, context.MaskPresent);
+        Predict(left, channel, right: false);
+        if (context.Common) ApplyIntensity(left, right, left.Info, context.MaskPresent);
+        Predict(right, channel + 1, right: true);
+    }
+
+    // AAC Main prediction (13818-7 clause 13) of one channel, before coupling and TNS.
+    private void Predict(ChannelStream stream, int channel, bool right)
+    {
+        // Elements the program does not list decode into scratch slots past MaxChannels; they are never output, so they need no predictor.
+        if (objectType != 1 || channel >= MaxChannels) return;
+        MainPredictor bank = predictors[channel] ??= new MainPredictor();
+        IcsInfo info = stream.Info;
+        Statistics.MainPredictedBands += bank.Apply(stream.Spectrum, stream, info, SamplingRates.TableIndexOf(samplingIndex), right, IgnorePrediction);
+        if (!info.PredictorDataPresent) return;
+        Statistics.MainPredictionFrames++;
+        if (info.PredictorReset) Statistics.MainPredictorGroupResets++;
+    }
+
+    private void ResetPredictors()
+    {
+        foreach (MainPredictor? bank in predictors) bank?.Reset();
     }
 
     private void DecodeCoupling(ref BitReader reader)

@@ -85,6 +85,15 @@ public sealed class AacStatistics
     /// <summary>Channel elements the program in force does not list: parsed, never output.</summary>
     public long PceUnlistedElements { get; internal set; }
 
+    /// <summary>AAC Main channel frames with predictor_data_present set.</summary>
+    public long MainPredictionFrames { get; internal set; }
+
+    /// <summary>AAC Main scalefactor bands reconstructed with the predictor's estimate.</summary>
+    public long MainPredictedBands { get; internal set; }
+
+    /// <summary>AAC Main predictor reset groups signalled (13818-7 13.3.3).</summary>
+    public long MainPredictorGroupResets { get; internal set; }
+
     /// <summary>Dynamic range control fills (parsed and skipped, never applied; Errata L3).</summary>
     public long DrcFrames { get; internal set; }
 

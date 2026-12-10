@@ -20,11 +20,18 @@ internal sealed class IcsInfo
     public int[] SwbOffset = [];
     public readonly int[] GroupLength = new int[8];
 
+    // AAC Main prediction side information (13818-7 13.3.1), valid for long windows.
+    public bool PredictorDataPresent;
+    public bool PredictorReset;
+    public int PredictorResetGroup;
+    public readonly bool[] PredictionUsed = new bool[64];
+
     public bool IsShort => Sequence == WindowSequence.EightShort;
 
     /// <summary>Reads ics_info. <paramref name="tableIndex"/> selects the scalefactor-band tables (0 to 11, Table 4.82).</summary>
     public void Read(ref BitReader reader, int tableIndex, int objectType)
     {
+        PredictorDataPresent = false;
         if (reader.ReadFlag()) throw new AacException("The ics_reserved_bit is set.");
         Sequence = (WindowSequence)reader.ReadBits(2);
         WindowShape = reader.ReadBit();
@@ -51,10 +58,19 @@ internal sealed class IcsInfo
             SwbOffset = ScaleFactorBandTables.Long[tableIndex];
             if (reader.ReadFlag())
             {
-                // predictor_data_present: AAC Main prediction is a configuration we do not support; in AAC-LC the flag is forbidden (ISO/IEC
-                // 14496-3 4.6.4), so it marks a damaged block that the player conceals rather than a stream it refuses (P5).
-                if (objectType == 1) throw new AacUnsupportedException("AAC Main profile prediction is not supported.");
-                throw new AacException("The predictor_data_present flag is set in an AAC-LC stream, where it is forbidden.");
+                // predictor_data_present: in AAC-LC the flag is forbidden (ISO/IEC 14496-3 4.6.4), so it marks a damaged block that the player
+                // conceals rather than a stream it refuses (P5).
+                if (objectType != 1) throw new AacException("The predictor_data_present flag is set in an AAC-LC stream, where it is forbidden.");
+                PredictorDataPresent = true;
+                PredictorReset = reader.ReadFlag();
+                if (PredictorReset)
+                {
+                    PredictorResetGroup = (int)reader.ReadBits(5);
+                    if (PredictorResetGroup is 0 or 31) throw new AacException("The predictor reset group number is 0 or 31.");
+                }
+                int bands = Math.Min(MaxSfb, MainPredictor.PredSfbMax[tableIndex]);
+                for (int sfb = 0; sfb < bands; sfb++) PredictionUsed[sfb] = reader.ReadFlag();
+                Array.Clear(PredictionUsed, bands, PredictionUsed.Length - bands);
             }
         }
         NumSwb = SwbOffset.Length - 1;

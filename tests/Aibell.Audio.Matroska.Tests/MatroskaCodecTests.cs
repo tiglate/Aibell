@@ -104,6 +104,7 @@ public class MatroskaCodecTests
     [TestCase("matroska-codecs/pcm_s24be_stereo.mka")]
     [TestCase("matroska-codecs/alac_6ch.mka")]
     [TestCase("matroska-codecs/ms_adpcm_stereo.mka")]
+    [TestCase("matroska-codecs/gsm_mono.mka")]
     [TestCase("tta/stereo_44k_s16.mka")]
     public void Seek_LandsWhereTheWholeDecodeIs(string name)
     {

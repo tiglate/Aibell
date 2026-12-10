@@ -697,20 +697,6 @@
           "Aibell.Audio.Wma": "[1.4.0, )"
         }
       },
-      "aibell.playback.libvlc": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "LibVLCSharp": "[3.10.1, )"
-        }
-      },
-      "aibell.playback.miniaudio": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )"
-        }
-      },
       "aibell.playback.pipewire": {
         "type": "Project",
         "dependencies": {
@@ -719,14 +705,15 @@
           "Aibell.Playback.Core": "[1.4.0, )"
         }
       },
+      "aibell.playback.wasapi": {
+        "type": "Project",
+        "dependencies": {
+          "Aibell.Application": "[1.4.0, )",
+          "Aibell.Playback.Core": "[1.4.0, )"
+        }
+      },
       "aibell.skins.classic": {
         "type": "Project"
-      },
-      "LibVLCSharp": {
-        "type": "CentralTransitive",
-        "requested": "[3.10.1, )",
-        "resolved": "3.10.1",
-        "contentHash": "6iSrYMk6RU8fyftdXrfR1TW3xpR/WhEmliORuWvAu2N05wECb8k2hykWiU53/1zqx616v/qUlDbJJyqv78MDkQ=="
       },
       "Microsoft.Data.Sqlite": {
         "type": "CentralTransitive",

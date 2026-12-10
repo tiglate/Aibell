@@ -77,7 +77,14 @@ internal sealed class DecodePipeline : IDisposable
     // The source frame being heard: where decoding has got to, minus what is still waiting in the ring (in source frames).
     private double SourceFrame() => Math.Max(baseFrame, baseFrame + sourcePosition - (ring.Available * (double)rate));
 
-    public void Seek(TimeSpan position) => SeekFrame((long)(Math.Max(0, position.TotalSeconds) * sampleRate));
+    public void Seek(TimeSpan position) => SeekFrame(FrameAt(position, sampleRate));
+
+    /// <summary>
+    /// The frame at a time, counted exactly in ticks: through a double, 5.39 s at 48 kHz comes to 258719.99… and would start one frame
+    /// early.
+    /// </summary>
+    public static long FrameAt(TimeSpan position, uint sampleRate) =>
+        (long)((Int128)Math.Max(0, position.Ticks) * sampleRate / TimeSpan.TicksPerSecond);
 
     /// <summary>Changes the speed from the current position on; the frames already decoded at the old speed are dropped.</summary>
     public void SetRate(double newRate)

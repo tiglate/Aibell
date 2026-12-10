@@ -24,16 +24,11 @@ public sealed partial class RadioCardViewModel : ObservableObject
 
     public RadioStation Station { get; }
 
-    /// <summary>Set when the playback engine in use cannot play this station's audio format, so the card says what to do about it.</summary>
+    /// <summary>Set when Aibell cannot play this station's audio format, so the card says so before the user tries.</summary>
     public RadioFormatNotice? Notice { get; }
     public bool HasNotice => Notice is not null;
     public string NoticeText => Notice is null ? "" : Loc.Format("Radio.FormatChip", Notice.Format);
-    public string NoticeTip => Notice switch
-    {
-        null => "",
-        { WindowsAlternative: true } => Loc.Format("Radio.FormatTipVlcOrWindows", Notice.Format),
-        _ => Loc.Format("Radio.FormatTipVlc", Notice.Format)
-    };
+    public string NoticeTip => Notice is null ? "" : Loc.Format("Radio.FormatTip", Notice.Format);
     public bool IsCatalogCard { get; }
     /// <summary>Position in the curated list, which is its popularity order; saved stations use their name order.</summary>
     public int Order { get; }

@@ -147,13 +147,42 @@ public sealed class JsonApplicationSettingsStoreTests
         Assert.That((await store.LoadAsync()).SoundFontPath, Is.Null);
     }
 
-    [TestCase(PlaybackEngineKind.Miniaudio)]
-    [TestCase(PlaybackEngineKind.Vlc)]
-    public async Task SaveAndLoadAsync_PlaybackEngine_PreservesChoice(PlaybackEngineKind engine)
+    [Test]
+    public async Task SaveAndLoadAsync_PlaybackEngine_PreservesChoice()
     {
         using JsonApplicationSettingsStore store = new(settingsPath);
-        await store.SaveAsync(ApplicationPreferences.Default with { PlaybackEngine = engine });
-        Assert.That((await store.LoadAsync()).PlaybackEngine, Is.EqualTo(engine));
+        PlaybackEngineKind[] offered = OperatingSystem.IsLinux() ? [PlaybackEngineKind.PipeWire, PlaybackEngineKind.Alsa] : [PlaybackEngineKind.Wasapi];
+        foreach (PlaybackEngineKind engine in offered)
+        {
+            await store.SaveAsync(ApplicationPreferences.Default with { PlaybackEngine = engine });
+            Assert.That((await store.LoadAsync()).PlaybackEngine, Is.EqualTo(engine));
+        }
+    }
+
+    [Test]
+    public async Task LoadAsync_OutputOfAnotherSystem_UsesThePreferredPlayer()
+    {
+        using JsonApplicationSettingsStore store = new(settingsPath);
+        PlaybackEngineKind foreign = OperatingSystem.IsLinux() ? PlaybackEngineKind.Wasapi : PlaybackEngineKind.Alsa;
+        await store.SaveAsync(ApplicationPreferences.Default with { PlaybackEngine = foreign });
+        Assert.That((await store.LoadAsync()).PlaybackEngine, Is.EqualTo(PlaybackEngineDefaults.Preferred));
+    }
+
+    // 0, 1 and 2 were the miniaudio, VLC and miniaudio-with-C#-decoders players, which are gone; the rest of the settings must survive.
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public async Task LoadAsync_RemovedPlayer_UsesThePreferredPlayerAndKeepsTheOtherSettings(int removed)
+    {
+        Directory.CreateDirectory(temporaryDirectory);
+        using JsonApplicationSettingsStore store = new(settingsPath);
+        await File.WriteAllTextAsync(settingsPath, $"{{\"Volume\":0.6,\"IsMuted\":true,\"PlaybackEngine\":{removed}}}");
+
+        ApplicationPreferences loaded = await store.LoadAsync();
+
+        Assert.That(loaded.PlaybackEngine, Is.EqualTo(PlaybackEngineDefaults.Preferred));
+        Assert.That(loaded.Volume, Is.EqualTo(0.6));
+        Assert.That(loaded.IsMuted, Is.True);
     }
 
     [Test]
@@ -241,7 +270,11 @@ public sealed class JsonApplicationSettingsStoreTests
             [
                 new TrackColumnPreference("Artist", true),
                 new TrackColumnPreference("Location", false)
-            ]);
+            ])
+        {
+            // The record's constant default is a Linux output, which loads as WASAPI on Windows; this one round-trips everywhere.
+            PlaybackEngine = PlaybackEngineDefaults.Preferred
+        };
 
         await store.SaveAsync(expected);
         ApplicationPreferences actual = await store.LoadAsync();

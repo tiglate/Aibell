@@ -9,30 +9,11 @@ public sealed class PlaybackSnapshotRulesTests
 {
     [TestCase(PlaybackStatus.Ended)]
     [TestCase(PlaybackStatus.Faulted)]
-    public void AfterNativeStop_TerminalStatus_PreservesPositionAndError(PlaybackStatus status)
+    public void WithEnginePosition_TerminalStatus_KeepsTheSnapshot(PlaybackStatus status)
     {
         PlaybackSnapshot snapshot = Snapshot(status) with { Error = status == PlaybackStatus.Faulted ? "Cannot decode audio." : null };
 
-        PlaybackSnapshot stopped = PlaybackSnapshotRules.AfterNativeStop(snapshot);
-
-        Assert.That(stopped, Is.SameAs(snapshot));
-        Assert.That(PlaybackSnapshotRules.WithEnginePosition(stopped, TimeSpan.Zero), Is.SameAs(snapshot));
-    }
-
-    [TestCase(PlaybackStatus.Playing)]
-    [TestCase(PlaybackStatus.Paused)]
-    public void AfterNativeStop_ActivePlayback_ResetsPositionAndRetainsTrack(PlaybackStatus status)
-    {
-        PlaybackSnapshot snapshot = Snapshot(status);
-        PlaybackSnapshot stopped = PlaybackSnapshotRules.AfterNativeStop(snapshot);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(stopped.Status, Is.EqualTo(PlaybackStatus.Stopped));
-            Assert.That(stopped.Position, Is.EqualTo(TimeSpan.Zero));
-            Assert.That(stopped.Track, Is.SameAs(snapshot.Track));
-            Assert.That(stopped.Volume, Is.EqualTo(snapshot.Volume));
-        });
+        Assert.That(PlaybackSnapshotRules.WithEnginePosition(snapshot, TimeSpan.Zero), Is.SameAs(snapshot));
     }
 
     [TestCase(-100, 0)]

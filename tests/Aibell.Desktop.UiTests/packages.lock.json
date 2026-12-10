@@ -713,9 +713,9 @@
           "Aibell.Platform.Linux": "[1.4.0, )",
           "Aibell.Platform.Windows": "[1.4.0, )",
           "Aibell.Playback.Alsa": "[1.4.0, )",
-          "Aibell.Playback.LibVLC": "[1.4.0, )",
-          "Aibell.Playback.Miniaudio": "[1.4.0, )",
+          "Aibell.Playback.Core": "[1.4.0, )",
           "Aibell.Playback.PipeWire": "[1.4.0, )",
+          "Aibell.Playback.Wasapi": "[1.4.0, )",
           "Aibell.Skins.Classic": "[1.4.0, )",
           "Avalonia": "[12.1.4, )",
           "Avalonia.Desktop": "[12.1.4, )",
@@ -785,25 +785,18 @@
           "Aibell.Audio.Wma": "[1.4.0, )"
         }
       },
-      "aibell.playback.libvlc": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "LibVLCSharp": "[3.10.1, )"
-        }
-      },
-      "aibell.playback.miniaudio": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )"
-        }
-      },
       "aibell.playback.pipewire": {
         "type": "Project",
         "dependencies": {
           "Aibell.Application": "[1.4.0, )",
           "Aibell.Domain": "[1.4.0, )",
+          "Aibell.Playback.Core": "[1.4.0, )"
+        }
+      },
+      "aibell.playback.wasapi": {
+        "type": "Project",
+        "dependencies": {
+          "Aibell.Application": "[1.4.0, )",
           "Aibell.Playback.Core": "[1.4.0, )"
         }
       },
@@ -849,12 +842,6 @@
         "requested": "[8.4.2, )",
         "resolved": "8.4.2",
         "contentHash": "WadCzGEc2U+3e20avRLng4qNtt4zoOGWrdUISqJWrHe3/FSnrYjuM5Sb4yQb09LhkBXrrI4Zt3dLKgRMbItsrg=="
-      },
-      "LibVLCSharp": {
-        "type": "CentralTransitive",
-        "requested": "[3.10.1, )",
-        "resolved": "3.10.1",
-        "contentHash": "6iSrYMk6RU8fyftdXrfR1TW3xpR/WhEmliORuWvAu2N05wECb8k2hykWiU53/1zqx616v/qUlDbJJyqv78MDkQ=="
       },
       "Microsoft.Data.Sqlite": {
         "type": "CentralTransitive",

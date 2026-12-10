@@ -17,7 +17,7 @@ public sealed class AboutWindowTests
         new AboutSection("Playback",
         [
             new AboutRow("Player in use", "Built-in player", AboutState.Available),
-            new AboutRow("VLC (LibVLC)", "Not found", AboutState.Unavailable)
+            new AboutRow("ALSA (Managed)", "Not available", AboutState.Unavailable)
         ])
     ]);
 
@@ -60,7 +60,7 @@ public sealed class AboutWindowTests
         ShowTab(window, 1);
         string text = string.Join('\n', Named<ScrollViewer>(window, "AboutFeatures").GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
 
-        Assert.That(text, Does.Contain("Player in use").And.Contain("Built-in player").And.Contain("Not found"));
+        Assert.That(text, Does.Contain("Player in use").And.Contain("Built-in player").And.Contain("Not available"));
         window.Close();
     }
 

@@ -39,14 +39,12 @@ public sealed partial class MainWindowViewModel
         details.AppendLine(CultureInfo.InvariantCulture, $"Session started: {crash.Started.ToString("u", CultureInfo.InvariantCulture)}");
         if (crash.Activity is { Kind: "playing" } playing)
         {
-            string player = playing.Engine == nameof(PlaybackEngineKind.Vlc) ? Loc.Get("Crash.EngineVlc") : Loc.Get("Crash.EngineBuiltIn");
-            message += " " + Loc.Format("Crash.WhilePlaying", playing.Path is null ? "?" : System.IO.Path.GetFileName(playing.Path), player);
-            if (playing.Engine != nameof(PlaybackEngineKind.Vlc)) message += " " + Loc.Get("Playback.TryVlc");
+            message += " " + Loc.Format("Crash.WhilePlaying", playing.Path is null ? "?" : System.IO.Path.GetFileName(playing.Path), Loc.Get("Crash.EngineBuiltIn"));
             details.AppendLine(CultureInfo.InvariantCulture, $"Last activity: playing a track with the {playing.Engine ?? "unknown"} player at {crash.ActivityAt?.ToString("u", CultureInfo.InvariantCulture) ?? "an unknown time"}");
             details.AppendLine(CultureInfo.InvariantCulture, $"Track: {playing.Path}");
         }
         else details.AppendLine("Last activity: none recorded");
-        details.AppendLine("The process ended without a clean shutdown: a crash inside native code (a decoder or the audio device), the process being killed, or a power loss. Managed code cannot log a native crash, so this note is all that was saved.");
+        details.AppendLine("The process ended without a clean shutdown: a crash inside native code (the sound system or another system library), the process being killed, or a power loss. Managed code cannot log a native crash, so this note is all that was saved.");
         details.AppendLine(Environment.NewLine + DescribeEnvironment());
         errorReporter.Report(Loc.Get("Crash.Title"), message, details.ToString(), "previous-session");
     }
@@ -64,16 +62,15 @@ public sealed partial class MainWindowViewModel
         if (key == lastReportedFault || errorReporter is null) return;
         lastReportedFault = key;
         string context = DescribePlaybackContext(track);
-        string hint = activePlaybackEngine != PlaybackEngineKind.Vlc && !(track is not null && MpdTracks.TryGetSongUri(track.Location, out _)) ? " " + Loc.Get("Playback.TryVlc") : "";
         string title = Loc.Get("Playback.FailedTitle");
-        if (exception is not null) errorReporter.Report(exception, "playback", context, message + hint);
-        else errorReporter.Report(title, message + hint, context + Environment.NewLine + Environment.NewLine + (engineDetails ?? message), "playback");
+        if (exception is not null) errorReporter.Report(exception, "playback", context, message);
+        else errorReporter.Report(title, message, context + Environment.NewLine + Environment.NewLine + (engineDetails ?? message), "playback");
     }
 
     private string DescribePlaybackContext(Track? track)
     {
         StringBuilder text = new();
-        text.AppendLine(CultureInfo.InvariantCulture, $"Player: {activePlaybackEngine switch { PlaybackEngineKind.Vlc => "VLC", PlaybackEngineKind.Managed => "miniaudio (Managed)", PlaybackEngineKind.PipeWire => "PipeWire (Managed)", PlaybackEngineKind.Alsa => "ALSA (Managed)", _ => "miniaudio" }}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Player: {activePlaybackEngine switch { PlaybackEngineKind.PipeWire => "PipeWire (Managed)", PlaybackEngineKind.Alsa => "ALSA (Managed)", _ => "WASAPI (Managed)" }}");
         if (track is not null)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"Track: {track.Title} — {track.Artist}");

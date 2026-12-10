@@ -215,7 +215,6 @@
   <data name="Equalizer.Preset.Vocal" xml:space="preserve"><value>人声</value></data>
   <data name="Error.Reported" xml:space="preserve"><value>出了点问题（{0}）。详细信息已保存到 {1}。</value></data>
   <data name="Crash.EngineBuiltIn" xml:space="preserve"><value>内置</value></data>
-  <data name="Crash.EngineVlc" xml:space="preserve"><value>VLC</value></data>
   <data name="Crash.Message" xml:space="preserve"><value>上一次会话没有正常结束。</value></data>
   <data name="Crash.Title" xml:space="preserve"><value>Aibell 意外关闭</value></data>
   <data name="Crash.WhilePlaying" xml:space="preserve"><value>它在使用{1}播放器播放“{0}”时停止。</value></data>
@@ -229,7 +228,6 @@
   <data name="ErrorDialog.More" xml:space="preserve"><value>还发生了 {0} 个问题；请查看详细信息。</value></data>
   <data name="ErrorDialog.Title" xml:space="preserve"><value>出现问题</value></data>
   <data name="Playback.FailedTitle" xml:space="preserve"><value>无法播放此曲目</value></data>
-  <data name="Playback.TryVlc" xml:space="preserve"><value>如果反复出现，请在“首选项 &gt; 播放”中选择 VLC。</value></data>
   <data name="Import.DuplicateCount.Other" xml:space="preserve"><value>{0} 个重复项</value></data>
   <data name="Import.Entry" xml:space="preserve"><value>条目 {0}：{1}</value></data>
   <data name="Import.NoStations" xml:space="preserve"><value>未找到新的直连流电台。</value></data>
@@ -876,13 +874,10 @@
   <data name="Main.BusyAutomation" xml:space="preserve"><value>正在处理</value></data>
   <data name="Sync.ProgressAutomation" xml:space="preserve"><value>同步进度</value></data>
   <data name="Prefs.Engine" xml:space="preserve"><value>播放引擎</value></data>
-  <data name="Prefs.EngineMiniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="Prefs.EngineMiniaudioNative" xml:space="preserve"><value>miniaudio (Native)</value></data>
-  <data name="Prefs.EngineVlc" xml:space="preserve"><value>VLC</value></data>
-  <data name="Prefs.EngineManaged" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="Prefs.EnginePipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
   <data name="Prefs.EngineAlsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
-  <data name="Prefs.EngineNote" xml:space="preserve"><value>内置播放器无需安装其他软件，可播放 MP3、FLAC、Ogg Vorbis 和 WAV，在 Windows 上还可播放 AAC 和 M4A。若要在 Linux 上播放 AAC 和 M4A 或播放音频 CD，请选择 VLC。更改将在下次启动 Aibell 时生效。</value></data>
+  <data name="Prefs.EngineWasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
+  <data name="Prefs.EngineNote" xml:space="preserve"><value>所有播放器都使用 Aibell 自带的 C# 解码器，无需安装其他软件。在 Linux 上可选择 PipeWire 或 ALSA；在 Windows 上通过 WASAPI 播放。更改将在下次启动 Aibell 时生效。</value></data>
   <data name="Prefs.EngineRestart" xml:space="preserve"><value>播放引擎将在下次启动 Aibell 时更改。</value></data>
   <data name="Prefs.Language" xml:space="preserve"><value>语言</value></data>
   <data name="Prefs.LanguageSystem" xml:space="preserve"><value>系统默认</value></data>
@@ -902,9 +897,8 @@
   <data name="Radio.OptInPrivacy" xml:space="preserve"><value>电台徽标会从各电台自己的网站下载，因此这些网站可以看到您的 IP 地址。在您启用目录之前，不会下载任何内容。</value></data>
   <data name="Radio.OptInEnable" xml:space="preserve"><value>启用目录</value></data>
   <data name="Radio.OptInOff" xml:space="preserve"><value>您可以随时在“偏好设置”中关闭此功能。</value></data>
-  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · 需要 VLC</value></data>
-  <data name="Radio.FormatTipVlc" xml:space="preserve"><value>内置播放器无法播放 {0}。请在“首选项 &gt; 播放”中选择 VLC 以收听此电台。</value></data>
-  <data name="Radio.FormatTipVlcOrWindows" xml:space="preserve"><value>内置播放器在此无法播放 {0}。请在“首选项 &gt; 播放”中选择 VLC，或在 Windows 上运行 Aibell，以收听此电台。</value></data>
+  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · 不支持</value></data>
+  <data name="Radio.FormatTip" xml:space="preserve"><value>Aibell 无法播放 {0}，因此无法收听此电台。</value></data>
   <data name="Radio.SaveToMine" xml:space="preserve"><value>保存到“我的电台”</value></data>
   <data name="Radio.RemoveFromMine" xml:space="preserve"><value>从“我的电台”中移除</value></data>
   <data name="Radio.CatalogSaved" xml:space="preserve"><value>已将“{0}”保存到“我的电台”。</value></data>
@@ -948,16 +942,12 @@
   <data name="About.Section.Content" xml:space="preserve"><value>内容与服务</value></data>
   <data name="About.Section.System" xml:space="preserve"><value>系统</value></data>
   <data name="About.Engine" xml:space="preserve"><value>当前播放器</value></data>
-  <data name="About.Engine.Miniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="About.Engine.Vlc" xml:space="preserve"><value>VLC (LibVLC)</value></data>
-  <data name="About.Engine.Managed" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="About.Engine.Alsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
   <data name="About.Engine.PipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
+  <data name="About.Engine.Wasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
   <data name="About.Status.InUse" xml:space="preserve"><value>使用中</value></data>
   <data name="About.Status.Available" xml:space="preserve"><value>可用</value></data>
   <data name="About.Status.Unavailable" xml:space="preserve"><value>不可用</value></data>
-  <data name="About.Status.VlcFound" xml:space="preserve"><value>已找到 — 可在“首选项 &gt; 播放”中选择</value></data>
-  <data name="About.Status.VlcMissing" xml:space="preserve"><value>未找到</value></data>
   <data name="About.Status.On" xml:space="preserve"><value>开</value></data>
   <data name="About.Status.Off" xml:space="preserve"><value>关</value></data>
   <data name="About.Status.None" xml:space="preserve"><value>无运行中的插件</value></data>
@@ -972,7 +962,7 @@
   <data name="About.Credits.Songbird" xml:space="preserve"><value>开源媒体播放器。Aibell 界面的很大一部分（浏览窗格、来源列表、紧凑的曲目表）沿用了 Songbird 的设计，而 Songbird 本身借鉴了 iTunes。Aibell 没有复制 Songbird 的任何代码或美术资源，相似之处是有意的致敬。</value></data>
   <data name="About.Credits.Banshee" xml:space="preserve"><value>基于 Mono/GTK 的媒体播放器，其实用的媒体库视图和本地优先的理念启发了 Aibell。Aibell 不包含任何 Banshee 源代码。</value></data>
   <data name="About.Credits.Thanks" xml:space="preserve"><value>感谢这两个项目背后的所有人。Aibell 与它们没有隶属关系，也未获其认可。Songbird 和 iTunes 是各自所有者的商标。</value></data>
-  <data name="About.Credits.Libraries" xml:space="preserve"><value>第三方库保留各自的许可证，包括 LibVLC 和 LibVLCSharp (LGPL)、miniaudio 和 stb_vorbis（公有领域 / MIT-0）、Avalonia (MIT)、Microsoft .NET 库 (MIT) 以及 ATL .NET (MIT)。</value></data>
+  <data name="About.Credits.Libraries" xml:space="preserve"><value>第三方库保留各自的许可证，包括 Avalonia (MIT)、Microsoft .NET 库 (MIT) 以及 ATL .NET (MIT)。</value></data>
   <data name="Menu.Shortcuts" xml:space="preserve"><value>快捷键</value></data>
   <data name="Shortcuts.Title" xml:space="preserve"><value>键盘快捷键</value></data>
   <data name="Shortcuts.Section.General" xml:space="preserve"><value>常规</value></data>
@@ -1164,7 +1154,7 @@
   <data name="Prefs.LyricsNote" xml:space="preserve"><value>开启后，播放队列旁会出现“歌词”选项卡；在歌词尚未保存的情况下，每首曲目首次播放时，其标题、艺术家、专辑和时长会发送给已安装的歌词插件（默认 LRCLIB）。找到的歌词保存在这台电脑上。关闭后将停止所有歌词查找并隐藏该选项卡。</value></data>
   <data name="Prefs.Visualizer" xml:space="preserve"><value>在进度条背景中显示音频可视化效果</value></data>
   <data name="Prefs.VisualizerAutomation" xml:space="preserve"><value>在进度条背景中显示音频可视化效果</value></data>
-  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>播放曲目时，在进度条背景中实时绘制声音频谱。MPD 服务器播放时或使用 VLC 播放器时不可用。关闭后将停止分析。</value></data>
+  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>播放曲目时，在进度条背景中实时绘制声音频谱。MPD 服务器播放时不可用。关闭后将停止分析。</value></data>
   <data name="Classic.Mode" xml:space="preserve"><value>经典播放器模式</value></data>
   <data name="Classic.StandardMode" xml:space="preserve"><value>标准模式</value></data>
   <data name="Classic.Skins" xml:space="preserve"><value>皮肤</value></data>

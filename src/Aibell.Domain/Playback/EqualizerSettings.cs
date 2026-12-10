@@ -6,10 +6,10 @@ public sealed record EqualizerSettings
     public const int BandCount = 10;
     public const double MaximumGain = 12;
 
-    /// <summary>LibVLC's equalizer tops out at +20 dB and treats 12 dB of its preamp as unity, which leaves +8 dB of boost.</summary>
+    /// <summary>The most preamp boost, in dB. The limits and bands come from the LibVLC equalizer Aibell once used, so saved curves keep their meaning.</summary>
     public const double MaximumPreamp = 8;
 
-    /// <summary>Centre frequency of each band in hertz, lowest first. These match LibVLC's fixed band layout.</summary>
+    /// <summary>Centre frequency of each band in hertz, lowest first.</summary>
     public static IReadOnlyList<double> BandFrequencies { get; } = [31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
     public static EqualizerSettings Flat { get; } = new();

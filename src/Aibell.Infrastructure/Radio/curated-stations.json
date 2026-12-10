@@ -1102,7 +1102,6 @@
    "genre": "Pop",
    "description": "A well-known volunteer-run stream of Japanese pop and anime songs.",
    "stream": "https://listen.moe/stream",
-   "unsupportedFormat": "Opus",
    "hls": false,
    "logo": "https://listen.moe/favicon.ico",
    "homepage": "https://listen.moe/"

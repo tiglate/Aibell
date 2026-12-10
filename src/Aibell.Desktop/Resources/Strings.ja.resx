@@ -215,7 +215,6 @@
   <data name="Equalizer.Preset.Vocal" xml:space="preserve"><value>ボーカル</value></data>
   <data name="Error.Reported" xml:space="preserve"><value>問題が発生しました ({0})。詳細は {1} に保存されました。</value></data>
   <data name="Crash.EngineBuiltIn" xml:space="preserve"><value>内蔵</value></data>
-  <data name="Crash.EngineVlc" xml:space="preserve"><value>VLC</value></data>
   <data name="Crash.Message" xml:space="preserve"><value>前回のセッションは正常に終了しませんでした。</value></data>
   <data name="Crash.Title" xml:space="preserve"><value>Aibell が予期せず終了しました</value></data>
   <data name="Crash.WhilePlaying" xml:space="preserve"><value>{1} プレーヤーで「{0}」を再生中に停止しました。</value></data>
@@ -229,7 +228,6 @@
   <data name="ErrorDialog.More" xml:space="preserve"><value>ほかに {0} 件の問題が発生しました。詳細をご覧ください。</value></data>
   <data name="ErrorDialog.Title" xml:space="preserve"><value>問題が発生しました</value></data>
   <data name="Playback.FailedTitle" xml:space="preserve"><value>このトラックを再生できませんでした</value></data>
-  <data name="Playback.TryVlc" xml:space="preserve"><value>繰り返し発生する場合は、環境設定 &gt; 再生 で VLC を選んでください。</value></data>
   <data name="Import.DuplicateCount.Other" xml:space="preserve"><value>重複 {0} 件</value></data>
   <data name="Import.Entry" xml:space="preserve"><value>エントリー {0}: {1}</value></data>
   <data name="Import.NoStations" xml:space="preserve"><value>新しいダイレクトストリームのステーションは見つかりませんでした。</value></data>
@@ -876,13 +874,10 @@
   <data name="Main.BusyAutomation" xml:space="preserve"><value>処理中</value></data>
   <data name="Sync.ProgressAutomation" xml:space="preserve"><value>同期の進行状況</value></data>
   <data name="Prefs.Engine" xml:space="preserve"><value>再生エンジン</value></data>
-  <data name="Prefs.EngineMiniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="Prefs.EngineMiniaudioNative" xml:space="preserve"><value>miniaudio (Native)</value></data>
-  <data name="Prefs.EngineVlc" xml:space="preserve"><value>VLC</value></data>
-  <data name="Prefs.EngineManaged" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="Prefs.EnginePipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
   <data name="Prefs.EngineAlsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
-  <data name="Prefs.EngineNote" xml:space="preserve"><value>内蔵プレーヤーは追加のインストールが不要で、MP3、FLAC、Ogg Vorbis、WAV を再生できます。Windows では AAC と M4A も再生できます。Linux での AAC と M4A、およびオーディオ CD には VLC を選んでください。変更は次回 Aibell を起動したときに反映されます。</value></data>
+  <data name="Prefs.EngineWasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
+  <data name="Prefs.EngineNote" xml:space="preserve"><value>どのプレーヤーも Aibell 独自の C# デコーダーでデコードするため、追加のインストールは不要です。Linux では PipeWire と ALSA から選べます。Windows では WASAPI で再生します。変更は次回 Aibell を起動したときに反映されます。</value></data>
   <data name="Prefs.EngineRestart" xml:space="preserve"><value>再生エンジンは次回 Aibell を起動したときに切り替わります。</value></data>
   <data name="Prefs.Language" xml:space="preserve"><value>言語</value></data>
   <data name="Prefs.LanguageSystem" xml:space="preserve"><value>システムの既定</value></data>
@@ -902,9 +897,8 @@
   <data name="Radio.OptInPrivacy" xml:space="preserve"><value>ロゴは各ステーション自身のウェブサイトからダウンロードされるため、それらのサイトにあなたの IP アドレスが見えます。カタログを有効にするまで何もダウンロードされません。</value></data>
   <data name="Radio.OptInEnable" xml:space="preserve"><value>カタログを有効にする</value></data>
   <data name="Radio.OptInOff" xml:space="preserve"><value>この設定は、環境設定でいつでもオフにできます。</value></data>
-  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · VLC が必要</value></data>
-  <data name="Radio.FormatTipVlc" xml:space="preserve"><value>内蔵プレーヤーは {0} を再生できません。このステーションを聴くには、環境設定 &gt; 再生 で VLC を選んでください。</value></data>
-  <data name="Radio.FormatTipVlcOrWindows" xml:space="preserve"><value>内蔵プレーヤーはここでは {0} を再生できません。このステーションを聴くには、環境設定 &gt; 再生 で VLC を選ぶか、Windows で Aibell を使ってください。</value></data>
+  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · 非対応</value></data>
+  <data name="Radio.FormatTip" xml:space="preserve"><value>Aibell は {0} を再生できないため、このステーションは聴けません。</value></data>
   <data name="Radio.SaveToMine" xml:space="preserve"><value>マイステーションに保存</value></data>
   <data name="Radio.RemoveFromMine" xml:space="preserve"><value>マイステーションから削除</value></data>
   <data name="Radio.CatalogSaved" xml:space="preserve"><value>「{0}」をマイステーションに保存しました。</value></data>
@@ -948,16 +942,12 @@
   <data name="About.Section.Content" xml:space="preserve"><value>コンテンツとサービス</value></data>
   <data name="About.Section.System" xml:space="preserve"><value>システム</value></data>
   <data name="About.Engine" xml:space="preserve"><value>使用中のプレーヤー</value></data>
-  <data name="About.Engine.Miniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="About.Engine.Vlc" xml:space="preserve"><value>VLC (LibVLC)</value></data>
-  <data name="About.Engine.Managed" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="About.Engine.Alsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
   <data name="About.Engine.PipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
+  <data name="About.Engine.Wasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
   <data name="About.Status.InUse" xml:space="preserve"><value>使用中</value></data>
   <data name="About.Status.Available" xml:space="preserve"><value>利用可能</value></data>
   <data name="About.Status.Unavailable" xml:space="preserve"><value>利用不可</value></data>
-  <data name="About.Status.VlcFound" xml:space="preserve"><value>検出済み — 設定 &gt; 再生 で選択できます</value></data>
-  <data name="About.Status.VlcMissing" xml:space="preserve"><value>見つかりません</value></data>
   <data name="About.Status.On" xml:space="preserve"><value>オン</value></data>
   <data name="About.Status.Off" xml:space="preserve"><value>オフ</value></data>
   <data name="About.Status.None" xml:space="preserve"><value>実行中なし</value></data>
@@ -972,7 +962,7 @@
   <data name="About.Credits.Songbird" xml:space="preserve"><value>オープンソースのメディアプレーヤー。Aibell のインターフェース(ブラウズ ペイン、ソース一覧、密度の高いトラック表)の多くは Songbird のデザインに倣っており、Songbird 自身も iTunes を参考にしています。Aibell は Songbird のコードもアートワークも複製しておらず、似ているのは意図的なオマージュです。</value></data>
   <data name="About.Credits.Banshee" xml:space="preserve"><value>Mono/GTK 製のメディアプレーヤー。実用的なライブラリ表示とローカル優先の考え方が Aibell のきっかけになりました。Aibell には Banshee のソースコードは含まれていません。</value></data>
   <data name="About.Credits.Thanks" xml:space="preserve"><value>両プロジェクトの関係者の皆さまに感謝します。Aibell はこれらと提携しておらず、承認も受けていません。Songbird と iTunes は、それぞれの所有者の商標です。</value></data>
-  <data name="About.Credits.Libraries" xml:space="preserve"><value>サードパーティのライブラリはそれぞれのライセンスに従います。LibVLC と LibVLCSharp (LGPL)、miniaudio と stb_vorbis (パブリックドメイン / MIT-0)、Avalonia (MIT)、Microsoft .NET ライブラリ (MIT)、ATL .NET (MIT) などです。</value></data>
+  <data name="About.Credits.Libraries" xml:space="preserve"><value>サードパーティのライブラリはそれぞれのライセンスに従います。Avalonia (MIT)、Microsoft .NET ライブラリ (MIT)、ATL .NET (MIT) などです。</value></data>
   <data name="Menu.Shortcuts" xml:space="preserve"><value>ショートカット</value></data>
   <data name="Shortcuts.Title" xml:space="preserve"><value>キーボードショートカット</value></data>
   <data name="Shortcuts.Section.General" xml:space="preserve"><value>一般</value></data>
@@ -1164,7 +1154,7 @@
   <data name="Prefs.LyricsNote" xml:space="preserve"><value>オンにすると、再生キューの横に「歌詞」タブが表示され、歌詞がまだ保存されていない場合は、初めて再生するときに各トラックのタイトル、アーティスト、アルバム、長さがインストール済みの歌詞プラグイン (既定は LRCLIB) に送信されます。見つかった歌詞はこのコンピューターに保存されます。オフにすると、すべての歌詞検索が停止し、タブも非表示になります。</value></data>
   <data name="Prefs.Visualizer" xml:space="preserve"><value>プログレスバーの背面にオーディオビジュアライザーを表示</value></data>
   <data name="Prefs.VisualizerAutomation" xml:space="preserve"><value>プログレスバーの背面にオーディオビジュアライザーを表示</value></data>
-  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>曲の再生中、プログレスバーの背面に音のスペクトラムをリアルタイムで描画します。MPD サーバーで再生中や VLC プレーヤーでは使用できません。オフにすると解析を停止します。</value></data>
+  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>曲の再生中、プログレスバーの背面に音のスペクトラムをリアルタイムで描画します。MPD サーバーで再生中は使用できません。オフにすると解析を停止します。</value></data>
   <data name="Classic.Mode" xml:space="preserve"><value>クラシックプレーヤーモード</value></data>
   <data name="Classic.StandardMode" xml:space="preserve"><value>標準モード</value></data>
   <data name="Classic.Skins" xml:space="preserve"><value>スキン</value></data>

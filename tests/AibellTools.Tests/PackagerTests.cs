@@ -12,15 +12,8 @@ namespace AibellTools.Tests;
 public sealed class PackagerTests
 {
     private const string Revision = "abc1230000000000000000000000000000000000";
-    private const string Lgpl = "Licensed under the terms of the GNU Lesser General Public License, version 2.1 or later.";
-    private const string Gpl = "Licensed under the terms of the GNU General Public License, version 2 or later.";
     private static readonly string HostRid = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
     private static readonly string[] TestRids = OperatingSystem.IsWindows() ? ["win-x64"] : ["linux-x64", "win-x64"];
-
-    private static readonly (string Text, VlcLicenses.Kind Kind)[] Declared =
-        [(Lgpl, VlcLicenses.Kind.Lgpl), (Gpl, VlcLicenses.Kind.Gpl), ("Licensed under the MIT license.", VlcLicenses.Kind.Unknown)];
-
-    private static readonly string[] BundledPaths = ["libvlc.dll", "libvlccore.dll", "plugins/access.dll"];
 
     private TempFolder folder = null!;
     private string source = "", cache = "", license = "";
@@ -66,55 +59,8 @@ public sealed class PackagerTests
         File.WriteAllText(Path.Combine(source, "Aibell.Desktop.runtimeconfig.json"), "{\"runtimeOptions\":{\"includedFrameworks\":[{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.12\"}]}}");
     }
 
-    private (string Archive, string Checksum) Package(string? rid = null, string? output = null, string? bundle = null, string revision = Revision) =>
-        Packager.Package(source, output ?? folder.Combine("packages"), rid ?? HostRid, revision, false, license, cache, bundle);
-
-    /// <summary>A minimal x64 PE whose vlc_entry_license__3_0_0f export returns the text (lea rax,[rip+disp]; ret).</summary>
-    internal static byte[] VlcPlugin(string licenseText)
-    {
-        byte[] text = [.. Encoding.ASCII.GetBytes(licenseText), 0], name = [.. "vlc_entry_license__3_0_0f"u8, 0];
-        const int sectionRva = 0x1000, raw = 0x200, exportSize = 40 + 4 + 4 + 2;
-        int namesRva = sectionRva + exportSize, functionRva = namesRva + name.Length, textRva = functionRva + 16;
-        byte[] code = new byte[8];
-        code[0] = 0x48; code[1] = 0x8D; code[2] = 0x05; code[7] = 0xC3;
-        BinaryPrimitives.WriteInt32LittleEndian(code.AsSpan(3), textRva - (functionRva + 7));
-        byte[] body = new byte[exportSize];
-        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(24), 1);
-        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(28), sectionRva + 40);
-        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(32), sectionRva + 44);
-        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(36), sectionRva + 48);
-        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(40), (uint)functionRva);
-        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(44), (uint)namesRva);
-        body = [.. body, .. name, .. code, .. new byte[16 - code.Length], .. text];
-        byte[] optional = new byte[240];
-        BinaryPrimitives.WriteUInt16LittleEndian(optional, 0x20B);
-        BinaryPrimitives.WriteUInt32LittleEndian(optional.AsSpan(112), sectionRva);
-        BinaryPrimitives.WriteUInt32LittleEndian(optional.AsSpan(116), exportSize);
-        byte[] coff = new byte[20];
-        BinaryPrimitives.WriteUInt16LittleEndian(coff, 0x8664);
-        BinaryPrimitives.WriteUInt16LittleEndian(coff.AsSpan(2), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(coff.AsSpan(16), (ushort)optional.Length);
-        byte[] section = new byte[40];
-        ".text"u8.CopyTo(section);
-        BinaryPrimitives.WriteUInt32LittleEndian(section.AsSpan(8), (uint)body.Length);
-        BinaryPrimitives.WriteUInt32LittleEndian(section.AsSpan(12), sectionRva);
-        BinaryPrimitives.WriteUInt32LittleEndian(section.AsSpan(16), (uint)body.Length);
-        BinaryPrimitives.WriteUInt32LittleEndian(section.AsSpan(20), raw);
-        byte[] header = new byte[0x40];
-        header[0] = (byte)'M'; header[1] = (byte)'Z';
-        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(0x3C), 0x40);
-        byte[] image = [.. header, .. "PE\0\0"u8, .. coff, .. optional, .. section];
-        return [.. image, .. new byte[raw - image.Length], .. body];
-    }
-
-    private string LibVlcFixture(string name = "vlc-runtime")
-    {
-        string runtime = folder.Combine(name);
-        Directory.CreateDirectory(Path.Combine(runtime, "plugins"));
-        File.WriteAllText(Path.Combine(runtime, "libvlc.dll"), "libvlc placeholder");
-        File.WriteAllText(Path.Combine(runtime, "libvlccore.dll"), "libvlccore placeholder");
-        return runtime;
-    }
+    private (string Archive, string Checksum) Package(string? rid = null, string? output = null, string revision = Revision) =>
+        Packager.Package(source, output ?? folder.Combine("packages"), rid ?? HostRid, revision, false, license, cache);
 
     private string Extract(string archive, string name)
     {
@@ -149,7 +95,7 @@ public sealed class PackagerTests
             JsonElement root = manifest.RootElement;
             Assert.That(root.GetProperty("revision").GetString(), Is.EqualTo(Revision));
             Assert.That(root.GetProperty("rid").GetString(), Is.EqualTo(rid));
-            Assert.That(root.GetProperty("libVlcBundled").GetBoolean(), Is.False);
+            Assert.That(root.TryGetProperty("libVlcBundled", out _), Is.False);
             Assert.That(root.GetProperty("sourceDirty").GetBoolean(), Is.False);
             foreach (JsonElement entry in root.GetProperty("files").EnumerateArray())
             {
@@ -183,165 +129,14 @@ public sealed class PackagerTests
     }
 
     [Test]
-    public void Package_ByDefault_LeavesLibVlcUnbundled()
+    public void Package_CandidateText_SaysNoOtherPlayerIsNeeded()
     {
         Fixture(HostRid);
 
-        string candidate = Extract(Package().Archive, "extracted-unbundled");
+        string candidate = Extract(Package().Archive, "extracted-candidate");
 
-        using JsonDocument manifest = Manifest(candidate);
-        Assert.That(manifest.RootElement.GetProperty("libVlcBundled").GetBoolean(), Is.False);
-        Assert.That(File.ReadAllText(Path.Combine(candidate, "CANDIDATE.txt")), Does.Contain("Native LibVLC is NOT bundled."));
+        Assert.That(File.ReadAllText(Path.Combine(candidate, "CANDIDATE.txt")), Does.Contain("needs no\nother media player").And.Not.Contain("VLC"));
         Assert.That(Directory.Exists(Path.Combine(candidate, "dependency-notices", "LibVLC")), Is.False);
-    }
-
-    [Test]
-    public void BundleLibVlc_CopiesTheRuntimeNextToTheWindowsExecutableAndUpdatesTheManifest()
-    {
-        Fixture("win-x64");
-        string runtime = LibVlcFixture();
-        File.WriteAllBytes(Path.Combine(runtime, "plugins", "access.dll"), VlcPlugin(Lgpl));
-
-        string candidate = Extract(Package("win-x64", bundle: runtime).Archive, "extracted-bundled");
-
-        Assert.That(File.ReadAllText(Path.Combine(candidate, "libvlc.dll")), Is.EqualTo("libvlc placeholder"));
-        Assert.That(File.ReadAllBytes(Path.Combine(candidate, "plugins", "access.dll")), Is.EqualTo(VlcPlugin(Lgpl)));
-        using JsonDocument manifest = Manifest(candidate);
-        Assert.That(manifest.RootElement.GetProperty("libVlcBundled").GetBoolean(), Is.True);
-        HashSet<string> listed = manifest.RootElement.GetProperty("files").EnumerateArray().Select(item => item.GetProperty("path").GetString()!).ToHashSet();
-        Assert.That(listed, Is.SupersetOf(BundledPaths));
-        Assert.That(File.ReadAllText(Path.Combine(candidate, "CANDIDATE.txt")), Does.Contain("bundled for Windows").And.Contain(Path.GetFullPath(runtime)));
-        string notice = File.ReadAllText(Path.Combine(candidate, "dependency-notices", "LibVLC", "NOTICE.txt"));
-        Assert.That(notice, Does.Contain("LGPL libVLC core").And.Contain("1 plugins bundled, 0 GPL plugins left out"));
-    }
-
-    [Test]
-    public void BundleLibVlc_LeavesGplPluginsOut_ListsThem_AndIgnoresTheCacheFile()
-    {
-        Fixture("win-x64");
-        string runtime = LibVlcFixture();
-        string codec = Path.Combine(runtime, "plugins", "codec");
-        Directory.CreateDirectory(codec);
-        File.WriteAllBytes(Path.Combine(codec, "libflac_plugin.dll"), VlcPlugin(Lgpl));
-        File.WriteAllBytes(Path.Combine(codec, "libx264_plugin.dll"), VlcPlugin(Gpl));
-        File.WriteAllText(Path.Combine(runtime, "plugins", "plugins.dat"), "cache of the original installation");
-
-        string candidate = Extract(Package("win-x64", bundle: runtime).Archive, "verified-gpl");
-
-        Assert.That(File.Exists(Path.Combine(candidate, "plugins", "codec", "libflac_plugin.dll")), Is.True);
-        Assert.That(File.Exists(Path.Combine(candidate, "plugins", "codec", "libx264_plugin.dll")), Is.False);
-        Assert.That(File.Exists(Path.Combine(candidate, "plugins", "plugins.dat")), Is.False);
-        string notices = Path.Combine(candidate, "dependency-notices", "LibVLC");
-        Assert.That(File.ReadAllText(Path.Combine(notices, "excluded-gpl-plugins.txt")), Is.EqualTo("plugins/codec/libx264_plugin.dll\n"));
-        Assert.That(File.ReadAllText(Path.Combine(notices, "bundled-plugin-licenses.txt")), Does.Contain("plugins/codec/libflac_plugin.dll\tLicensed under the terms of the GNU Lesser"));
-        Assert.That(File.ReadAllText(Path.Combine(notices, "NOTICE.txt")), Does.Contain("1 plugins bundled, 1 GPL plugins left out"));
-    }
-
-    [TestCase("not-a-pe")]
-    [TestCase("other-license")]
-    [TestCase("truncated")]
-    public void BundleLibVlc_RefusesAPluginWhoseLicenseCannotBeRead_WithoutOutput(string label)
-    {
-        Fixture("win-x64");
-        string runtime = LibVlcFixture("vlc-" + label);
-        File.WriteAllBytes(Path.Combine(runtime, "plugins", "mystery.dll"), label switch
-        {
-            "not-a-pe" => "placeholder plugin"u8.ToArray(),
-            "other-license" => VlcPlugin("Licensed under the MIT license."),
-            _ => VlcPlugin(Lgpl)[..300]
-        });
-        string output = folder.Combine("packages-" + label);
-
-        PackagingException? error = Assert.Throws<PackagingException>(() => Package("win-x64", output, runtime));
-
-        Assert.That(error!.Message, Does.Contain("declared license"));
-        Assert.That(Directory.Exists(output), Is.False);
-    }
-
-    [Test]
-    public void VlcLicenses_ClassifiesDeclaredTexts()
-    {
-        string runtime = LibVlcFixture("vlc-read");
-        foreach ((string text, VlcLicenses.Kind kind) in Declared)
-        {
-            string plugin = Path.Combine(runtime, "plugins", kind + ".dll");
-            File.WriteAllBytes(plugin, VlcPlugin(text));
-            Assert.That(VlcLicenses.PluginLicense(plugin), Is.EqualTo(text));
-            Assert.That(VlcLicenses.Classify(VlcLicenses.PluginLicense(plugin)), Is.EqualTo(kind));
-        }
-        string garbage = Path.Combine(runtime, "plugins", "garbage.dll");
-        File.WriteAllBytes(garbage, [.. "MZ"u8, .. new byte[400]]);
-        Assert.That(VlcLicenses.PluginLicense(garbage), Is.Null);
-    }
-
-    [Test]
-    public void BundleLibVlc_RejectsTheLinuxRid()
-    {
-        Fixture("linux-x64");
-        string runtime = LibVlcFixture();
-
-        PackagingException? error = Assert.Throws<PackagingException>(() => Package("linux-x64", bundle: runtime));
-
-        Assert.That(error!.Message, Does.Contain("win-x64"));
-    }
-
-    [TestCase("root")]
-    [TestCase("library")]
-    [TestCase("plugins-root")]
-    [TestCase("plugin-file")]
-    [TestCase("plugin-directory")]
-    public void BundleLibVlc_RejectsLinksAtEveryPayloadBoundary_WithoutOutput(string kind)
-    {
-        if (OperatingSystem.IsWindows()) Assert.Ignore("Symbolic links need a privileged account on Windows.");
-        Fixture("win-x64");
-        string runtime = LibVlcFixture("vlc-" + kind);
-        string external = folder.Combine("external-" + kind);
-        Directory.CreateDirectory(external);
-        File.WriteAllText(Path.Combine(external, "external.dll"), "outside installation");
-        string selected = runtime;
-        switch (kind)
-        {
-            case "root":
-                selected = folder.Combine("linked-runtime");
-                Directory.CreateSymbolicLink(selected, runtime);
-                break;
-            case "library":
-                File.Delete(Path.Combine(runtime, "libvlc.dll"));
-                File.CreateSymbolicLink(Path.Combine(runtime, "libvlc.dll"), Path.Combine(external, "external.dll"));
-                break;
-            case "plugins-root":
-                Directory.Delete(Path.Combine(runtime, "plugins"));
-                Directory.CreateSymbolicLink(Path.Combine(runtime, "plugins"), external);
-                break;
-            case "plugin-file":
-                File.CreateSymbolicLink(Path.Combine(runtime, "plugins", "linked.dll"), Path.Combine(external, "external.dll"));
-                break;
-            default:
-                Directory.CreateSymbolicLink(Path.Combine(runtime, "plugins", "linked"), external);
-                break;
-        }
-        string output = folder.Combine("packages-" + kind);
-
-        Assert.Throws<PackagingException>(() => Package("win-x64", output, selected));
-
-        Assert.That(Directory.Exists(output), Is.False);
-    }
-
-    [Test]
-    public void BundleLibVlc_PreservesSuppliedNotices_WithoutClassifyingAllPluginsAsLgpl()
-    {
-        Fixture("win-x64");
-        string runtime = LibVlcFixture();
-        File.WriteAllText(Path.Combine(runtime, "COPYING.txt"), "Synthetic GPL fixture");
-        File.WriteAllText(Path.Combine(runtime, "COPYING.LIB"), "Synthetic LGPL fixture");
-        File.WriteAllBytes(Path.Combine(runtime, "plugins", "access.dll"), VlcPlugin(Lgpl));
-
-        string candidate = Extract(Package("win-x64", bundle: runtime).Archive, "verified-bundle");
-
-        string notices = Path.Combine(candidate, "dependency-notices", "LibVLC");
-        Assert.That(File.ReadAllText(Path.Combine(notices, "supplied", "COPYING.txt")), Is.EqualTo("Synthetic GPL fixture"));
-        Assert.That(File.ReadAllText(Path.Combine(notices, "supplied", "COPYING.LIB")), Is.EqualTo("Synthetic LGPL fixture"));
-        Assert.That(File.ReadAllText(Path.Combine(notices, "NOTICE.txt")), Does.Contain("plugins").And.Contain("different licenses").And.Contain("1 plugins bundled"));
     }
 
     [TestCase("library.db")]

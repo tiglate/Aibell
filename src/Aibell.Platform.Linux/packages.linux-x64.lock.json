@@ -11,7 +11,7 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.0.0, )"
+          "Aibell.Domain": "[1.4.0, )"
         }
       },
       "aibell.domain": {

@@ -5,7 +5,7 @@ namespace Aibell.Playback.Core;
 /// <summary>
 /// Plays AAC-LC and HE-AAC from a byte stream with the managed decoder: raw ADTS (Icecast/Shoutcast, packed-audio HLS) or MPEG-TS (HLS),
 /// converted to stereo at the device rate. Damaged frames become silence, never an exception; streams the decoder cannot play (other AAC
-/// profiles, other codecs) are refused up front with the usual "choose VLC" message. Reads block, so it is only used from the decoding thread.
+/// profiles, other codecs) are refused up front with a message saying so. Reads block, so it is only used from the decoding thread.
 /// </summary>
 internal sealed class AacPcmSource : IPcmSource
 {
@@ -87,7 +87,7 @@ internal sealed class AacPcmSource : IPcmSource
             container = AacStreamInspector.Sniff(head.AsSpan(0, filled));
         }
         if (container is AacContainer.Mp4)
-            throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play this MP4 audio."));
+            throw new NotSupportedException("The built-in player cannot play this MP4 audio.");
         if (container is not (AacContainer.Adts or AacContainer.MpegTs)) return null;
 
         AacPcmSource source = new(stream, container == AacContainer.MpegTs, segmentCounter, outputRate, sbrHandling);
@@ -116,14 +116,14 @@ internal sealed class AacPcmSource : IPcmSource
             {
                 if (decoder.FormatCommitted) decoded++;
             }
-            if (decoded == 0) throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player found no AAC audio in this stream."));
+            if (decoded == 0) throw new NotSupportedException("The built-in player found no AAC audio in this stream.");
         }
         catch (AacUnsupportedException exception)
         {
-            throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play this AAC stream: " + exception.Message), exception);
+            throw new NotSupportedException("The built-in player cannot play this AAC stream: " + exception.Message, exception);
         }
         if (demuxer is { Kind: not (TransportAudioKind.AacAdts or TransportAudioKind.None) })
-            throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play this HLS stream: its audio is not AAC."));
+            throw new NotSupportedException("The built-in player cannot play this HLS stream: its audio is not AAC.");
         primed = true;
     }
 
@@ -208,7 +208,7 @@ internal sealed class AacPcmSource : IPcmSource
             catch (AacUnsupportedException)
             {
                 if (!primed) throw;
-                throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play this AAC stream: it changed to a format that is not supported."));
+                throw new NotSupportedException("The built-in player cannot play this AAC stream: it changed to a format that is not supported.");
             }
             catch (AacException)
             {

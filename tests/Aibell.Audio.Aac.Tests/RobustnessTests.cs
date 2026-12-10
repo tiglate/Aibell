@@ -112,14 +112,16 @@ public sealed class RobustnessTests
     {
         List<byte[]> payloads = Payloads("short_clicks_22k_stereo", out AdtsHeader header);
         AacDecoder decoder = new();
-        Span<float> stereo = new float[2 * AacDecoder.FrameLength];
-        foreach (byte[] payload in payloads) { decoder.Decode(header, payload); decoder.MixToStereo(stereo); }
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int round = 0; round < 5; round++)
+        Memory<float> stereo = new float[2 * AacDecoder.FrameLength];
+        foreach (byte[] payload in payloads) { decoder.Decode(header, payload); decoder.MixToStereo(stereo.Span); }
+        long allocated = Allocations.Least(() =>
         {
-            foreach (byte[] payload in payloads) { decoder.Decode(header, payload); decoder.MixToStereo(stereo); }
-        }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1024));
+            for (int round = 0; round < 5; round++)
+            {
+                foreach (byte[] payload in payloads) { decoder.Decode(header, payload); decoder.MixToStereo(stereo.Span); }
+            }
+        });
+        Assert.That(allocated, Is.LessThan(1024));
     }
 
     [Test]

@@ -4,9 +4,7 @@ using Aibell.Application.Plugins;
 using Aibell.Application.Settings;
 using Aibell.Desktop.Localization;
 using Aibell.Desktop.ViewModels;
-using Aibell.Playback.Alsa;
-using Aibell.Playback.Miniaudio;
-using Aibell.Playback.PipeWire;
+using Aibell.Desktop.Services;
 
 namespace Aibell.Desktop;
 
@@ -60,39 +58,24 @@ public sealed record AboutInfo(string Name, string Version, string Author, strin
 
     private static AboutSection PlaybackSection(PlaybackEngineKind active, bool equalizer)
     {
-        string engine = active switch
+        string engine = EngineLabel(active);
+        List<AboutRow> rows = [new AboutRow(Loc.Get("About.Engine"), engine, AboutState.Available)];
+        foreach (PlaybackEngineKind kind in PlaybackEngineChooser.Offered)
         {
-            PlaybackEngineKind.Vlc => Loc.Get("About.Engine.Vlc"),
-            PlaybackEngineKind.Managed => Loc.Get("About.Engine.Managed"),
-            PlaybackEngineKind.PipeWire => Loc.Get("About.Engine.PipeWire"),
-            PlaybackEngineKind.Alsa => Loc.Get("About.Engine.Alsa"),
-            _ => Loc.Get("About.Engine.Miniaudio")
-        };
-        bool builtIn = MiniaudioRuntime.IsAvailable(out _);
-        AboutRow builtInRow = active is PlaybackEngineKind.Miniaudio or PlaybackEngineKind.Managed && builtIn
-            ? new(Loc.Get("About.Engine.Miniaudio"), Loc.Get("About.Status.InUse"), AboutState.Available)
-            : Row(Loc.Get("About.Engine.Miniaudio"), builtIn);
-        AboutRow vlcRow = active == PlaybackEngineKind.Vlc
-            ? new(Loc.Get("About.Engine.Vlc"), Loc.Get("About.Status.InUse"), AboutState.Available)
-            : Row(Loc.Get("About.Engine.Vlc"), VlcInstalled(), Loc.Get("About.Status.VlcFound"), Loc.Get("About.Status.VlcMissing"));
-        bool pipeWireAvailable = PipeWireRuntime.IsAvailable(out _);
-        AboutRow pipeWireRow = active == PlaybackEngineKind.PipeWire
-            ? new(Loc.Get("About.Engine.PipeWire"), Loc.Get("About.Status.InUse"), AboutState.Available)
-            : Row(Loc.Get("About.Engine.PipeWire"), pipeWireAvailable, Loc.Get("About.Status.Available"), Loc.Get("About.Status.Unavailable"));
-        bool alsaAvailable = AlsaRuntime.IsAvailable(out _);
-        AboutRow alsaRow = active == PlaybackEngineKind.Alsa
-            ? new(Loc.Get("About.Engine.Alsa"), Loc.Get("About.Status.InUse"), AboutState.Available)
-            : Row(Loc.Get("About.Engine.Alsa"), alsaAvailable, Loc.Get("About.Status.Available"), Loc.Get("About.Status.Unavailable"));
-        return new AboutSection(Loc.Get("About.Section.Playback"),
-        [
-            new AboutRow(Loc.Get("About.Engine"), engine, AboutState.Available),
-            builtInRow,
-            pipeWireRow,
-            alsaRow,
-            vlcRow,
-            Row(Loc.Get("Equalizer.Title"), equalizer)
-        ]);
+            rows.Add(kind == active
+                ? new(EngineLabel(kind), Loc.Get("About.Status.InUse"), AboutState.Available)
+                : Row(EngineLabel(kind), PlaybackEngineChooser.IsAvailable(kind, out _)));
+        }
+        rows.Add(Row(Loc.Get("Equalizer.Title"), equalizer));
+        return new AboutSection(Loc.Get("About.Section.Playback"), rows);
     }
+
+    private static string EngineLabel(PlaybackEngineKind kind) => kind switch
+    {
+        PlaybackEngineKind.PipeWire => Loc.Get("About.Engine.PipeWire"),
+        PlaybackEngineKind.Alsa => Loc.Get("About.Engine.Alsa"),
+        _ => Loc.Get("About.Engine.Wasapi"),
+    };
 
     private static AboutSection DesktopSection(bool mediaSession, bool notifications) => new(Loc.Get("About.Section.Desktop"),
     [
@@ -127,29 +110,4 @@ public sealed record AboutInfo(string Name, string Version, string Author, strin
         new AboutRow(Loc.Get("About.System.Os"), RuntimeInformation.OSDescription, AboutState.Available),
         new AboutRow(Loc.Get("About.System.Language"), System.Globalization.CultureInfo.CurrentUICulture.NativeName, AboutState.Available)
     ]);
-
-    // Looks for the library without starting it: VLC is only initialized when the user chooses it as the player.
-    private static bool VlcInstalled()
-    {
-        try
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                string? configured = Environment.GetEnvironmentVariable("AIBELL_LIBVLC_PATH");
-                string folder = !string.IsNullOrWhiteSpace(configured) ? configured
-                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VideoLAN", "VLC");
-                return File.Exists(Path.Combine(folder, "libvlc.dll"));
-            }
-            foreach (string name in new[] { "libvlc.so.5", "libvlc" })
-            {
-                if (!NativeLibrary.TryLoad(name, out nint handle)) continue;
-                NativeLibrary.Free(handle);
-                return true;
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-        }
-        return false;
-    }
 }

@@ -5,11 +5,12 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Aibell.Playback.Alsa" />
     <InternalsVisibleTo Include="Aibell.Playback.Alsa.Tests" />
-    <InternalsVisibleTo Include="Aibell.Playback.Miniaudio" />
-    <InternalsVisibleTo Include="Aibell.Playback.Miniaudio.Tests" />
     <InternalsVisibleTo Include="Aibell.Playback.Core.Tests" />
-    <InternalsVisibleTo Include="Aibell.Playback.Alsa" />
     <InternalsVisibleTo Include="Aibell.Playback.PipeWire" />
+    <InternalsVisibleTo Include="Aibell.Playback.Wasapi" />
+    <InternalsVisibleTo Include="Aibell.Playback.Wasapi.Tests" />
+    <InternalsVisibleTo Include="Aibell.Desktop.Tests" />
+    <InternalsVisibleTo Include="Aibell.Desktop.UiTests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Aibell.Application/Aibell.Application.csproj" />

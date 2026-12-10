@@ -11,9 +11,9 @@ nineties, [**Classic Player Mode**](#classic-player-mode) turns it into a compac
 with thousands of classic skins a click away.
 
 Under the hood, Aibell ships its own audio decoders for the most common formats (MP3, FLAC, Ogg Vorbis, Opus, WAV, AIFF,
-AAC, Apple Lossless and WMA), written in C#, so it plays your music without extra codecs or system libraries. You can choose
-between several playback backends: the built-in player (PipeWire or ALSA on Linux, [miniaudio](https://miniaud.io/)
-elsewhere) or [VLC](https://www.videolan.org/vlc/libvlc.html), under **Preferences → Playback**.
+AAC, Apple Lossless and WMA), written in C#, so it plays your music without extra codecs, media players or system decoders.
+Only the sound output is the operating system's: PipeWire or ALSA on Linux (chosen under **Preferences → Playback**) and
+WASAPI on Windows.
 
 ![Aibell playing a track with synced lyrics and the visualizer behind the progress bar](screenshots/screenshot07.png)
 
@@ -83,15 +83,15 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
   **Preferences → General**.
 - **Equalizer:** ten bands with presets, plus pitch-preserving speed control for podcasts. **Auto** gives each track the curve
   you last set while it played, or else the preset that suits its genre. A **balance** control pans between the left and right
-  speakers (with the built-in player; VLC and MPD play centred).
+  speakers (with the built-in player; MPD plays centred).
 - **Lyrics:** a tab beside the queue shows the lyrics of the playing track, highlighting the current line when they are
   time-synced. You can search, edit and save them into the file. (Lyrics lookups are on by default and can be switched
   off in **Preferences → Online**.)
 - Formats: MP3, FLAC (also in Ogg), Ogg Vorbis, Opus, WAV (PCM, ADPCM and GSM 6.10), AIFF (also AIFF-C ima4 and GSM), GSM 6.10 (raw `.gsm`, and QuickTime `agsm`), AAC, Apple Lossless (M4A), TTA (True Audio, password-protected files too: the player asks for the password), DSD (`.dsf` and `.dff`, DST-compressed `.dff` included, played as PCM at 1/32 of the DSD rate) and Windows Media Audio (WMA 1 to 9 Standard),
   Opus and Vorbis also in WebM, Opus in MP4, and Opus, Vorbis, AAC, FLAC, ALAC, TTA, MP3 (and MP1/MP2), PCM and ADPCM in Matroska audio (`.mka`),
   plus **MIDI** (with the built-in synthesizer or a SoundFont you provide, `.sf2` or `.sf3`) and **Super Nintendo music** (`.spc`
-  files and `.rsn` archives). WMA Professional, Lossless and Voice and a few rarer encodings work through the VLC backend (or
-  Windows' own codecs); copy-protected (DRM) WMA files cannot be played.
+  files and `.rsn` archives). WMA Professional, Lossless and Voice, a few rarer encodings and copy-protected (DRM) files cannot
+  be played.
 - **Audio CDs** play straight from the drive, with an optional online lookup for track names.
 
 **Radio, podcasts and audiobooks**
@@ -130,25 +130,14 @@ Otherwise, build from source.
 ### Requirements
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- A C compiler (`cc`, `gcc` or `clang` on Linux; the Visual Studio C++ build tools on Windows) to build the small
-  native audio library that wraps miniaudio. The build does it automatically.
 - The Linux PipeWire engine requires a running PipeWire service and `libpipewire-0.3.so.0`; the ALSA engine requires an
   ALSA device and `libasound`.
-- Optional: a native **LibVLC 3** runtime for VLC playback and formats that the managed decoders do not support.
+- Windows plays through WASAPI, the system's own audio interface, so it needs nothing extra.
 
-On Linux the built-in player prefers PipeWire, then falls back to ALSA and miniaudio, and finally to VLC if none is
-available. On Windows the default uses miniaudio. The C# decoders cover AAC-LC, AAC Main (with prediction), AAC LTP and HE-AAC v1 and v2 (with
+On Linux the built-in player prefers PipeWire and falls back to ALSA when no PipeWire service runs. The C# decoders cover AAC-LC, AAC Main (with prediction), AAC LTP and HE-AAC v1 and v2 (with
 parametric stereo), with any speaker layout a program config element describes (up to eight channels), but
-not encrypted MP4 and a few rare codec variants; select VLC for those. The equalizer and pitch-preserving speed control work in the built-in players.
-
-To use VLC on Ubuntu and compatible distributions:
-
-```bash
-sudo apt install libvlc-dev vlc-plugin-base
-```
-
-On Windows, install a matching 64-bit VLC 3 or point `AIBELL_LIBVLC_PATH` at the folder that contains `libvlc.dll` and
-`libvlccore.dll`.
+not encrypted MP4 and a few rare codec variants, which cannot be played. The equalizer and pitch-preserving speed control
+work with every output.
 
 ### Build and run
 
@@ -191,8 +180,7 @@ choose to write tags to a file.
 | Variable                | Purpose                                                                            |
 | ----------------------- | ---------------------------------------------------------------------------------- |
 | `AIBELL_DATA_DIRECTORY` | Absolute folder for the profile (library, settings, logs, user plugins)            |
-| `AIBELL_LIBVLC_PATH`    | Absolute folder with the LibVLC runtime (Windows)                                  |
-| `AIBELL_AUDIO_NULL`     | `1` makes the miniaudio player use a silent device (tests, machines without sound) |
+| `AIBELL_AUDIO_NULL`     | `1` plays through a silent output paced like a real device (tests, no sound card)  |
 | `AIBELL_LANGUAGE`       | UI language override, for example `pt-BR` or `ar`                                  |
 | `AIBELL_TITLE_BAR`      | Set to `on` or `off` to override title-bar detection on Linux                      |
 
@@ -205,7 +193,7 @@ sudo apt install ./artifacts/packages/aibell_*_amd64.deb
 
 The package is self-contained (it carries the .NET runtime, ReadyToRun-compiled so it starts quickly) and targets
 Ubuntu 24.04 and derivatives for x64. It installs to `/usr/lib/aibell`, adds the `aibell` command, a menu entry and icons, and
-recommends LibVLC and an audio backend. Remove it with `sudo apt remove aibell`; your library in `~/.local/share` is left alone.
+recommends the ALSA library. Remove it with `sudo apt remove aibell`; your library in `~/.local/share` is left alone.
 
 ### AppImage, Flatpak and Snap
 
@@ -235,7 +223,7 @@ The results are written to `artifacts/packages`. The AppImage, the Flatpak and t
 
 The solution is `Aibell.slnx`, split into layers that only depend inward: `Aibell.Domain` and `Aibell.Application` (rules and
 ports), `Aibell.Infrastructure` (storage, metadata, plugins), `Aibell.Audio.*` (the managed decoders), `Aibell.Playback.*`
-(the PipeWire, ALSA, miniaudio and LibVLC backends), `Aibell.Mpd`, `Aibell.Platform.*` and `Aibell.Desktop` (the Avalonia UI).
+(the shared engine and the PipeWire, ALSA and WASAPI outputs), `Aibell.Mpd`, `Aibell.Platform.*` and `Aibell.Desktop` (the Avalonia UI).
 Tests live in `tests/Aibell.*.Tests`. The interface text is in `src/Aibell.Desktop/Resources/Strings*.resx`; to add a
 language, copy `Strings.pt-BR.resx`, translate it, add the plural forms the language needs, list the culture in
 `Aibell.Desktop.csproj` and in the `LocalizationTests`, and run the tests.
@@ -249,8 +237,7 @@ language, copy `Strings.pt-BR.resx`, translate it, add the plural forms the lang
 - Run `./make.sh format`, `./make.sh test` and, on Linux, `./make.sh coverage` before pushing.
 - NuGet package versions are pinned in `Directory.Packages.props` and locked per project; commit the regenerated
   `packages.lock.json` files with any dependency change.
-- The project accepts no GPL-family or unverifiable dependencies. LibVLC (LGPL) is used as a dynamically loaded native
-  library. miniaudio and stb_vorbis (vendored under `native/aibell-audio/vendor`) are public domain / MIT-0.
+- The project accepts no GPL-family or unverifiable dependencies, and no native decoders: every codec is written in C#.
 
 ## License and credits
 
@@ -278,5 +265,4 @@ web re-creation of Winamp whose museum at skins.webamp.org the skin browser uses
 skin, pixel font and digits are drawn from scratch. Aibell is not affiliated with or endorsed by Winamp, Webamp or the Winamp Skin
 Museum; Winamp is a trademark of its owner, and each skin belongs to its author.
 
-Third-party libraries keep their own licenses, including LibVLC and LibVLCSharp (LGPL), miniaudio and stb_vorbis (public
-domain / MIT-0), Avalonia (MIT), Microsoft .NET libraries (MIT) and ATL .NET (MIT).
+Third-party libraries keep their own licenses, including Avalonia (MIT), Microsoft .NET libraries (MIT) and ATL .NET (MIT).

@@ -230,9 +230,6 @@ public sealed partial class MainWindowViewModel
         FilterRadioStations(selected);
     }
 
-    private RadioFormatNotice? NoticeFor(string? format, Uri stream) =>
-        RadioFormatNotice.For(format, stream, activePlaybackEngine == PlaybackEngineKind.Vlc, OperatingSystem.IsWindows());
-
     // A saved copy of a catalog station keeps its catalog id, which is how its format is found; stations the user typed in have none.
     private string? CatalogFormat(RadioStation station) =>
         station.CatalogId is { } id ? curatedCatalog?.Stations.FirstOrDefault(item => item.Id == id)?.UnsupportedFormat : null;
@@ -241,7 +238,7 @@ public sealed partial class MainWindowViewModel
     {
         if (catalogCards is not null) return catalogCards;
         int order = 0;
-        catalogCards = [.. (curatedCatalog?.Stations ?? []).Select(station => new RadioCardViewModel(station.ToRadioStation(), true, false, order++, NoticeFor(station.UnsupportedFormat, station.Stream)))];
+        catalogCards = [.. (curatedCatalog?.Stations ?? []).Select(station => new RadioCardViewModel(station.ToRadioStation(), true, false, order++, RadioFormatNotice.For(station.UnsupportedFormat)))];
         return catalogCards;
     }
 
@@ -262,7 +259,7 @@ public sealed partial class MainWindowViewModel
         {
             int order = 0;
             pool = [.. allRadioStations.OrderBy(station => station.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(station => new RadioCardViewModel(station, false, true, order++, NoticeFor(CatalogFormat(station), station.Stream)) { Logo = CachedLogo(station.LogoUri) })];
+                .Select(station => new RadioCardViewModel(station, false, true, order++, RadioFormatNotice.For(CatalogFormat(station))) { Logo = CachedLogo(station.LogoUri) })];
         }
         RebuildRadioCountries(pool);
         List<RadioCardViewModel> searched = [.. pool.Where(card => Matches(card, SearchQuery) &&

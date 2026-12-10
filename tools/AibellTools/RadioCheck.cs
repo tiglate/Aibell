@@ -18,7 +18,7 @@ internal static class RadioCheck
 
     internal sealed record Station(string Id, string Name, string CountryCode, string Stream, bool Hls, string? Logo);
 
-    /// <summary>Whether the built-in (miniaudio + managed AAC) engine can play a stream, as far as its first bytes show.</summary>
+    /// <summary>Whether the built-in player (the managed decoders) can play a stream, as far as its first bytes show.</summary>
     internal enum Native
     {
         Unknown,
@@ -219,7 +219,7 @@ internal static class RadioCheck
         ReadOnlySpan<byte> audio = skip > 0 && skip < head.Length ? head[skip..] : head;
         if (FindMpegAudio(audio)) return ("MP3", Native.Yes);
         if (audio.StartsWith("OggS"u8))
-            return head.IndexOf("OpusHead"u8) >= 0 ? ("Ogg Opus", Native.No) : head.IndexOf("vorbis"u8) >= 0 ? ("Ogg Vorbis", Native.Yes) : ("Ogg", Native.Unknown);
+            return head.IndexOf("OpusHead"u8) >= 0 ? ("Ogg Opus", Native.Yes) : head.IndexOf("vorbis"u8) >= 0 ? ("Ogg Vorbis", Native.Yes) : ("Ogg", Native.Unknown);
         if (audio.StartsWith("fLaC"u8)) return ("FLAC", Native.Yes);
         if (audio.StartsWith("RIFF"u8)) return ("WAV", Native.Yes);
         return ($"unrecognized ({(contentType.Length == 0 ? "no content type" : contentType)})", Native.Unknown);
@@ -331,10 +331,10 @@ internal static class RadioCheck
         output.WriteLine();
         output.WriteLine($"{results.Count - failed.Count} of {results.Count} stations available.");
         List<Result> available = [.. results.Where(r => r.Ok)];
-        output.WriteLine($"Built-in engine: {available.Count(r => r.Support == Native.Yes)} play natively, {available.Count(r => r.Support == Native.No)} need VLC, " +
+        output.WriteLine($"Built-in engine: {available.Count(r => r.Support == Native.Yes)} play natively, {available.Count(r => r.Support == Native.No)} cannot be played, " +
             $"{available.Count(r => r.Support == Native.Unknown)} not identified.");
         foreach (IGrouping<string, Result> group in available.Where(r => r.Support == Native.No).GroupBy(r => r.Format).OrderByDescending(g => g.Count()))
-            output.WriteLine($"  needs VLC: {group.Key} x{group.Count()}: {string.Join(", ", group.Select(r => r.Station.Name).Order(StringComparer.OrdinalIgnoreCase))}");
+            output.WriteLine($"  cannot play: {group.Key} x{group.Count()}: {string.Join(", ", group.Select(r => r.Station.Name).Order(StringComparer.OrdinalIgnoreCase))}");
         if (failed.Count == 0) return 0;
         output.WriteLine("Unavailable (id, stream):");
         foreach (Result result in failed) output.WriteLine($"  {result.Station.Id}  {result.Station.Stream}  -> {result.Detail}");
@@ -377,7 +377,7 @@ internal static class RadioCheck
     private static string Describe(Result result)
     {
         if (!result.Ok || result.Format.Length == 0) return result.Detail;
-        string verdict = result.Support switch { Native.Yes => "native", Native.No => "needs VLC", _ => "?" };
+        string verdict = result.Support switch { Native.Yes => "native", Native.No => "unsupported", _ => "?" };
         return $"{result.Format} [{verdict}] ({result.Detail})";
     }
 

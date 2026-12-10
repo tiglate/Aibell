@@ -25,13 +25,24 @@ public sealed class PlaybackEngineChooserTests
     // The preferred player is PipeWire on Linux; on a machine without a PipeWire daemon (a CI runner) the chooser rightly falls back.
     private static void RequirePreferredPlayer()
     {
-        if (PlaybackEngineDefaults.Preferred == PlaybackEngineKind.PipeWire && !Aibell.Playback.PipeWire.PipeWireRuntime.IsAvailable(out string? problem))
-            Assert.Ignore("PipeWire is not running here: " + problem);
+        if (!PlaybackEngineChooser.IsAvailable(PlaybackEngineDefaults.Preferred, out string? problem))
+            Assert.Ignore("The preferred player cannot run here: " + problem);
     }
 
-    private static bool Available(out string? problem) { problem = null; return true; }
+    private static bool Available(PlaybackEngineKind kind, out string? problem) { problem = null; return true; }
 
-    private static bool Unavailable(out string? problem) { problem = "libaibell_audio.so could not be loaded"; return false; }
+    private static bool Unavailable(PlaybackEngineKind kind, out string? problem) { problem = $"no {kind} device"; return false; }
+
+    private static PlaybackEngineChooser.Availability OnlyAvailable(PlaybackEngineKind available) =>
+        (PlaybackEngineKind kind, out string? problem) =>
+        {
+            problem = kind == available ? null : $"no {kind} device";
+            return kind == available;
+        };
+
+    // The Linux outputs only survive loading the settings on Linux, and WASAPI only elsewhere.
+    private static (PlaybackEngineKind Chosen, PlaybackEngineKind Fallback)? FallbackPair() =>
+        OperatingSystem.IsLinux() ? (PlaybackEngineKind.PipeWire, PlaybackEngineKind.Alsa) : null;
 
     [Test]
     public async Task SavedSoundFont_IsReadFromTheSettings()
@@ -44,43 +55,48 @@ public sealed class PlaybackEngineChooserTests
     }
 
     [Test]
-    public async Task Choose_BuiltInPlayerThatIsAvailable_IsUsed()
-    {
-        await Save(PlaybackEngineKind.Miniaudio);
+    public void Offered_ListsTheOutputsOfThisSystem() =>
+        Assert.That(PlaybackEngineChooser.Offered, Is.EqualTo(OperatingSystem.IsLinux()
+            ? new[] { PlaybackEngineKind.PipeWire, PlaybackEngineKind.Alsa }
+            : new[] { PlaybackEngineKind.Wasapi }));
 
-        Assert.That(PlaybackEngineChooser.Choose(SettingsPath, directory, Available), Is.EqualTo(PlaybackEngineKind.Miniaudio));
+    [Test]
+    public async Task Choose_SavedPlayerThatIsAvailable_IsUsed()
+    {
+        PlaybackEngineKind saved = PlaybackEngineChooser.Offered[^1];
+        await Save(saved);
+
+        Assert.That(PlaybackEngineChooser.Choose(SettingsPath, directory, Available), Is.EqualTo(saved));
         Assert.That(File.Exists(LogPath), Is.False);
     }
 
     [Test]
-    public async Task Choose_BuiltInPlayerThatCannotLoad_FallsBackToVlcAndLogsWhy()
+    public async Task Choose_SavedPlayerThatCannotRun_FallsBackToTheOtherOutputAndLogsWhy()
     {
-        await Save(PlaybackEngineKind.Miniaudio);
+        if (FallbackPair() is not var (chosen, fallback)) { Assert.Ignore("Only Linux has a second output to fall back to."); return; }
+        await Save(chosen);
 
-        Assert.That(PlaybackEngineChooser.Choose(SettingsPath, directory, Unavailable), Is.EqualTo(PlaybackEngineKind.Vlc));
-        Assert.That(File.ReadAllText(LogPath), Does.Contain("Using VLC because the built-in player is unavailable").And.Contain("libaibell_audio.so"));
+        Assert.That(PlaybackEngineChooser.Choose(SettingsPath, directory, OnlyAvailable(fallback)), Is.EqualTo(fallback));
+        Assert.That(File.ReadAllText(LogPath), Does.Contain("Using ALSA because PipeWire is unavailable").And.Contain("no PipeWire device"));
         using JsonApplicationSettingsStore store = new(SettingsPath);
-        Assert.That((await store.LoadAsync()).PlaybackEngine, Is.EqualTo(PlaybackEngineKind.Miniaudio), "the saved choice is left as the user made it");
+        Assert.That((await store.LoadAsync()).PlaybackEngine, Is.EqualTo(chosen), "the saved choice is left as the user made it");
     }
 
     [Test]
-    public async Task Choose_SavedVlc_NeverAsksWhetherTheBuiltInPlayerLoads()
+    public async Task Choose_NoPlayerCanRun_KeepsTheSavedOneAndLogsWhy()
     {
-        await Save(PlaybackEngineKind.Vlc);
-        bool asked = false;
+        PlaybackEngineKind saved = PlaybackEngineChooser.Offered[0];
+        await Save(saved);
 
-        PlaybackEngineKind chosen = PlaybackEngineChooser.Choose(SettingsPath, directory, (out string? problem) => { asked = true; problem = null; return false; });
-
-        Assert.That(chosen, Is.EqualTo(PlaybackEngineKind.Vlc));
-        Assert.That(asked, Is.False, "VLC users must not pay for, or log about, a library they do not use");
-        Assert.That(File.Exists(LogPath), Is.False);
+        Assert.That(PlaybackEngineChooser.Choose(SettingsPath, directory, Unavailable), Is.EqualTo(saved));
+        Assert.That(File.ReadAllText(LogPath), Does.Contain("No player can run here").And.Contain($"no {saved} device"));
     }
 
     [Test]
     public void Choose_NoSettingsFile_UsesThePreferredPlayer()
     {
         RequirePreferredPlayer();
-        // With nothing chosen, the platform's own choice is used: PipeWire on Linux.
+        // With nothing chosen, the platform's own choice is used: PipeWire on Linux, WASAPI on Windows.
         Assert.That(PlaybackEngineChooser.Choose(SettingsPath, directory, Available), Is.EqualTo(PlaybackEngineDefaults.Preferred));
     }
 
@@ -94,15 +110,16 @@ public sealed class PlaybackEngineChooserTests
     }
 
     [Test]
-    public async Task Choose_UnwritableLogFolder_StillFallsBackToVlc()
+    public async Task Choose_UnwritableLogFolder_StillFallsBack()
     {
-        await Save(PlaybackEngineKind.Miniaudio);
+        if (FallbackPair() is not var (chosen, fallback)) { Assert.Ignore("Only Linux has a second output to fall back to."); return; }
+        await Save(chosen);
         string blocker = Path.Combine(directory, "not-a-folder");
         File.WriteAllText(blocker, "a file where the profile folder should be");
 
         // The reason cannot be written down, but the fallback to another player still happens.
-        PlaybackEngineKind chosen = PlaybackEngineChooser.Choose(SettingsPath, blocker, Unavailable);
+        PlaybackEngineKind result = PlaybackEngineChooser.Choose(SettingsPath, blocker, OnlyAvailable(fallback));
 
-        Assert.That(chosen, Is.EqualTo(PlaybackEngineKind.Vlc));
+        Assert.That(result, Is.EqualTo(fallback));
     }
 }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- WASAPI is reached through the Windows COM interfaces, so there is nothing to build here. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aibell.Playback.Wasapi.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Aibell.Application/Aibell.Application.csproj" />
+    <ProjectReference Include="../Aibell.Playback.Core/Aibell.Playback.Core.csproj" />
+  </ItemGroup>
+</Project>

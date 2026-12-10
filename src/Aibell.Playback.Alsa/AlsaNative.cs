@@ -167,7 +167,7 @@ internal static partial class AlsaNative
                     return 0;
                 }
 
-                // The format the device takes is chosen the way miniaudio chooses it: the float
+                // The format the device takes is chosen like this: the float
                 // format if the device has it, otherwise sixteen bit, which every device has.
                 // Whatever is chosen is what the player writes.
                 format = FormatFloatLe;

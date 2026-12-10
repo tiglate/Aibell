@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="Aibell.Audio.Aac.Tests" />
-    <InternalsVisibleTo Include="Aibell.Playback.Miniaudio.Tests" />
+    <InternalsVisibleTo Include="Aibell.Playback.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Aibell.Audio.Core/Aibell.Audio.Core.csproj" />

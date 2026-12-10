@@ -17,7 +17,7 @@ using Aibell.Infrastructure.Metadata;
 using Aibell.Infrastructure.Podcasts;
 using Aibell.Infrastructure.Settings;
 using Aibell.Infrastructure.Storage;
-using Aibell.Playback.LibVLC;
+using Aibell.Playback.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -49,7 +49,7 @@ public sealed class NativePodcastWorkflowTests
             using JsonApplicationSettingsStore settings = new(Path.Combine(directory, "settings.json"));
             LibraryImportService importer = new(new FileSystemMediaDiscovery(), new AtlMediaMetadataReader(), repository);
             using LibraryMonitoringService monitoring = new(repository, importer, NullLogger<LibraryMonitoringService>.Instance);
-            using LibVlcPlaybackEngine engine = new(["--aout=dummy"]);
+            using PcmPlaybackEngine engine = PcmPlaybackEngine.CreateSilent(http);
             using MainWindowViewModel model = new(importer, repository, repository, repository, repository, settings,
                 monitoring, engine);
             PodcastsViewModel? podcasts = null;

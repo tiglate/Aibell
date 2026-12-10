@@ -16,7 +16,7 @@ internal static partial class DebPackager
         "libc6 (>= 2.35), libgcc-s1, libstdc++6, zlib1g, libssl3t64 | libssl3, libicu74 | libicu76 | libicu72 | libicu70, " +
         "libfontconfig1, libx11-6, libxext6, libxi6, libxrandr2, libxcursor1, libice6, libsm6";
 
-    private const string Recommends = "libpulse0 | libasound2t64 | libasound2, libgl1, libvlc5, vlc-plugin-base";
+    private const string Recommends = "libasound2t64 | libasound2, libgl1";
 
     public static int Run(string[] args)
     {
@@ -79,8 +79,8 @@ internal static partial class DebPackager
             " editing.\n" +
             " .\n" +
             " The package is self-contained: it carries its own .NET runtime and a\n" +
-            " built-in player for MP3, FLAC, Ogg Vorbis and WAV. LibVLC is recommended\n" +
-            " for other formats such as M4A and Opus.\n";
+            " built-in player that decodes MP3, FLAC, Ogg Vorbis, Opus, AAC, ALAC, WMA,\n" +
+            " WAV and more itself, with no other media player.\n";
 
         DateTimeOffset epoch = stamp;
         byte[] controlTar = Tar([("./", null, false, null), ("./control", Encoding.UTF8.GetBytes(control), false, null), ("./md5sums", Encoding.UTF8.GetBytes(md5sums.ToString()), false, null)], epoch);

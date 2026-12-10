@@ -68,10 +68,10 @@ public sealed partial class MainWindowWorkflowTests
     }
 
     [AvaloniaTest]
-    public async Task MainWindow_RadioCatalogStationTheBuiltInPlayerCannotPlay_ShowsAVisibleVlcTag()
+    public async Task MainWindow_RadioCatalogStationTheBuiltInPlayerCannotPlay_ShowsAVisibleTag()
     {
-        // An Opus station needs VLC; one still marked HE-AAC in the catalog plays in the built-in player and carries no tag.
-        CuratedStation flagged = Sample("de-opus", "Dull FM", "DE", "Germany", "Pop", null) with { UnsupportedFormat = "Opus" };
+        // A fragmented-MP4 HLS station cannot be played; one still marked HE-AAC in the catalog plays in the built-in player and carries no tag.
+        CuratedStation flagged = Sample("de-fmp4", "Dull FM", "DE", "Germany", "Pop", null) with { UnsupportedFormat = "fMP4" };
         CuratedStation he = Sample("de-he", "Thin FM", "DE", "Germany", "Pop", null) with { UnsupportedFormat = "HE-AAC" };
         directory = Path.Combine(Path.GetTempPath(), $"aibell-radio-tag-ui-{Guid.NewGuid():N}");
         Open(radio: true, curatedCatalog: new FakeCatalog([flagged, he, Sample("de-ok", "Fine FM", "DE", "Germany", "Pop", null)]), radioLogos: new CountingLogoLoader());
@@ -81,8 +81,8 @@ public sealed partial class MainWindowWorkflowTests
         await UntilAsync(() => viewModel.IsRadioView && !viewModel.IsBusy && viewModel.RadioCards.Count == 3);
         Dispatcher.UIThread.RunJobs();
 
-        TextBlock[] tags = [.. window.GetVisualDescendants().OfType<TextBlock>().Where(block => block.Text?.EndsWith("· needs VLC", StringComparison.Ordinal) == true && block.IsEffectivelyVisible)];
-        Assert.That(tags.Select(tag => tag.Text), Is.EqualTo(new[] { "Opus · needs VLC" }), "only the Opus station is tagged");
+        TextBlock[] tags = [.. window.GetVisualDescendants().OfType<TextBlock>().Where(block => block.Text?.EndsWith("· not supported", StringComparison.Ordinal) == true && block.IsEffectivelyVisible)];
+        Assert.That(tags.Select(tag => tag.Text), Is.EqualTo(new[] { "fMP4 · not supported" }), "only the fMP4 station is tagged");
         Assert.That(viewModel.RadioCards.Single(card => card.HasNotice).Name, Is.EqualTo("Dull FM"));
         await CloseAsync(); await ReleaseServicesAsync();
     }

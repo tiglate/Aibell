@@ -221,7 +221,6 @@
   <data name="Equalizer.Preset.Vocal" xml:space="preserve"><value>Вокал</value></data>
   <data name="Error.Reported" xml:space="preserve"><value>Что-то пошло не так ({0}). Подробности сохранены в {1}.</value></data>
   <data name="Crash.EngineBuiltIn" xml:space="preserve"><value>встроенный</value></data>
-  <data name="Crash.EngineVlc" xml:space="preserve"><value>VLC</value></data>
   <data name="Crash.Message" xml:space="preserve"><value>Предыдущий сеанс завершился ненормально.</value></data>
   <data name="Crash.Title" xml:space="preserve"><value>Aibell неожиданно закрылся</value></data>
   <data name="Crash.WhilePlaying" xml:space="preserve"><value>Он остановился при воспроизведении «{0}» проигрывателем: {1}.</value></data>
@@ -235,7 +234,6 @@
   <data name="ErrorDialog.More" xml:space="preserve"><value>Произошло ещё проблем: {0}; см. подробности.</value></data>
   <data name="ErrorDialog.Title" xml:space="preserve"><value>Что-то пошло не так</value></data>
   <data name="Playback.FailedTitle" xml:space="preserve"><value>Не удалось воспроизвести этот трек</value></data>
-  <data name="Playback.TryVlc" xml:space="preserve"><value>Если это повторяется, выберите VLC в Настройки &gt; Воспроизведение.</value></data>
   <data name="Import.DuplicateCount.Few" xml:space="preserve"><value>{0} дубликата</value></data>
   <data name="Import.DuplicateCount.Many" xml:space="preserve"><value>{0} дубликатов</value></data>
   <data name="Import.DuplicateCount.One" xml:space="preserve"><value>{0} дубликат</value></data>
@@ -939,13 +937,10 @@
   <data name="Main.BusyAutomation" xml:space="preserve"><value>Выполняется</value></data>
   <data name="Sync.ProgressAutomation" xml:space="preserve"><value>Ход синхронизации</value></data>
   <data name="Prefs.Engine" xml:space="preserve"><value>Движок воспроизведения</value></data>
-  <data name="Prefs.EngineMiniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="Prefs.EngineMiniaudioNative" xml:space="preserve"><value>miniaudio (Native)</value></data>
-  <data name="Prefs.EngineVlc" xml:space="preserve"><value>VLC</value></data>
-  <data name="Prefs.EngineManaged" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="Prefs.EnginePipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
   <data name="Prefs.EngineAlsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
-  <data name="Prefs.EngineNote" xml:space="preserve"><value>Встроенному плееру ничего дополнительно устанавливать не нужно: он воспроизводит MP3, FLAC, Ogg Vorbis и WAV, а в Windows ещё AAC и M4A. Выберите VLC для AAC и M4A в Linux и для аудио-CD. Изменение вступит в силу при следующем запуске Aibell.</value></data>
+  <data name="Prefs.EngineWasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
+  <data name="Prefs.EngineNote" xml:space="preserve"><value>Все плееры декодируют звук собственными декодерами Aibell на C#, и ничего дополнительно устанавливать не нужно. В Linux можно выбрать PipeWire или ALSA, в Windows звук выводится через WASAPI. Изменение вступит в силу при следующем запуске Aibell.</value></data>
   <data name="Prefs.EngineRestart" xml:space="preserve"><value>Движок воспроизведения изменится при следующем запуске Aibell.</value></data>
   <data name="Prefs.Language" xml:space="preserve"><value>Язык</value></data>
   <data name="Prefs.LanguageSystem" xml:space="preserve"><value>Как в системе</value></data>
@@ -965,9 +960,8 @@
   <data name="Radio.OptInPrivacy" xml:space="preserve"><value>Логотипы загружаются с собственного сайта каждой станции, поэтому эти сайты видят ваш IP-адрес. Пока вы не включите каталог, ничего не загружается.</value></data>
   <data name="Radio.OptInEnable" xml:space="preserve"><value>Включить каталог</value></data>
   <data name="Radio.OptInOff" xml:space="preserve"><value>Это можно отключить в любое время в настройках.</value></data>
-  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · нужен VLC</value></data>
-  <data name="Radio.FormatTipVlc" xml:space="preserve"><value>Встроенный проигрыватель не воспроизводит {0}. Выберите VLC в Настройки &gt; Воспроизведение, чтобы слушать эту станцию.</value></data>
-  <data name="Radio.FormatTipVlcOrWindows" xml:space="preserve"><value>Встроенный проигрыватель здесь не воспроизводит {0}. Выберите VLC в Настройки &gt; Воспроизведение или запустите Aibell в Windows, чтобы слушать эту станцию.</value></data>
+  <data name="Radio.FormatChip" xml:space="preserve"><value>{0} · не поддерживается</value></data>
+  <data name="Radio.FormatTip" xml:space="preserve"><value>Aibell не воспроизводит {0}, поэтому эту станцию послушать нельзя.</value></data>
   <data name="Radio.SaveToMine" xml:space="preserve"><value>Сохранить в «Мои станции»</value></data>
   <data name="Radio.RemoveFromMine" xml:space="preserve"><value>Удалить из «Моих станций»</value></data>
   <data name="Radio.CatalogSaved" xml:space="preserve"><value>Станция «{0}» сохранена в «Мои станции».</value></data>
@@ -1014,16 +1008,12 @@
   <data name="About.Section.Content" xml:space="preserve"><value>Содержимое и службы</value></data>
   <data name="About.Section.System" xml:space="preserve"><value>Система</value></data>
   <data name="About.Engine" xml:space="preserve"><value>Используемый плеер</value></data>
-  <data name="About.Engine.Miniaudio" xml:space="preserve"><value>miniaudio</value></data>
-  <data name="About.Engine.Vlc" xml:space="preserve"><value>VLC (LibVLC)</value></data>
-  <data name="About.Engine.Managed" xml:space="preserve"><value>miniaudio (Managed)</value></data>
   <data name="About.Engine.Alsa" xml:space="preserve"><value>ALSA (Managed)</value></data>
   <data name="About.Engine.PipeWire" xml:space="preserve"><value>PipeWire (Managed)</value></data>
+  <data name="About.Engine.Wasapi" xml:space="preserve"><value>WASAPI (Managed)</value></data>
   <data name="About.Status.InUse" xml:space="preserve"><value>Используется</value></data>
   <data name="About.Status.Available" xml:space="preserve"><value>Доступно</value></data>
   <data name="About.Status.Unavailable" xml:space="preserve"><value>Недоступно</value></data>
-  <data name="About.Status.VlcFound" xml:space="preserve"><value>Найден — выберите в Настройки &gt; Воспроизведение</value></data>
-  <data name="About.Status.VlcMissing" xml:space="preserve"><value>Не найден</value></data>
   <data name="About.Status.On" xml:space="preserve"><value>Включено</value></data>
   <data name="About.Status.Off" xml:space="preserve"><value>Выключено</value></data>
   <data name="About.Status.None" xml:space="preserve"><value>Нет запущенных</value></data>
@@ -1038,7 +1028,7 @@
   <data name="About.Credits.Songbird" xml:space="preserve"><value>Медиаплеер с открытым исходным кодом. Значительная часть интерфейса Aibell (панели просмотра, список источников, плотная таблица треков) следует дизайну Songbird, который, в свою очередь, опирался на iTunes. Aibell не копирует код и графику Songbird; сходство — намеренная дань уважения.</value></data>
   <data name="About.Credits.Banshee" xml:space="preserve"><value>Медиаплеер на Mono/GTK, чей практичный вид библиотеки и подход «локальное прежде всего» вдохновили Aibell. Aibell не содержит исходного кода Banshee.</value></data>
   <data name="About.Credits.Thanks" xml:space="preserve"><value>Спасибо всем, кто стоит за обоими проектами. Aibell не связан с ними и не одобрен ими. Songbird и iTunes — товарные знаки их владельцев.</value></data>
-  <data name="About.Credits.Libraries" xml:space="preserve"><value>Сторонние библиотеки сохраняют свои лицензии, в том числе LibVLC и LibVLCSharp (LGPL), miniaudio и stb_vorbis (общественное достояние / MIT-0), Avalonia (MIT), библиотеки Microsoft .NET (MIT) и ATL .NET (MIT).</value></data>
+  <data name="About.Credits.Libraries" xml:space="preserve"><value>Сторонние библиотеки сохраняют свои лицензии, в том числе Avalonia (MIT), библиотеки Microsoft .NET (MIT) и ATL .NET (MIT).</value></data>
   <data name="Menu.Shortcuts" xml:space="preserve"><value>Горячие клавиши</value></data>
   <data name="Shortcuts.Title" xml:space="preserve"><value>Сочетания клавиш</value></data>
   <data name="Shortcuts.Section.General" xml:space="preserve"><value>Общие</value></data>
@@ -1230,7 +1220,7 @@
   <data name="Prefs.LyricsNote" xml:space="preserve"><value>Если включено, рядом с очередью воспроизведения появляется вкладка «Тексты», а название, исполнитель, альбом и длительность каждого трека при первом воспроизведении отправляются в установленный плагин текстов (по умолчанию LRCLIB), если текст ещё не сохранён. Найденные тексты хранятся на этом компьютере. Отключите, чтобы остановить все поиски текстов и скрыть вкладку.</value></data>
   <data name="Prefs.Visualizer" xml:space="preserve"><value>Показывать визуализацию звука за индикатором прогресса</value></data>
   <data name="Prefs.VisualizerAutomation" xml:space="preserve"><value>Показывать визуализацию звука за индикатором прогресса</value></data>
-  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>Во время воспроизведения рисует спектр звука за индикатором прогресса. Недоступно, когда играет сервер MPD, и в проигрывателе VLC. Отключите, чтобы остановить анализ.</value></data>
+  <data name="Prefs.VisualizerNote" xml:space="preserve"><value>Во время воспроизведения рисует спектр звука за индикатором прогресса. Недоступно, когда играет сервер MPD. Отключите, чтобы остановить анализ.</value></data>
   <data name="Classic.Mode" xml:space="preserve"><value>Режим классического плеера</value></data>
   <data name="Classic.StandardMode" xml:space="preserve"><value>Стандартный режим</value></data>
   <data name="Classic.Skins" xml:space="preserve"><value>Обложки</value></data>

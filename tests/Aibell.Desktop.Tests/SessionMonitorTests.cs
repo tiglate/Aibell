@@ -28,7 +28,7 @@ public sealed class SessionMonitorTests
     {
         SessionMonitor first = new(directory);
         first.Begin();
-        first.SetActivity(new SessionActivity("playing", "/music/a.mp3", "Miniaudio"));
+        first.SetActivity(new SessionActivity("playing", "/music/a.mp3", "PipeWire"));
         first.End();
 
         Assert.That(File.Exists(first.MarkerPath), Is.False);
@@ -42,13 +42,13 @@ public sealed class SessionMonitorTests
         // A process id that cannot be running stands in for the crashed session.
         SessionMonitor crashed = new(directory, new FixedTime(now), processId: int.MaxValue);
         crashed.Begin();
-        crashed.SetActivity(new SessionActivity("playing", "/music/Ghost - Jigolo Har Megiddo.ogg", "Miniaudio"));
+        crashed.SetActivity(new SessionActivity("playing", "/music/Ghost - Jigolo Har Megiddo.ogg", "PipeWire"));
 
         PreviousSessionCrash? found = new SessionMonitor(directory).Begin();
 
         Assert.That(found, Is.Not.Null);
         Assert.That(found!.Started, Is.EqualTo(now));
-        Assert.That(found.Activity, Is.EqualTo(new SessionActivity("playing", "/music/Ghost - Jigolo Har Megiddo.ogg", "Miniaudio")));
+        Assert.That(found.Activity, Is.EqualTo(new SessionActivity("playing", "/music/Ghost - Jigolo Har Megiddo.ogg", "PipeWire")));
         Assert.That(found.ActivityAt, Is.EqualTo(now));
     }
 
@@ -57,7 +57,7 @@ public sealed class SessionMonitorTests
     {
         SessionMonitor crashed = new(directory, processId: int.MaxValue);
         crashed.Begin();
-        crashed.SetActivity(new SessionActivity("playing", "/music/a.mp3", "Vlc"));
+        crashed.SetActivity(new SessionActivity("playing", "/music/a.mp3", "Alsa"));
         crashed.SetActivity(null);
 
         PreviousSessionCrash? found = new SessionMonitor(directory).Begin();

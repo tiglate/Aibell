@@ -57,6 +57,25 @@ public sealed class StereoResamplerTests
     }
 
     [Test]
+    public void Adts_Configuration0_StartsFromAPceSomeFramesIn()
+    {
+        // FFmpeg's quad(side) stream sends its PCE in the first frame only; five of its later frames put in front make the PCE come sixth.
+        byte[] file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-pce", "quad_side.aac"));
+        List<int> starts = [];
+        for (int offset = 0; offset < file.Length && AdtsHeader.TryParse(file.AsSpan(offset), out AdtsHeader header); offset += header.FrameLength) starts.Add(offset);
+        byte[] stream = [.. file.AsSpan(starts[1], starts[6] - starts[1]), .. file];
+        using AacPcmSource source = AacPcmSource.TryOpen(new MemoryStream(stream), 48000)!;
+        float[] buffer = new float[2 * 48000];
+        while (source.Read(buffer, 48000) > 0) { }
+        Assert.Multiple(() =>
+        {
+            Assert.That(source.Statistics.PceAdoptedAhead, Is.EqualTo(1));
+            Assert.That(source.Statistics.PceLayoutChanges, Is.Zero);
+            Assert.That(source.Statistics.Reconfigurations, Is.Zero);
+        });
+    }
+
+    [Test]
     public void Convert_DownsamplingRemovesFrequenciesAboveTheNewNyquist()
     {
         // 30 kHz at a 96 kHz input would alias to 18 kHz in a naive 48 kHz decimation.

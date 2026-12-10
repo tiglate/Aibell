@@ -731,6 +731,83 @@ public sealed class AacDecoder
         return reader.ReadFlag() && !reader.Overrun;
     }
 
+    /// <summary>
+    /// ADTS look-ahead, before the first frame decodes: finds the first program_config_element() of channel configuration 0 in the frames already
+    /// read (<paramref name="buffered"/>, from the start of the stream) and starts from its layout, as from an ASC's PCE. Without it, the blocks
+    /// before the PCE place their elements in the order they come, and a PCE that says otherwise then restarts the decoder mid-stream (P26). Only
+    /// a PCE that leads its block (after data stream and fill elements) is looked for; a frame of another configuration ends the search. True when
+    /// a layout was taken.
+    /// </summary>
+    public bool AdoptProgramAhead(ReadOnlySpan<byte> buffered)
+    {
+        if (samplingIndex >= 0 || config is not null) return false;
+        int at = 0;
+        bool synced = false;
+        while (at + AdtsHeader.MinimumHeaderLength <= buffered.Length)
+        {
+            ReadOnlySpan<byte> rest = buffered[at..];
+            int tag = Id3.TagLength(rest);
+            if (tag > 0)
+            {
+                at += tag;
+                continue;
+            }
+            // Until two frames follow each other, a header is only a candidate: a stray sync word is skipped byte by byte.
+            if (!AdtsHeader.TryParse(rest, out AdtsHeader header) || header.FrameLength > rest.Length)
+            {
+                if (synced) return false;
+                at++;
+                continue;
+            }
+            if (!synced && header.FrameLength + AdtsHeader.MinimumHeaderLength <= rest.Length && !AdtsHeader.TryParse(rest[header.FrameLength..], out _))
+            {
+                at++;
+                continue;
+            }
+            synced = true;
+            if (header.ChannelConfiguration != 0) return false;
+            ProgramLayout? program = LeadingProgram(rest.Slice(header.HeaderLength, header.PayloadLength));
+            at += header.FrameLength;
+            if (program is null) continue;
+            configLayout = program;
+            Statistics.PceAdoptedAhead++;
+            return true;
+        }
+        return false;
+    }
+
+    // The PCE at the head of a raw_data_block(), past any DSE and FIL; null when a channel element (or the end) comes first, or the PCE is not usable.
+    private static ProgramLayout? LeadingProgram(ReadOnlySpan<byte> payload)
+    {
+        try
+        {
+            BitReader reader = new(payload);
+            while (true)
+            {
+                switch (reader.ReadBits(3))
+                {
+                    case 4:
+                        SkipDataStream(ref reader);
+                        break;
+                    case 5:
+                        ProgramLayout program = ProgramLayout.Read(ref reader);
+                        return program.Problem is null && program.Channels > 0 ? program : null;
+                    case 6:
+                        int count = (int)reader.ReadBits(4);
+                        if (count == 15) count += (int)reader.ReadBits(8) - 1;
+                        reader.Skip(count * 8);
+                        break;
+                    default:
+                        return null;
+                }
+            }
+        }
+        catch (AacException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Forgets the overlap of every channel, as after a jump in the stream; the next frames fade in from silence.</summary>
     public void Reset()
     {

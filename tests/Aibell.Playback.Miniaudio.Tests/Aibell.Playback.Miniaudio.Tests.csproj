@@ -28,6 +28,7 @@
     <None Include="../fixtures/tta/*.tta" Link="fixtures/tta/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/xiph-containers/*" Link="fixtures/xiph-containers/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac-he-synthetic/*" Link="fixtures/aac-he-synthetic/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/aac-pce/quad_side.aac" Link="fixtures/aac-pce/quad_side.aac" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Aibell.Audio.Aac.Tests/TestMpegTs.cs" Link="TestMpegTs.cs" />
     <Compile Include="../Aibell.Audio.Aiff.Tests/AiffBuilder.cs" Link="AiffBuilder.cs" />
     <Compile Include="../Aibell.Audio.Midi.Tests/SoundFontBuilder.cs" Link="SoundFontBuilder.cs" />

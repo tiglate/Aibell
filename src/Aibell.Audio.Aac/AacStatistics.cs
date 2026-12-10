@@ -83,6 +83,9 @@ public sealed class AacStatistics
     public long PceRejected { get; internal set; }
 
     /// <summary>Channel elements the program in force does not list: parsed, never output.</summary>
+    /// <summary>ADTS streams of channel configuration 0 that started from a PCE found by looking ahead (<see cref="AacDecoder.AdoptProgramAhead"/>).</summary>
+    public long PceAdoptedAhead { get; internal set; }
+
     public long PceUnlistedElements { get; internal set; }
 
     /// <summary>AAC Main channel frames with predictor_data_present set.</summary>

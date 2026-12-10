@@ -30,6 +30,9 @@ public sealed class AdtsFrameReader
     /// <summary>The whole frame (header, CRC bytes and payload) most recently returned by <see cref="TryRead"/>; valid until input is next written.</summary>
     public ReadOnlySpan<byte> LastFrame => buffer.AsSpan(lastFrameStart, lastFrameLength);
 
+    /// <summary>The input written and not yet returned as a frame (look-ahead).</summary>
+    public ReadOnlySpan<byte> Pending => buffer.AsSpan(start + consumedFrame, end - start - consumedFrame);
+
     /// <summary>Forgets everything, as if new: used when the input is repositioned.</summary>
     public void Reset()
     {

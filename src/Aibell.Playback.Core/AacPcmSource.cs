@@ -108,6 +108,7 @@ internal sealed class AacPcmSource : IPcmSource
         // Decode the first frames now: refusals (SBR, unsupported profile, a TS that carries MP3 or AC-3) must be reported before playback.
         try
         {
+            if (!transport) LookAhead();
             // P6: only frames that published audio count; blocks failing before the first format publish nothing. The decoder's failure budget
             // (ConsecutiveFailuresTolerated) bounds the probe.
             int decoded = 0;
@@ -124,6 +125,18 @@ internal sealed class AacPcmSource : IPcmSource
         if (demuxer is { Kind: not (TransportAudioKind.AacAdts or TransportAudioKind.None) })
             throw new NotSupportedException(AudioSourceFactory.UnsupportedMessage("The built-in player cannot play this HLS stream: its audio is not AAC."));
         primed = true;
+    }
+
+    // An ADTS stream of channel configuration 0 may carry its PCE only some frames in: the decoder takes its layout from the start. A file fills the
+    // reader's buffer (a few dozen frames); a network stream is not waited for, only what its first read brought is searched.
+    private void LookAhead()
+    {
+        do
+        {
+            FeedMore();
+        }
+        while (stream.CanSeek && !inputEnded && adts.GetWriteBuffer().Length > 0);
+        decoder.AdoptProgramAhead(adts.Pending);
     }
 
     public int Read(Span<float> destination, int frames)

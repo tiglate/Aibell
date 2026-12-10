@@ -37,4 +37,8 @@ remux adpcm/ima_stereo_22k.wav ima_stereo mka
 remux adpcm/ms_stereo_22k.wav ms_adpcm_stereo mka
 ffmpeg -hide_banner -loglevel error -y -i "$here/generated/fixture.wav" -c:a pcm_s16be "$out/pcm_s16be_mono.mka"
 ffmpeg -hide_banner -loglevel error -y -i "$here/generated/variants/pcm-s24-stereo-48k.wav" -c:a pcm_s24be "$out/pcm_s24be_stereo.mka"
+# Cover art as attachments (the Matroska cover art convention's "cover.jpg", and another picture).
+ffmpeg -hide_banner -loglevel error -y -i "$here/xiph-containers/vorbis_stereo.mka" -map 0:a -c copy \
+    -attach "$here/artwork/cover.jpg" -metadata:s:t:0 mimetype=image/jpeg -metadata:s:t:0 filename=cover.jpg \
+    -attach "$here/artwork/back.png" -metadata:s:t:1 mimetype=image/png -metadata:s:t:1 filename=back.png "$out/cover_vorbis.mka"
 ls -l "$out"

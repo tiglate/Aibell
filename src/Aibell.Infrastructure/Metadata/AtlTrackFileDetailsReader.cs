@@ -55,17 +55,23 @@ public sealed class AtlTrackFileDetailsReader : ITrackFileDetailsReader
         }, cancellationToken);
     }
 
-    // ATL reads no Matroska tags: the Matroska reader gives the main fields, and the writer says whether this layout can be tagged.
+    // ATL reads no Matroska tags: the Matroska reader gives the main fields and the attached pictures, and the writer says whether this layout
+    // can be tagged.
     private static TrackFileDetails ReadMatroska(FileStream input, string sourceHash)
     {
         Aibell.Audio.Matroska.MatroskaTags tags = Aibell.Audio.Matroska.MatroskaTags.Read(input);
         if (tags.Duration <= TimeSpan.Zero) throw new InvalidDataException("The media file could not be read.");
         input.Position = 0;
         string? restriction = Aibell.Audio.Matroska.MatroskaTagWriter.Restriction(input);
+        input.Position = 0;
+        IReadOnlyList<Aibell.Audio.Matroska.MatroskaPicture> pictures = Aibell.Audio.Matroska.MatroskaPictures.Read(input);
         TrackMetadata metadata = new(Title: tags.Title ?? "", Artist: tags.Artist ?? "", Album: tags.Album ?? "", AlbumArtist: tags.AlbumArtist ?? "",
             Genre: tags.Genre ?? "", Year: tags.Year, TrackNumber: tags.TrackNumber, DiscNumber: tags.DiscNumber, Composer: tags.Composer ?? "",
             Comment: tags.Comment ?? "");
         return new TrackFileDetails(metadata, 0, "Matroska", ["Matroska"], new Dictionary<string, string>(), sourceHash,
-            restriction is null ? null : restriction + " Library editing remains available.", []);
+            restriction is null ? null : restriction + " Library editing remains available.",
+            pictures.Select((picture, index) => new EmbeddedArtworkInfo(index,
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(picture.Data)), picture.IsFrontCover, picture.FileName,
+                picture.Data.LongLength)).ToArray());
     }
 }

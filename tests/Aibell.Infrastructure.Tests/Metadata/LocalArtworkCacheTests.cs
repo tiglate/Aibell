@@ -47,6 +47,28 @@ public sealed class LocalArtworkCacheTests
     }
 
     [Test]
+    public async Task GetAsync_MatroskaAttachments_ReadTheNormalCover()
+    {
+        // "back.png" is stored first; the cover art convention names "cover.jpg" the front cover.
+        string path = Path.Combine(directory, "covered.mka");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "fixtures", "matroska-codecs", "cover_vorbis.mka"), path);
+        await using (FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite))
+        {
+            Aibell.Audio.Matroska.MatroskaTagWriter.Write(stream, new Aibell.Audio.Matroska.MatroskaTagEdit(
+                Artwork: new Aibell.Audio.Matroska.MatroskaArtworkEdit(0, null)));
+            stream.Position = 0;
+            Aibell.Audio.Matroska.MatroskaTagWriter.Write(stream, new Aibell.Audio.Matroska.MatroskaTagEdit(
+                Artwork: new Aibell.Audio.Matroska.MatroskaArtworkEdit(null, Image("cover.jpg"))));
+        }
+        using LocalArtworkCache cache = new(cacheDirectory);
+
+        Uri? artwork = await cache.GetAsync(new Uri(path));
+
+        Assert.That(artwork, Is.Not.Null);
+        Assert.That(await File.ReadAllBytesAsync(artwork!.LocalPath), Is.EqualTo(Image("cover.jpg")));
+    }
+
+    [Test]
     public async Task GetAsync_M4aGenericCover_ReadsFirstEmbeddedImage()
     {
         string path = CopyMedia("m4a");

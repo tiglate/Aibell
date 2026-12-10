@@ -395,7 +395,7 @@ Plik audio pozostaje na dysku.
   <data name="Meta.HintFile" xml:space="preserve"><value>Zapisuje zmienione znaczniki i aktualizuje bibliotekę. Kopia zapasowa oryginalnego pliku jest zachowywana. Oceny pozostają w bibliotece.</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>Zmiany są zapisywane w bibliotece. Znaczniki pliku audio pozostają niezmienione.</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV: tylko tytuł, wykonawca, album, gatunek, rok, numer utworu i komentarz. Kopia zapasowa oryginalnego pliku jest zachowywana.</value></data>
-  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: tylko tytuł, wykonawca, album, wykonawca albumu, gatunek, kompozytor, rok, numer utworu i płyty oraz komentarz. Kopia zapasowa oryginalnego pliku jest zachowywana.</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: tylko tytuł, wykonawca, album, wykonawca albumu, gatunek, kompozytor, rok, numer utworu i płyty, komentarz oraz okładka (poza WebM). Kopia zapasowa oryginalnego pliku jest zachowywana.</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>Zaimportowano</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>Słowa kluczowe</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>Ostatnio odtwarzany</value></data>

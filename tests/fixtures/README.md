@@ -54,6 +54,13 @@ it, P28 restores HF from the next frequency-coded rows (two AUs later there) whi
 the Aibell policy the band returns about 0.3 s earlier. The longest wait for HF after a cut was 8 AUs at a 16 kHz core (0.51 s), 7 at
 22.05 kHz (0.33 s) and 9 at 24 kHz (0.38 s).
 
+## GSM 6.10 fixtures
+
+`gsm/` holds short GSM 6.10 WAVE files (Microsoft's 65-byte packing, format 0x0031) encoded by FFmpeg's `libgsm_ms` from synthetic signals by
+`generate-gsm.sh`, each with FFmpeg's own decode as `<name>.s16.gz`. The decoder follows the fixed-point description of ETSI EN 300 961 and must
+match these sample for sample. No written description of the 65-byte packing was found: its bit order was worked out against these references
+(black-box testing).
+
 ## WMA fixtures
 
 `wma/` holds short WMA 1 and WMA 2 files encoded by FFmpeg from a synthetic signal by `generate-wma.sh`, each with FFmpeg's own decode

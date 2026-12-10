@@ -64,6 +64,27 @@ public sealed class AacStatistics
     /// <summary>sfIndex or channel-configuration changes after a committed format (P8).</summary>
     public long Reconfigurations { get; internal set; }
 
+    /// <summary>program_config_element()s read in the payload.</summary>
+    public long PceElements { get; internal set; }
+
+    /// <summary>Payload PCEs that changed the speakers in force (at the first PCE of channel configuration 0, or a later different one).</summary>
+    public long PceLayoutChanges { get; internal set; }
+
+    /// <summary>
+    /// Of <see cref="PceLayoutChanges"/>, those adopted although the header or the ASC gives a configuration: ISO/IEC 14496-3 4.5.1.2 evaluates a
+    /// payload PCE only for ADTS configuration 0, the trial update follows Errata D18.
+    /// </summary>
+    public long PceTrialLayoutUpdates { get; internal set; }
+
+    /// <summary>Payload PCEs only parsed: not the first of their block, after a channel element, or of another channel count than the ASC fixes.</summary>
+    public long PceIgnored { get; internal set; }
+
+    /// <summary>Payload PCEs whose layout cannot be set up (no channels, more than eight, an element listed twice); the layout in force stays.</summary>
+    public long PceRejected { get; internal set; }
+
+    /// <summary>Channel elements the program in force does not list: parsed, never output.</summary>
+    public long PceUnlistedElements { get; internal set; }
+
     /// <summary>Dynamic range control fills (parsed and skipped, never applied; Errata L3).</summary>
     public long DrcFrames { get; internal set; }
 

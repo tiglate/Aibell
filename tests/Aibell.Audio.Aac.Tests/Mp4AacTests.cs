@@ -275,7 +275,7 @@ public sealed class Mp4AacTests
         Assert.That(samples, Has.Length.EqualTo(decoder.TotalFrames * 2));
     }
 
-    [TestCase(new byte[] { 0x12, 0x00 }, "channel configuration")]
+    [TestCase(new byte[] { 0x12, 0x40 }, "channel configuration")]
     [TestCase(new byte[] { 0x12, 0x14 }, "960")]
     [TestCase(new byte[] { 0x12, 0x12 }, "Scalable")]
     [TestCase(new byte[] { 0x22, 0x10 }, "object type")]

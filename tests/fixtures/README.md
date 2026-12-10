@@ -21,6 +21,14 @@ The original PNG artwork fixture also has a JPEG variant for embedded-image
 round-trip coverage. Regenerate it with:
 `ffmpeg -i artwork/cover.png -frames:v 1 -q:v 3 -y artwork/cover.jpg`.
 
+## AAC Main prediction fixtures
+
+`aac-main/` holds AAC Main encodes with prediction made by `generate-aac-main.sh` (FFmpeg's `-profile:a aac_main -aac_pred 1`) from
+synthetic noise, tones and clicks, as ADTS and remuxed MP4. `main_ms` and `main_mono` carry FFmpeg's decode as reference (`.pcm.gz`).
+`main_stereo` combines prediction with intensity stereo; there FFmpeg's decoder runs the right channel's predictors before intensity stereo,
+against ISO/IEC 14496-3 Figure 4.2 and 13818-7 12.2.4, so its reference (`.faad.pcm.gz`) is faad2's decode through GStreamer's `faad`
+element, used as a black box. faad2 drops the first frame. `main_pns` adds PNS, which is random, so the tests only count the tools it uses.
+
 ## HE-AAC (SBR) fixtures and oracles
 
 `aac-he/` holds short fdkaac encodes made by `generate-aac-he.sh` from synthetic signals (no third-party recordings). `aac-he-synthetic/`

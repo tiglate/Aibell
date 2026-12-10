@@ -26,6 +26,7 @@
     <None Include="../fixtures/aac-synthetic/*" Link="fixtures/aac-synthetic/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac/*" Link="fixtures/aac/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac-mp4/*" Link="fixtures/aac-mp4/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/aac-main/*" Link="fixtures/aac-main/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac-he-synthetic/*" Link="fixtures/aac-he-synthetic/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac-he/*" Link="fixtures/aac-he/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

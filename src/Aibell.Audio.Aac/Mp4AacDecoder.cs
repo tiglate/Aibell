@@ -1,7 +1,7 @@
 namespace Aibell.Audio.Aac;
 
 /// <summary>
-/// Decodes AAC-LC (and Main without prediction) and HE-AAC (SBR, with parametric stereo for HE-AAC v2) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
+/// Decodes AAC-LC, AAC Main (with its prediction) and HE-AAC (SBR, with parametric stereo for HE-AAC v2) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
 /// order at the stream's own rate. Fragmented files are read through their movie fragments. The presented interval comes from the container
 /// (<see cref="Mp4Presentation"/>): an edit list of several entries plays its empty edits as silence and its rate-1 media edits in order; a single media edit, else
 /// a balanced iTunSMPB record, else the whole media; with HE-AAC the SBR delay (962 samples) is added once, so the encoder delay at the start
@@ -270,8 +270,9 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         // The filterbank overlaps consecutive blocks: the one before the target is decoded (and dropped) so the target block comes out whole.
         decoder.Reset();
         failures = 0;
-        // One packet of pre-roll for AAC-LC, two when SBR is active (Errata L1); never a packet of another configuration (P14).
-        int preroll = Math.Min(index, format.SbrActive ? 2 : 1);
+        // One packet of pre-roll for AAC-LC, two when SBR is active (Errata L1), more for AAC Main's predictors (AacDecoder.PrerollBlocks); never a
+        // packet of another configuration (P14).
+        int preroll = Math.Min(index, Math.Max(format.SbrActive ? 2 : 1, track.ConfigOf(index).CoreObjectType == 1 ? AacDecoder.MainPredictionPreroll : 1));
         while (preroll > 0 && !ReferenceEquals(track.ConfigOf(index - preroll), track.ConfigOf(index))) preroll--;
         for (nextPacket = index - preroll; nextPacket < index;) LoadNextPacket();
         nextPacket = index;

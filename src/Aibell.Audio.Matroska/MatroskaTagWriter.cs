@@ -15,7 +15,15 @@ public sealed record MatroskaTagEdit(
     string? Comment = null,
     int? Year = null,
     int? TrackNumber = null,
-    int? DiscNumber = null);
+    int? DiscNumber = null,
+    MatroskaArtworkEdit? Artwork = null);
+
+/// <summary>
+/// A change to the pictures of a Matroska file. <see cref="Index"/> is a position in <see cref="MatroskaPictures.Read"/>'s list: that picture is
+/// replaced by <see cref="ImageData"/> (JPEG or PNG), or removed when it is null; a null index adds the image, as the normal cover ("cover.jpg"
+/// or "cover.png", first in storage order) when the file has none, else as another picture.
+/// </summary>
+public sealed record MatroskaArtworkEdit(int? Index, byte[]? ImageData);
 
 /// <summary>
 /// Writes library fields into the tags of a Matroska or WebM file (RFC 9559: Tags / Tag / SimpleTag), as FFmpeg lays them out: one Tag without a
@@ -24,7 +32,9 @@ public sealed record MatroskaTagEdit(
 /// as written; every other Tag and SimpleTag is kept byte for byte (CRC-32 elements of a rewritten Tags or SeekHead are dropped). The audio is never moved: the new Tags element takes the place of the old
 /// one when it fits there (with the room of following Void elements; the rest becomes a Void) or when the old one ends the file, and otherwise
 /// the old one becomes a Void and the new one is appended, with the Segment size and the SeekHead's entry for the Tags brought up to date.
-/// Files whose Segment or top-level elements have an unknown size (written live), or with data after the Segment, are refused.
+/// Files whose Segment or top-level elements have an unknown size (written live), or with data after the Segment, are refused. Pictures are
+/// attachments (Attachments / AttachedFile, RFC 9559 section 5.1.6) and are placed the same way; other attached files are kept byte for byte.
+/// WebM has no attachments, so its pictures cannot be changed.
 /// </summary>
 public static class MatroskaTagWriter
 {
@@ -32,11 +42,12 @@ public static class MatroskaTagWriter
     private const long Tracks = 0x1654AE6B, TrackEntry = 0xAE, TrackType = 0x83, TrackUid = 0x73C5, Void = 0xEC, Crc32 = 0xBF;
     private const long TagsElement = 0x1254C367, Tag = 0x7373, Targets = 0x63C0, TargetTypeValue = 0x68CA, TagTrackUid = 0x63C5;
     private const long TagEditionUid = 0x63C9, TagChapterUid = 0x63C4, TagAttachmentUid = 0x63C6, SimpleTag = 0x67C8, TagName = 0x45A3, TagString = 0x4487;
+    private const long DocType = 0x4282, Attachments = MatroskaPictures.Attachments, AttachedFile = MatroskaPictures.AttachedFile;
     private const int MaxElementBytes = 16 << 20;
 
     private readonly record struct Element(long Id, long Start, long DataStart, long End);
 
-    private sealed record Layout(long SegmentSizeAt, int SegmentSizeWidth, bool SegmentSizeKnown, long SegmentData, List<Element> Elements, ulong AudioUid);
+    private sealed record Layout(long SegmentSizeAt, int SegmentSizeWidth, bool SegmentSizeKnown, long SegmentData, List<Element> Elements, ulong AudioUid, bool WebM);
 
     /// <summary>Why the file cannot be tagged by <see cref="Write"/>, or null when it can.</summary>
     public static string? Restriction(Stream stream)
@@ -57,10 +68,31 @@ public static class MatroskaTagWriter
         }
     }
 
+    /// <summary>Why the pictures of the file cannot be changed by <see cref="Write"/>, or null when they can.</summary>
+    public static string? ArtworkRestriction(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        try
+        {
+            return ReadLayout(stream).WebM ? WebMArtwork : null;
+        }
+        catch (NotSupportedException exception)
+        {
+            return exception.Message;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException)
+        {
+            return "The Matroska file is damaged: " + exception.Message;
+        }
+    }
+
+    private const string WebMArtwork = "WebM files cannot hold cover art.";
+
     /// <summary>
     /// Applies <paramref name="edit"/> to the file in <paramref name="stream"/> (readable, writable and seekable). Throws
     /// <see cref="NotSupportedException"/> for a file it cannot tag (see <see cref="Restriction"/>) and <see cref="InvalidDataException"/> for a
-    /// damaged one; nothing is written then.
+    /// damaged one. Every check that reads the file runs before anything is written, but a change of both the tags and the pictures places them one
+    /// after the other: when the second no longer fits the SeekHead or the Segment size, the first is already written. Callers write to a copy.
     /// </summary>
     public static void Write(Stream stream, MatroskaTagEdit edit)
     {
@@ -69,8 +101,25 @@ public static class MatroskaTagWriter
         if (!stream.CanRead || !stream.CanWrite || !stream.CanSeek) throw new NotSupportedException("Matroska tag writing needs a readable, writable, seekable stream.");
         Layout layout = ReadLayout(stream);
         List<(string Name, string[] Aliases, string? Value)> changes = Changes(edit, layout, stream);
-        if (changes.Count == 0) return;
+        byte[]? newAttachments = null;
+        if (edit.Artwork is { } artwork)
+        {
+            if (layout.WebM) throw new NotSupportedException(WebMArtwork);
+            newAttachments = NewAttachments(stream, layout, artwork);
+        }
+        if (changes.Count > 0) WriteTags(stream, layout, changes);
+        if (newAttachments is not null)
+        {
+            // The tags may have moved; the old attachments have not, but the end of the file and the SeekHead may have.
+            stream.Flush();
+            layout = ReadLayout(stream);
+            Place(stream, layout, [.. layout.Elements.Where(e => e.Id == Attachments)], newAttachments, Attachments);
+        }
+        stream.Flush();
+    }
 
+    private static void WriteTags(Stream stream, Layout layout, List<(string Name, string[] Aliases, string? Value)> changes)
+    {
         // Every Tag of every Tags element, in order; the first that describes the track without a target is where new values go.
         List<Element> oldTags = [.. layout.Elements.Where(e => e.Id == TagsElement)];
         List<byte[]> tags = [];
@@ -102,8 +151,101 @@ public static class MatroskaTagWriter
         tags.RemoveAll(tag => !HasSimpleTags(tag));
         byte[] newTags = tags.Count == 0 ? [] : Encode(TagsElement, [.. tags.SelectMany(t => Encode(Tag, t))]);
 
-        Place(stream, layout, oldTags, newTags);
-        stream.Flush();
+        Place(stream, layout, oldTags, newTags, TagsElement);
+    }
+
+    // The Attachments element with the picture change made (empty when no attached file is left).
+    private static byte[] NewAttachments(Stream stream, Layout layout, MatroskaArtworkEdit artwork)
+    {
+        List<byte[]> files = [];
+        foreach (Element element in layout.Elements.Where(e => e.Id == Attachments))
+        {
+            byte[] body = ReadRange(stream, element.DataStart, element.End, MatroskaPictures.MaxAttachmentsBytes);
+            foreach (var (id, start, end) in EbmlReader.Children(body))
+            {
+                if (id == AttachedFile) files.Add(body[start..end]);
+            }
+        }
+        List<int> pictures = [.. Enumerable.Range(0, files.Count).Where(i => MatroskaPictures.Parse(files[i]) is not null)];
+        string? type = artwork.ImageData is null ? null : MediaType(artwork.ImageData);
+        if (artwork.Index is { } index)
+        {
+            if (index < 0 || index >= pictures.Count) throw new ArgumentOutOfRangeException(nameof(artwork), "The Matroska file has no such picture.");
+            int slot = pictures[index];
+            if (artwork.ImageData is null) files.RemoveAt(slot);
+            else files[slot] = Replaced(files[slot], artwork.ImageData, type!);
+        }
+        else
+        {
+            if (artwork.ImageData is null) throw new ArgumentException("Choose an image to add.", nameof(artwork));
+            string extension = type == "image/png" ? ".png" : ".jpg";
+            bool hasCover = pictures.Any(i => MatroskaPictures.Parse(files[i])!.IsFrontCover);
+            string name = hasCover ? FreeName(files, extension) : "cover" + extension;
+            byte[] file = [.. Encode(MatroskaPictures.FileName, Utf8(name)), .. Encode(MatroskaPictures.FileMediaType, Utf8(type!)),
+                .. Encode(MatroskaPictures.FileData, artwork.ImageData), .. Encode(MatroskaPictures.FileUid, UnsignedBytes(NewUid()))];
+            // The normal cover is stored first (the Matroska cover art convention).
+            if (hasCover) files.Add(file);
+            else files.Insert(0, file);
+        }
+        return files.Count == 0 ? [] : Encode(Attachments, [.. files.SelectMany(f => Encode(AttachedFile, f))]);
+    }
+
+    private static string MediaType(byte[] image) =>
+        image.Length >= 8 && image[0] == 0x89 && image[1] == 'P' && image[2] == 'N' && image[3] == 'G' ? "image/png"
+        : image.Length >= 3 && image[0] == 0xFF && image[1] == 0xD8 && image[2] == 0xFF ? "image/jpeg"
+        : throw new NotSupportedException("Matroska cover art must be a JPEG or PNG image.");
+
+    // An AttachedFile with new data and media type; its name takes the new type's extension, and its UID and description are kept.
+    private static byte[] Replaced(byte[] file, byte[] image, string type)
+    {
+        List<byte> result = [];
+        int position = 0;
+        foreach (var (id, start, end) in EbmlReader.Children(file))
+        {
+            int headerStart = position;
+            position = end;
+            if (id == MatroskaPictures.FileData) result.AddRange(Encode(id, image));
+            else if (id == MatroskaPictures.FileMediaType) result.AddRange(Encode(id, Utf8(type)));
+            else if (id == MatroskaPictures.FileName)
+            {
+                string name = System.Text.Encoding.UTF8.GetString(file.AsSpan(start, end - start)).TrimEnd('\0');
+                string extension = Path.GetExtension(name).ToLowerInvariant();
+                if (extension is ".jpg" or ".jpeg" or ".png") name = name[..^extension.Length] + (type == "image/png" ? ".png" : ".jpg");
+                result.AddRange(Encode(id, Utf8(name)));
+            }
+            else result.AddRange(file.AsSpan(headerStart, end - headerStart).ToArray());
+        }
+        return [.. result];
+    }
+
+    private static string FreeName(List<byte[]> files, string extension)
+    {
+        HashSet<string> names = [];
+        foreach (byte[] file in files)
+        {
+            foreach (var (id, start, end) in EbmlReader.Children(file))
+            {
+                if (id == MatroskaPictures.FileName) names.Add(System.Text.Encoding.UTF8.GetString(file.AsSpan(start, end - start)).TrimEnd('\0'));
+            }
+        }
+        for (int n = 2; ; n++)
+        {
+            string name = $"picture{n}{extension}";
+            if (!names.Contains(name)) return name;
+        }
+    }
+
+    private static ulong NewUid()
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        ulong uid;
+        do
+        {
+            System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
+            uid = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(bytes);
+        }
+        while (uid == 0);
+        return uid;
     }
 
     // The changes as (name written, names of the same meaning removed, value); a number keeps the "/total" the old value had.
@@ -215,8 +357,8 @@ public static class MatroskaTagWriter
         return (name, value);
     }
 
-    // Puts the new Tags element in the file without moving anything else (see the class summary).
-    private static void Place(Stream stream, Layout layout, List<Element> oldTags, byte[] newTags)
+    // Puts a new top-level element (Tags or Attachments) in the file in place of the old ones, without moving anything else (see the class summary).
+    private static void Place(Stream stream, Layout layout, List<Element> oldTags, byte[] newTags, long elementId)
     {
         long fileEnd = stream.Length;
         List<Element> elements = layout.Elements;
@@ -255,8 +397,9 @@ public static class MatroskaTagWriter
             long room = head.End;
             int index = elements.IndexOf(head);
             for (int i = index + 1; i < elements.Count && elements[i].Id == Void; i++) room = elements[i].End;
-            seekHead = RebuildSeekHead(ReadRange(stream, head.DataStart, head.End), position, room - head.Start)
-                ?? throw new NotSupportedException("The Matroska file's SeekHead has no room for the new place of its tags.");
+            seekHead = RebuildSeekHead(ReadRange(stream, head.DataStart, head.End), elementId, position, room - head.Start)
+                ?? throw new NotSupportedException(elementId == TagsElement ? "The Matroska file's SeekHead has no room for the new place of its tags."
+                    : "The Matroska file's SeekHead has no room for the new place of its attachments.");
             seekHeadAt = head.Start;
         }
         CheckSegmentSize(layout, fileEnd + newTags.Length);
@@ -266,12 +409,13 @@ public static class MatroskaTagWriter
         SetEnd(stream, layout, fileEnd + newTags.Length);
     }
 
-    // The SeekHead with its Tags entry set to `position` (added when missing), padded with a Void to exactly `room` bytes; null when it cannot fit.
-    private static byte[]? RebuildSeekHead(byte[] body, long position, long room)
+    // The SeekHead with its entry for `elementId` set to `position` (added when missing), padded with a Void to exactly `room` bytes; null when
+    // it cannot fit.
+    private static byte[]? RebuildSeekHead(byte[] body, long elementId, long position, long room)
     {
         List<byte> entries = [];
         bool found = false;
-        byte[] tagsEntry = Encode(Seek, [.. Encode(SeekIdElement, [0x12, 0x54, 0xC3, 0x67]), .. Encode(SeekPosition, UnsignedBytes((ulong)position))]);
+        byte[] tagsEntry = Encode(Seek, [.. Encode(SeekIdElement, Id(elementId)), .. Encode(SeekPosition, UnsignedBytes((ulong)position))]);
         foreach (var (id, start, end) in EbmlReader.Children(body))
         {
             // A CRC-32 of the old SeekHead would no longer match: it is left out, as the Tags' own is.
@@ -283,7 +427,7 @@ public static class MatroskaTagWriter
                 {
                     if (childId == SeekIdElement) target = EbmlReader.UInt(body.AsSpan(start + s, e - s));
                 }
-                if (target == TagsElement)
+                if (target == (ulong)elementId)
                 {
                     if (!found) entries.AddRange(tagsEntry);
                     found = true;
@@ -306,7 +450,7 @@ public static class MatroskaTagWriter
     private static void CheckSegmentSize(Layout layout, long end)
     {
         if (layout.SegmentSizeKnown && (ulong)(end - layout.SegmentData) >= (1UL << (7 * layout.SegmentSizeWidth)) - 1)
-            throw new NotSupportedException("The Matroska segment size has no room for the tags.");
+            throw new NotSupportedException("The Matroska segment size has no room for the new elements.");
     }
 
     // Ends the file at `end` and makes the Segment size say so (CheckSegmentSize has passed).
@@ -322,8 +466,9 @@ public static class MatroskaTagWriter
         EbmlReader reader = new(stream, 0);
         if (reader.ReadId() != EbmlHeader) throw new NotSupportedException("This is not a Matroska file.");
         long headerSize = reader.ReadSize();
-        if (headerSize < 0) throw new InvalidDataException("The EBML header has no size.");
-        reader.Skip(headerSize);
+        if (headerSize < 0 || headerSize > 4096) throw new InvalidDataException("The EBML header has no valid size.");
+        byte[] header = reader.ReadBody(headerSize, 4096);
+        bool webM = EbmlReader.Children(header).Any(c => c.Id == DocType && header.AsSpan(c.Start, c.End - c.Start).TrimEnd((byte)0).SequenceEqual("webm"u8));
         long id;
         while ((id = reader.ReadId()) != Segment)
         {
@@ -354,7 +499,7 @@ public static class MatroskaTagWriter
             reader.Seek(bodyStart + size);
         }
         if (elements.Count(e => e.Id == SeekHead) > 1) throw new NotSupportedException("The Matroska file has several SeekHeads.");
-        return new Layout(sizeAt, sizeWidth, segmentSize >= 0, data, elements, audioUid);
+        return new Layout(sizeAt, sizeWidth, segmentSize >= 0, data, elements, audioUid, webM);
     }
 
     private static ulong AudioUid(byte[] tracks)
@@ -380,9 +525,9 @@ public static class MatroskaTagWriter
         return stream.ReadByte();
     }
 
-    private static byte[] ReadRange(Stream stream, long start, long end)
+    private static byte[] ReadRange(Stream stream, long start, long end, int limit = MaxElementBytes)
     {
-        if (end - start > MaxElementBytes) throw new InvalidDataException("A Matroska element is too large.");
+        if (end - start > limit) throw new InvalidDataException("A Matroska element is too large.");
         byte[] data = new byte[end - start];
         stream.Seek(start, SeekOrigin.Begin);
         stream.ReadExactly(data);

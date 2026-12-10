@@ -59,4 +59,47 @@ public sealed class XiphContainerMetadataTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Test]
+    public async Task StageAsync_Matroska_AddsReplacesAndRemovesCoverArt()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"aibell-mka-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string source = Path.Combine(directory, "tagged.mka");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "fixtures", "xiph-containers", "tagged_vorbis.mka"), source);
+            byte[] jpeg = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "artwork", "cover.jpg"));
+            byte[] png = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "artwork", "cover.png"));
+            Assert.That((await new AtlTrackFileDetailsReader().ReadAsync(new Uri(source))).EmbeddedArtwork, Is.Empty);
+
+            async Task<TrackFileDetails> Apply(MetadataEdit edit)
+            {
+                await using IStagedMetadataEdit staged = await new AtlMetadataEditStager().StageAsync(new Uri(source), edit);
+                File.Copy(staged.StagedFile.LocalPath, source, overwrite: true);
+                return await new AtlTrackFileDetailsReader().ReadAsync(new Uri(source));
+            }
+
+            TrackFileDetails added = await Apply(new MetadataEdit(Artwork: new ArtworkChange(ImageData: jpeg)));
+            EmbeddedArtworkInfo cover = added.EmbeddedArtwork!.Single();
+            Assert.That((cover.IsFront, cover.Kind, cover.Size), Is.EqualTo((true, "cover.jpg", jpeg.LongLength)));
+            Assert.That(added.Metadata.Title, Is.EqualTo("Tagged Title"));
+
+            TrackFileDetails replaced = await Apply(new MetadataEdit(Title: "New", Artwork: new ArtworkChange(0, cover.Hash, png)));
+            Assert.That(replaced.EmbeddedArtwork!.Select(a => (a.Kind, a.Hash)),
+                Is.EqualTo(new[] { ("cover.png", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png))) }));
+            Assert.That(replaced.Metadata.Title, Is.EqualTo("New"));
+            Assert.That(async () => await new AtlMetadataEditStager().StageAsync(new Uri(source), new MetadataEdit(Artwork: new ArtworkChange(0, cover.Hash))),
+                Throws.TypeOf<IOException>());
+
+            TrackFileDetails removed = await Apply(new MetadataEdit(Artwork: new ArtworkChange(0, replaced.EmbeddedArtwork![0].Hash)));
+            Assert.That(removed.EmbeddedArtwork, Is.Empty);
+            MediaMetadata metadata = await new AtlMediaMetadataReader().ReadAsync(new Uri(source));
+            Assert.That((metadata.Duration, metadata.SampleRate, metadata.Channels), Is.EqualTo((TimeSpan.FromSeconds(0.5), 44100, 2)));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }

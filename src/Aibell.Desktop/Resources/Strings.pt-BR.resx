@@ -383,7 +383,7 @@ O arquivo de áudio continua no disco.
   <data name="Meta.HintFile" xml:space="preserve"><value>Grava as tags alteradas e atualiza a biblioteca. Uma cópia do arquivo original é mantida. As avaliações ficam na biblioteca.</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>As alterações são salvas na sua biblioteca. As tags dos arquivos de áudio não são alteradas.</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV: somente título, artista, álbum, gênero, ano, número da faixa e comentário. Uma cópia do arquivo original é mantida.</value></data>
-  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: somente título, artista, álbum, artista do álbum, gênero, compositor, ano, número da faixa e do disco e comentário. Uma cópia do arquivo original é mantida.</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska: somente título, artista, álbum, artista do álbum, gênero, compositor, ano, número da faixa e do disco, comentário e capa (exceto em WebM). Uma cópia do arquivo original é mantida.</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>Importado</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>Palavras-chave</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>Última reprodução</value></data>

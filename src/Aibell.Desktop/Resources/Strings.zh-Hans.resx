@@ -377,7 +377,7 @@
   <data name="Meta.HintFile" xml:space="preserve"><value>写入已更改的标签并更新媒体库。会保留原始文件的备份。评分保留在媒体库中。</value></data>
   <data name="Meta.HintLibrary" xml:space="preserve"><value>更改会保存到您的媒体库。音频文件的标签保持不变。</value></data>
   <data name="Meta.HintWav" xml:space="preserve"><value>WAV：仅限标题、艺术家、专辑、流派、年份、曲目编号和注释。会保留原始文件的备份。</value></data>
-  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska：仅限标题、艺术家、专辑、专辑艺术家、流派、作曲者、年份、曲目和光盘编号以及注释。会保留原始文件的备份。</value></data>
+  <data name="Meta.HintMatroska" xml:space="preserve"><value>Matroska：仅限标题、艺术家、专辑、专辑艺术家、流派、作曲者、年份、曲目和光盘编号、注释以及封面（WebM 除外）。会保留原始文件的备份。</value></data>
   <data name="Meta.Imported" xml:space="preserve"><value>导入时间</value></data>
   <data name="Meta.Keywords" xml:space="preserve"><value>关键词</value></data>
   <data name="Meta.LastPlayed" xml:space="preserve"><value>上次播放</value></data>

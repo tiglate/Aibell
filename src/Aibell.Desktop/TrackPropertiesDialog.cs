@@ -60,7 +60,7 @@ public sealed class TrackPropertiesDialog : Window, IDisposable
         Func<CancellationToken, Task>? restore = null, Func<Window, CancellationToken, Task<bool>>? manageBackups = null, bool enableArtworkEditing = true)
     {
         string extension = Path.GetExtension(data.Track.Location.LocalPath);
-        supportsArtworkSave = enableArtworkEditing && !extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) && !TrackFileEdit.IsMatroska(extension);
+        supportsArtworkSave = enableArtworkEditing && !extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".webm", StringComparison.OrdinalIgnoreCase);
         this.data = data;
         initial = data.Metadata;
         this.save = save;

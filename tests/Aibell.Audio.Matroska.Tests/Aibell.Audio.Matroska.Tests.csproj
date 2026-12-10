@@ -37,5 +37,6 @@
     <None Include="../fixtures/generated/fixture.wav" Link="fixtures/generated/fixture.wav" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/generated/variants/pcm-*.wav" Link="fixtures/generated/variants/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/xiph-containers/*" Link="fixtures/xiph-containers/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/artwork/*" Link="fixtures/artwork/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

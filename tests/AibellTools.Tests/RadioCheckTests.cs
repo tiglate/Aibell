@@ -184,6 +184,15 @@ public sealed class RadioCheckTests
         Assert.That(result.Support, Is.EqualTo(RadioCheck.Native.Yes));
     }
 
+    [TestCase("OpusHead", "Ogg Opus", "Yes")]
+    [TestCase("\x01vorbis", "Ogg Vorbis", "Yes")]
+    [TestCase("Speex   ", "Ogg", "Unknown")]
+    public void Classify_Ogg_NamesTheCodec(string header, string format, string support)
+    {
+        byte[] head = [.. "OggS"u8, .. new byte[24], .. System.Text.Encoding.Latin1.GetBytes(header)];
+        Assert.That(RadioCheck.Classify(head, "audio/ogg"), Is.EqualTo((format, Enum.Parse<RadioCheck.Native>(support))));
+    }
+
     [Test]
     public async Task Check_EncryptedHls_IsUnsupportedEvenWhenTheAudioIsAac()
     {

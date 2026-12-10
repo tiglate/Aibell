@@ -219,7 +219,7 @@ internal static class RadioCheck
         ReadOnlySpan<byte> audio = skip > 0 && skip < head.Length ? head[skip..] : head;
         if (FindMpegAudio(audio)) return ("MP3", Native.Yes);
         if (audio.StartsWith("OggS"u8))
-            return head.IndexOf("OpusHead"u8) >= 0 ? ("Ogg Opus", Native.No) : head.IndexOf("vorbis"u8) >= 0 ? ("Ogg Vorbis", Native.Yes) : ("Ogg", Native.Unknown);
+            return head.IndexOf("OpusHead"u8) >= 0 ? ("Ogg Opus", Native.Yes) : head.IndexOf("vorbis"u8) >= 0 ? ("Ogg Vorbis", Native.Yes) : ("Ogg", Native.Unknown);
         if (audio.StartsWith("fLaC"u8)) return ("FLAC", Native.Yes);
         if (audio.StartsWith("RIFF"u8)) return ("WAV", Native.Yes);
         return ($"unrecognized ({(contentType.Length == 0 ? "no content type" : contentType)})", Native.Unknown);

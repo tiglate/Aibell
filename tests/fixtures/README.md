@@ -127,7 +127,7 @@ table, then fragments of about 100 ms) and must decode exactly like their Ogg so
 remuxed unchanged by FFmpeg into Matroska audio (`generate-matroska-codecs.sh`); the big-endian PCM files are the same WAV audio rewritten as
 `pcm_s16be` and `pcm_s24be`. The AAC streams are also remuxed into MP4 files without an edit list or iTunSMPB (`aac_stereo.m4a`, `aac_6ch.m4a`,
 `he_aac_ps.m4a`) so the MP4 decoder plays the same whole media. The ALAC files of `alac/` and the IMA and Microsoft ADPCM WAV files of `adpcm/`
-are remuxed the same way (`A_ALAC`, and `A_MS/ACM` with the WAVEFORMATEX as private data). Each `.mka` must decode exactly like its source.
+(and `gsm/tone_8k.wav`, GSM 6.10) are remuxed the same way (`A_ALAC`, and `A_MS/ACM` with the WAVEFORMATEX as private data). Each `.mka` must decode exactly like its source.
 `cover_vorbis.mka` is `xiph-containers/vorbis_stereo.mka` with `artwork/cover.jpg` and `artwork/back.png` attached as `cover.jpg` and
 `back.png` (FFmpeg's layout: the Attachments element before the clusters, with a SeekHead entry); the cover art writer must keep its audio
 and other attachments.

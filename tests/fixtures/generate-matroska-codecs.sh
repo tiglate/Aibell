@@ -35,6 +35,7 @@ remux alac/s24_stereo_96k.m4a alac_s24_stereo mka
 remux alac/s16_6ch_48k.m4a alac_6ch mka
 remux adpcm/ima_stereo_22k.wav ima_stereo mka
 remux adpcm/ms_stereo_22k.wav ms_adpcm_stereo mka
+remux gsm/tone_8k.wav gsm_mono mka
 ffmpeg -hide_banner -loglevel error -y -i "$here/generated/fixture.wav" -c:a pcm_s16be "$out/pcm_s16be_mono.mka"
 ffmpeg -hide_banner -loglevel error -y -i "$here/generated/variants/pcm-s24-stereo-48k.wav" -c:a pcm_s24be "$out/pcm_s24be_stereo.mka"
 # Cover art as attachments (the Matroska cover art convention's "cover.jpg", and another picture).

@@ -83,6 +83,7 @@ public class MatroskaCodecTests
 
     [TestCase("matroska-codecs/ima_stereo.mka", "adpcm/ima_stereo_22k.wav")]
     [TestCase("matroska-codecs/ms_adpcm_stereo.mka", "adpcm/ms_stereo_22k.wav")]
+    [TestCase("matroska-codecs/gsm_mono.mka", "gsm/tone_8k.wav")]
     public void MsAcm_PlaysTheWavAudioAndTheWholeLastBlock(string matroska, string source)
     {
         // The WAV file's fact chunk shortens the last ADPCM block to the source's length; Matroska has no such count, so the whole block plays.

@@ -1,11 +1,11 @@
-namespace Aibell.Audio.Wav;
+namespace Aibell.Audio;
 
 /// <summary>
 /// The GSM 06.10 full-rate speech decoder (RPE-LTP, ETSI EN 300 961 V8.1.1 clause 5.3, bit-exact fixed point): 8 kHz mono, 160 samples from
 /// each 260-bit frame. The frame parameters are those of table 1.1. Decoder homing (clause 4) is not done: it only matters to network test
 /// equipment, and no file holds homing frames.
 /// </summary>
-internal sealed class Gsm610Decoder
+public sealed class Gsm610Decoder
 {
     // Table 5.1 (B and MIC), table 5.2 (INVA), table 5.3b (QLB) and table 5.6 (FAC).
     private static readonly short[] B = [0, 0, 2048, -2560, 94, -1792, -341, -1144];

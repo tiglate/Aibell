@@ -22,4 +22,26 @@ for name in tone loud quiet busy; do
     ffmpeg -hide_banner -loglevel error -y -i "$work/$name.wav" -c:a libgsm_ms "$out/${name}_8k.wav"
     ffmpeg -hide_banner -loglevel error -y -i "$out/${name}_8k.wav" -f s16le -c:a pcm_s16le - | gzip -n -9 > "$out/${name}_8k.wav.s16.gz"
 done
+# The plain 33-byte packing of the same encodes: raw .gsm (busy, the seek test), AIFF-C 'GSM ' (FFmpeg cannot write it, so the frames are wrapped
+# here; numSampleFrames counts frames, as FFmpeg's reader takes it) and QuickTime 'agsm' (tone). GSM encoding is deterministic, so these frames are
+# those of the WAVE files and decode to the same references (<name>.wav.s16.gz); the tests check that, and FFmpeg's decodes of the new files too.
+ffmpeg -hide_banner -loglevel error -y -i "$work/busy.wav" -c:a libgsm -f gsm "$out/busy_8k.gsm"
+ffmpeg -hide_banner -loglevel error -y -i "$work/tone.wav" -c:a libgsm -f gsm "$work/tone.gsm"
+ffmpeg -hide_banner -loglevel error -y -i "$work/tone.gsm" -c:a copy -map_metadata -1 -fflags +bitexact "$out/tone_8k.mov"
+python3 -I - "$work/tone.gsm" "$out/tone_8k.aifc" <<'PY'
+import struct, sys
+data = open(sys.argv[1], 'rb').read()
+frames = len(data) // 33
+data = data[:frames * 33]
+name = b'\x0eGSM 6.10 (ETSI)'
+rate = struct.pack('>HQ', 16383 + 12, 8000 << (63 - 12))  # 8000 as an 80-bit extended float
+comm = struct.pack('>hIh', 1, frames, 16) + rate + b'GSM ' + name + (b'\x00' if len(name) % 2 else b'')
+ssnd = struct.pack('>II', 0, 0) + data
+chunks = b'FVER' + struct.pack('>II', 4, 0xA2805140) + b'COMM' + struct.pack('>I', len(comm)) + comm + b'SSND' + struct.pack('>I', len(ssnd)) + ssnd
+open(sys.argv[2], 'wb').write(b'FORM' + struct.pack('>I', 4 + len(chunks)) + b'AIFC' + chunks)
+PY
+for file in busy_8k.gsm tone_8k.mov tone_8k.aifc; do
+    ffmpeg -hide_banner -loglevel error -y -i "$out/$file" -f s16le -c:a pcm_s16le - | cmp -s - <(gzip -dc "$out/${file%.*}.wav.s16.gz") \
+        || { echo "$file does not decode like its WAVE twin in FFmpeg" >&2; exit 1; }
+done
 echo "Generated GSM fixtures in $out"

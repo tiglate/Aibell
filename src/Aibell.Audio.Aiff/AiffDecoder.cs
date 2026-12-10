@@ -6,8 +6,8 @@ namespace Aibell.Audio.Aiff;
 
 /// <summary>
 /// AIFF and AIFF-C reader: big-endian and little-endian (sowt) signed integer PCM (8 to 32 bits), unsigned 8-bit PCM (raw),
-/// IEEE float (32 and 64 bits), A-law and mu-law, and Apple's IMA 4:1 ADPCM (ima4). Works on forward-only streams (an unknown data size runs
-/// to the end of the stream) and seeks exactly when the stream can seek. Format reference: Apple Computer's Audio Interchange File Format
+/// IEEE float (32 and 64 bits), A-law and mu-law, Apple's IMA 4:1 ADPCM (ima4) and GSM 06.10 ('GSM ', see <see cref="Gsm610BlockCodec"/>). Works on
+/// forward-only streams (an unknown data size runs to the end of the stream) and seeks exactly when the stream can seek (GSM after a pre-roll). Format reference: Apple Computer's Audio Interchange File Format
 /// (AIFF) v1.3, AIFF-C (1991), Apple's Sound Manager documentation (ima4), the IMA ADPCM recommended practice and ITU-T G.711.
 /// </summary>
 public sealed class AiffDecoder : IAudioDecoder
@@ -29,6 +29,7 @@ public sealed class AiffDecoder : IAudioDecoder
     private const uint TagMuLaw = 0x756C6177;
     private const uint TagMuLawUpper = 0x554C4157;
     private const uint TagIma4 = 0x696D6134;
+    private const uint TagGsm = 0x47534D20;
 
     private readonly Stream stream;
     private readonly int blockAlign;
@@ -179,8 +180,8 @@ public sealed class AiffDecoder : IAudioDecoder
         if (TotalFrames >= 0 && frame > TotalFrames) frame = TotalFrames;
         if (codec is not null)
         {
-            // Packets decode on their own: start at the packet holding the frame and drop the frames before it.
-            long block = frame / codec.FramesPerBlock;
+            // Start at the packet holding the frame (or the codec's pre-roll before it: GSM's state carries over) and drop the frames before it.
+            long block = Math.Max(0, frame / codec.FramesPerBlock - codec.PreRollBlocks);
             stream.Seek(dataStart + block * blockAlign, SeekOrigin.Begin);
             dataRemaining = sizeKnown ? Math.Max(0, dataLength - block * blockAlign) : long.MaxValue;
             rawLength = rawOffset = 0;
@@ -254,6 +255,15 @@ public sealed class AiffDecoder : IAudioDecoder
             if (known && numSampleFrames is > 0 and < UnknownSize) length = Math.Min(length, (long)numSampleFrames * packet);
             if (known && StreamLength.TryGet(stream, out long remaining)) length = Math.Clamp(length, 0, remaining - dataStart);
             return new AiffDecoder(stream, sampleRate, channels, packet, default, dataStart, length, known, new Ima4Codec(channels));
+        }
+        if (compression == TagGsm)
+        {
+            // GSM 06.10 in the plain 33-byte packing, one frame of 160 samples per block; numSampleFrames counts the frames, as it counts ima4 packets.
+            if (channels != 1) throw new NotSupportedException("Only mono GSM 06.10 is supported.");
+            long length = ssndPayloadLength;
+            if (known && numSampleFrames is > 0 and < UnknownSize) length = Math.Min(length, (long)numSampleFrames * Gsm610Frames.StandardBytes);
+            if (known && StreamLength.TryGet(stream, out long remaining)) length = Math.Clamp(length, 0, remaining - dataStart);
+            return new AiffDecoder(stream, sampleRate, 1, Gsm610Frames.StandardBytes, default, dataStart, length, known, new Gsm610BlockCodec());
         }
         int bytes = (bits + 7) / 8;
         SampleKind kind;

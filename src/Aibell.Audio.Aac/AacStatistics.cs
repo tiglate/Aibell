@@ -46,6 +46,9 @@ public sealed class AacStatistics
     /// <summary>SBR fills staged with an owner that may carry SBR (SCE, CPE or independent CCE).</summary>
     public long SbrFillsAssociated { get; internal set; }
 
+    /// <summary>Independently switched coupling channels run through SBR of their own and mixed in at the output rate (plan D9), per block.</summary>
+    public long SbrCceElements { get; internal set; }
+
     /// <summary>SBR fills whose payload was parsed and accepted (from S4).</summary>
     public long SbrFillsAccepted { get; internal set; }
 

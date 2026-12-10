@@ -46,6 +46,12 @@ internal sealed class SbrProcessor
     private readonly float[] synthesised = new float[MaxSynthesisBands];
     private readonly SbrElement?[] elements = new SbrElement?[ElementSlots];
 
+    // Independently switched coupling channels (plan D9): each has its own analysis, HF and synthesis, created on first use.
+    private readonly CouplingPath?[] couplingPaths = new CouplingPath?[ElementSlots - FirstCouplingSlot];
+
+    /// <summary>The element slot of the first coupling channel element.</summary>
+    public const int FirstCouplingSlot = 8;
+
     // PS (8.6.4): the mono X matrix band-major with the hybrid look-ahead, and the left/right matrices it renders; null without PS.
     private readonly PsStereo? stereo;
 
@@ -299,6 +305,62 @@ internal sealed class SbrProcessor
         }
     }
 
+    /// <summary>
+    /// Runs the core time signal of the independently switched coupling channel <paramref name="coupling"/> (its order in the block) through its
+    /// own analysis, HF (when its element, slot 8 + <paramref name="coupling"/>, accepted data this block; else the fallback path, Errata D7)
+    /// and synthesis, like an SCE (plan D9). Call <see cref="AddCoupling"/> afterwards to mix the result into its targets.
+    /// </summary>
+    public void ProcessCoupling(int coupling, float[] core, ref SbrHfReport report)
+    {
+        CouplingPath path = couplingPaths[coupling] ??= new CouplingPath(Format.OutputFrameLength, Downsampled);
+        int history = SbrConstants.HfGenerationOffset * AnalysisBands;
+        float[] re = path.LowRe, im = path.LowIm;
+        Array.Copy(re, Slots * AnalysisBands, re, 0, history);
+        Array.Copy(im, Slots * AnalysisBands, im, 0, history);
+        for (int l = 0; l < Slots; l++)
+        {
+            for (int i = 0; i < Slots; i++) scaled[i] = core[l * Slots + i] * InputScale;
+            int at = history + l * AnalysisBands;
+            path.Analysis.Process(scaled, re.AsSpan(at, AnalysisBands), im.AsSpan(at, AnalysisBands));
+        }
+        SbrElement? element = elements[FirstCouplingSlot + coupling];
+        if (element is { Accepted: true, HeaderSeen: true, ChannelCount: 1 })
+        {
+            path.Hf.Run(re, im, element.Tables, element.Header, element.Channels[0], element.PendingReset, ref report);
+            element.PendingReset = false;
+        }
+        else path.Hf.Fallback();
+        int bands = synthesisBands;
+        for (int l = 0; l < Slots; l++)
+        {
+            path.Hf.Compose(l, re, im, xRe, xIm);
+            if (path.Synthesis64 is not null) path.Synthesis64.Process(xRe, xIm, synthesised);
+            else path.Synthesis32!.Process(xRe, xIm, synthesised);
+            Span<float> destination = path.Output.AsSpan(l * bands, bands);
+            for (int i = 0; i < bands; i++) destination[i] = synthesised[i] * OutputScale;
+        }
+        if (AllFinite(path.Output)) return;
+        path.Reset();
+        element?.InvalidateRows();
+        report.NanFlushes++;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="factor"/> × the last <see cref="ProcessCoupling"/> output of <paramref name="coupling"/> to every output channel
+    /// that core channel <paramref name="coreChannel"/> feeds: one, or both of a dual mono or PS output (P27). "The time domain mix of an
+    /// independently switched CCE is done after SBR decoding" (4.5.2.8.2.2).
+    /// </summary>
+    public void AddCoupling(int coupling, int coreChannel, float factor)
+    {
+        float[] contribution = couplingPaths[coupling]!.Output;
+        for (int oc = 0; oc < outputChannels; oc++)
+        {
+            if (sourceOf[oc] != coreChannel) continue;
+            float[] destination = outputs[oc];
+            for (int n = 0; n < destination.Length; n++) destination[n] += factor * contribution[n];
+        }
+    }
+
     /// <summary>Core channel <paramref name="channel"/>'s X_Low buffer (40 slots × 32 bands, real part), for tests.</summary>
     internal float[] LowRe(int channel) => lowRe[channel];
 
@@ -318,6 +380,7 @@ internal sealed class SbrProcessor
             synthesis32?[c].Reset();
             Array.Clear(outputs[c]);
         }
+        foreach (CouplingPath? path in couplingPaths) path?.Reset();
         Ps?.Reset();
         stereo?.Reset();
         stereoRan = false;
@@ -340,6 +403,7 @@ internal sealed class SbrProcessor
             if (element is not null && element.InvalidateRows()) cleared++;
         }
         foreach (SbrHfChannel channel in hf) channel.InvalidateHistory();
+        foreach (CouplingPath? path in couplingPaths) path?.Hf.InvalidateHistory();
         return cleared;
     }
 
@@ -356,7 +420,8 @@ internal sealed class SbrProcessor
         if (!changed) return false;
         element.HeaderSeen = false;
         element.InvalidateRows();
-        for (int c = slot; c < Math.Min(slot + 2, coreChannels); c++) hf[c].Reset();
+        if (slot >= FirstCouplingSlot) couplingPaths[slot - FirstCouplingSlot]?.Hf.Reset();
+        else for (int c = slot; c < Math.Min(slot + 2, coreChannels); c++) hf[c].Reset();
         return true;
     }
 
@@ -384,6 +449,36 @@ internal sealed class SbrProcessor
     public void Silence()
     {
         foreach (float[] output in outputs) Array.Clear(output);
+    }
+
+    // One independently switched coupling channel's own SBR path (plan D9): about 145 KB, like a channel.
+    private sealed class CouplingPath
+    {
+        public readonly QmfAnalysis32 Analysis = new();
+        public readonly SbrHfChannel Hf = new();
+        public readonly float[] LowRe = new float[LowSlots * AnalysisBands];
+        public readonly float[] LowIm = new float[LowSlots * AnalysisBands];
+        public readonly QmfSynthesis64? Synthesis64;
+        public readonly QmfSynthesis32? Synthesis32;
+        public readonly float[] Output;
+
+        public CouplingPath(int frameLength, bool downsampled)
+        {
+            if (downsampled) Synthesis32 = new QmfSynthesis32();
+            else Synthesis64 = new QmfSynthesis64();
+            Output = new float[frameLength];
+        }
+
+        public void Reset()
+        {
+            Analysis.Reset();
+            Hf.Reset();
+            Array.Clear(LowRe);
+            Array.Clear(LowIm);
+            Synthesis64?.Reset();
+            Synthesis32?.Reset();
+            Array.Clear(Output);
+        }
     }
 }
 

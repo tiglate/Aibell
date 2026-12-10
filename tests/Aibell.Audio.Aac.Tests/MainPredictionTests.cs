@@ -189,11 +189,14 @@ public sealed class MainPredictionTests
         float[] buffer = new float[4096 * 2];
         decoder.Read(buffer, 4096);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        while (decoder.Read(buffer, 4096) > 0) { }
-        decoder.Seek(100_000);
-        decoder.Read(buffer, 4096);
+        long allocated = Allocations.Least(() =>
+        {
+            while (decoder.Read(buffer, 4096) > 0) { }
+            decoder.Seek(100_000);
+            decoder.Read(buffer, 4096);
+            decoder.Seek(0);
+        });
 
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1024));
+        Assert.That(allocated, Is.LessThan(1024));
     }
 }

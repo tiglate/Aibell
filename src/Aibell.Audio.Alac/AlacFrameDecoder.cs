@@ -72,6 +72,24 @@ public sealed class AlacFrameDecoder
     public AlacConfig Config { get; }
 
     /// <summary>
+    /// The frames a packet holds without decoding it: <paramref name="frameLength"/>, unless its first channel element declares a partial frame
+    /// (the last packet of a stream, usually), whose length it then returns.
+    /// </summary>
+    public static int PacketFrames(ReadOnlySpan<byte> packet, int frameLength)
+    {
+        // Element tag (3 bits), instance (4), unused (12), then the flags (4): the top one says a 32-bit frame count follows.
+        if (packet.Length < 7) return frameLength;
+        ulong head = 0;
+        for (int i = 0; i < 7; i++) head = head << 8 | packet[i];
+        head <<= 8;
+        int tag = (int)(head >> 61);
+        if (tag is not (ElementSingle or ElementPair or ElementLfe)) return frameLength;
+        if ((head >> 41 & 8) == 0) return frameLength;
+        long frames = (long)(head >> 9 & 0xFFFF_FFFF);
+        return frames >= 1 && frames <= frameLength ? (int)frames : frameLength;
+    }
+
+    /// <summary>
     /// Decodes one packet into <paramref name="output"/>, which must hold <c>FrameLength * Channels</c> floats, and returns the number of
     /// frames written. Throws <see cref="InvalidDataException"/> for a damaged packet.
     /// </summary>

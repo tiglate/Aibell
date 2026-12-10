@@ -85,7 +85,8 @@ table, then fragments of about 100 ms) and must decode exactly like their Ogg so
 `matroska-codecs/` holds AAC, FLAC, MPEG audio and PCM fixtures from `aac-mp4/`, `aac-he/`, `flac/`, `mp3/`, `mp3-layer2/` and `generated/`
 remuxed unchanged by FFmpeg into Matroska audio (`generate-matroska-codecs.sh`); the big-endian PCM files are the same WAV audio rewritten as
 `pcm_s16be` and `pcm_s24be`. The AAC streams are also remuxed into MP4 files without an edit list or iTunSMPB (`aac_stereo.m4a`, `aac_6ch.m4a`,
-`he_aac_ps.m4a`) so the MP4 decoder plays the same whole media. Each `.mka` must decode exactly like its source.
+`he_aac_ps.m4a`) so the MP4 decoder plays the same whole media. The ALAC files of `alac/` and the IMA and Microsoft ADPCM WAV files of `adpcm/`
+are remuxed the same way (`A_ALAC`, and `A_MS/ACM` with the WAVEFORMATEX as private data). Each `.mka` must decode exactly like its source.
 
 `alac-apple/a16_stereo_switch.m4a` and `a16_stereo_switch_frag.m4a` join `a16_stereo_frame1000.m4a` and `a16_stereo_frame16384.m4a` into one
 track with two sample entries (`alac-splice.py`, run by `generate-alac-apple.sh`): the second half's chunk, or its movie fragment's `tfhd`, names

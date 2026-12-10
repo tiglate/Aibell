@@ -61,9 +61,19 @@ public sealed class TtaDecoder : IAudioDecoder
     public static bool Sniff(ReadOnlySpan<byte> head) => TtaHeader.Sniff(head);
 
     /// <summary>
-    /// Opens a TTA1 file (seekable, positioned at its start or at an ID3v2 tag before it). A password-protected file needs its
-    /// <paramref name="password"/>: without one it throws <see cref="NotSupportedException"/>. Throws <see cref="InvalidDataException"/> when the
-    /// file is damaged.
+    /// Opens a TTA1 file (seekable, positioned at its start or at an ID3v2 tag before it). Throws <see cref="InvalidDataException"/> when the file
+    /// is damaged.
+    /// <para>
+    /// A password-protected file needs its <paramref name="password"/>; without one this throws <see cref="AudioPasswordException"/>. The frame CRCs
+    /// cover the coded bytes, so they cannot tell a wrong password. Instead the first frame is decoded: a wrong seed makes the filters diverge
+    /// (clause 5.2) and the samples leave the stream's bit depth, and then this throws <see cref="AudioPasswordException"/> with
+    /// <see cref="AudioPasswordException.WrongPassword"/> set. On test streams of a second or more no wrong password passed this check. A very short
+    /// first frame (the spec's 64-sample vector) lets about one wrong password in five through, which then plays as noise.
+    /// </para>
+    /// <para>
+    /// The key is first the spec's Table 7 normalization of the password. For a password with non-ASCII characters, the raw UTF-8 bytes are tried
+    /// next: FFmpeg, tested as a black box, derives the key from them, so files it protects play too.
+    /// </para>
     /// </summary>
     public static TtaDecoder Open(Stream stream, string? password = null)
     {
@@ -84,12 +94,7 @@ public sealed class TtaDecoder : IAudioDecoder
             stream.ReadExactly(head[10..]);
         }
         TtaHeader header = TtaHeader.Parse(head);
-        int[]? seed = null;
-        if (header.Format == 2)
-        {
-            if (password is null) throw new NotSupportedException("This TTA file is password-protected.");
-            seed = TtaChecksums.SeedWeights(password);
-        }
+        if (header.Format == 2 && password is null) throw new AudioPasswordException(false);
         if ((long)header.FrameLength * header.Channels > MaxFrameValues) throw new NotSupportedException("The TTA frames are too long to play.");
 
         // Clause 4.4: the frame sizes, then their CRC; a bad table leaves the file playable from the start.
@@ -116,7 +121,34 @@ public sealed class TtaDecoder : IAudioDecoder
             // Without frame sizes, a frame is read until its decoding ends; start with about the size of its PCM.
             maxFrameBytes = header.FrameLength * header.Channels * ((header.BitsPerSample + 7) / 8) + 1024;
         }
-        return new TtaDecoder(stream, header, seed, positions, firstFrame, maxFrameBytes);
+        if (header.Format != 2) return new TtaDecoder(stream, header, null, positions, firstFrame, maxFrameBytes);
+        foreach (int[] seed in TtaChecksums.SeedCandidates(password!))
+        {
+            TtaDecoder decoder = new(stream, header, seed, positions, firstFrame, maxFrameBytes);
+            if (decoder.FirstFrameFits()) return decoder;
+        }
+        throw new AudioPasswordException(true);
+    }
+
+    // Decodes the first frame and checks every sample is within the stream's bit depth, then goes back to the start.
+    private bool FirstFrameFits()
+    {
+        if (header.FrameCount == 0 || !DecodeNextFrame()) return true;
+        int limit = 1 << (header.BitsPerSample - 1);
+        bool fits = true;
+        foreach (int sample in samples.AsSpan(0, frameSamples * header.Channels))
+        {
+            if (sample < -limit || sample >= limit)
+            {
+                fits = false;
+                break;
+            }
+        }
+        current = 0;
+        nextFramePosition = firstFrame;
+        frameSamples = consumedSamples = 0;
+        DamagedFrames = 0;
+        return fits;
     }
 
     public int Read(Span<float> destination, int frames)

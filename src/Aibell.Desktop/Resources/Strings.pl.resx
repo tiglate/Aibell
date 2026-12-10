@@ -145,6 +145,12 @@ Plik audio pozostaje na dysku.
   <data name="Common.OperationCancelled" xml:space="preserve"><value>Operacja anulowana.</value></data>
   <data name="Common.OperationFailed" xml:space="preserve"><value>Operacja nie powiodła się: {0}</value></data>
   <data name="Common.Unknown" xml:space="preserve"><value>Nieznane</value></data>
+  <data name="AudioPassword.Title" xml:space="preserve"><value>Plik chroniony hasłem</value></data>
+  <data name="AudioPassword.Prompt" xml:space="preserve"><value>Plik „{0}” jest chroniony hasłem. Wpisz hasło, aby go odtworzyć.</value></data>
+  <data name="AudioPassword.Label" xml:space="preserve"><value>Hasło</value></data>
+  <data name="AudioPassword.Wrong" xml:space="preserve"><value>To hasło nie odtwarza tego pliku. Spróbuj ponownie.</value></data>
+  <data name="AudioPassword.Note" xml:space="preserve"><value>Hasło jest przechowywane do zamknięcia Aibell i nigdy nie jest zapisywane.</value></data>
+  <data name="AudioPassword.Play" xml:space="preserve"><value>Odtwórz</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>Anuluj</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>Zamknij {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>Utwórz</value></data>

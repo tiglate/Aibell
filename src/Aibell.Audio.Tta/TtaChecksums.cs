@@ -29,9 +29,20 @@ internal static class TtaChecksums
     }
 
     /// <summary>The filter seed weights d[0..7] of a password (clause 5.2): its digest's bytes, least significant first, as signed 8-bit values.</summary>
-    public static int[] SeedWeights(string password)
+    public static int[] SeedWeights(string password) => SeedWeights(NormalizePassword(password));
+
+    /// <summary>
+    /// The seeds to try for a password: its Table 7 key, then (when it has non-ASCII characters, where the two differ) its raw UTF-8 bytes, which
+    /// FFmpeg uses.
+    /// </summary>
+    public static IEnumerable<int[]> SeedCandidates(string password)
     {
-        byte[] key = NormalizePassword(password);
+        yield return SeedWeights(password);
+        if (!System.Text.Ascii.IsValid(password)) yield return SeedWeights(System.Text.Encoding.UTF8.GetBytes(password));
+    }
+
+    public static int[] SeedWeights(byte[] key)
+    {
         ulong digest = Crc64(key);
         int[] weights = new int[8];
         for (int j = 0; j < 8; j++) weights[j] = (sbyte)(byte)(digest >> (8 * j));

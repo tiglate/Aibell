@@ -88,7 +88,7 @@ internal static partial class OracleHarness
         return new Pcm(0, 2, MemoryMarshal.Cast<byte, float>(output.ToArray()).ToArray());
     }
 
-    [GeneratedRegex(@"Output #0.*?Audio: pcm_f32le[^,]*, (\d+) Hz, (mono|stereo|(\d+) channels)", RegexOptions.Singleline)]
+    [GeneratedRegex(@"Output #0.*?Audio: pcm_f32le[^,]*, (\d+) Hz, (mono|stereo|(\d+) channels|(\d)\.(\d))", RegexOptions.Singleline)]
     private static partial Regex OutputFormat();
 
     /// <summary>Decodes <paramref name="path"/> with ffmpeg's decoder <paramref name="codec"/> (no resampling, no remixing) to float PCM.</summary>
@@ -110,7 +110,14 @@ internal static partial class OracleHarness
         Match format = OutputFormat().Match(errors.Result);
         if (!format.Success) throw new InvalidOperationException("ffmpeg did not report its output format.");
         int rate = int.Parse(format.Groups[1].Value, CultureInfo.InvariantCulture);
-        int channels = format.Groups[2].Value switch { "mono" => 1, "stereo" => 2, _ => int.Parse(format.Groups[3].Value, CultureInfo.InvariantCulture) };
+        // A named layout such as 3.0 or 5.1 counts its full-range and LFE channels.
+        int channels = format.Groups[2].Value switch
+        {
+            "mono" => 1,
+            "stereo" => 2,
+            _ when format.Groups[3].Success => int.Parse(format.Groups[3].Value, CultureInfo.InvariantCulture),
+            _ => int.Parse(format.Groups[4].Value, CultureInfo.InvariantCulture) + int.Parse(format.Groups[5].Value, CultureInfo.InvariantCulture)
+        };
         float[] samples = MemoryMarshal.Cast<byte, float>(output.ToArray()).ToArray();
         return new Pcm(rate, channels, samples);
     }

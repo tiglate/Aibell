@@ -38,16 +38,19 @@ public sealed class MiniaudioPlaybackEngine : IPlaybackEngine, IPlaybackRateCont
     /// <param name="managedCodecs">Use the managed (C#) decoders where they exist, falling back to miniaudio's for the rest.</param>
     /// <param name="soundFontPath">A SoundFont 2 file the user chose for MIDI playback, or null for the built-in instruments.</param>
     /// <param name="drives">Where audio CD tables of contents come from; without it the built-in player does not play discs.</param>
-    public MiniaudioPlaybackEngine(HttpClient? http = null, bool managedCodecs = false, string? soundFontPath = null, IOpticalDriveService? drives = null) : this(http, Environment.GetEnvironmentVariable("AIBELL_AUDIO_NULL") == "1", managedCodecs, soundFontPath, drives)
+    /// <param name="passwordPrompt">Asks for the password of a protected file; without it such files are refused.</param>
+    public MiniaudioPlaybackEngine(HttpClient? http = null, bool managedCodecs = false, string? soundFontPath = null, IOpticalDriveService? drives = null,
+        AudioPasswordPrompt? passwordPrompt = null) : this(http, Environment.GetEnvironmentVariable("AIBELL_AUDIO_NULL") == "1", managedCodecs, soundFontPath, drives, passwordPrompt)
     {
     }
 
     // Tests run on machines without sound hardware, so they use miniaudio's silent backend.
-    internal MiniaudioPlaybackEngine(HttpClient? http, bool useNullBackend, bool managedCodecs = false, string? soundFontPath = null, IOpticalDriveService? drives = null)
+    internal MiniaudioPlaybackEngine(HttpClient? http, bool useNullBackend, bool managedCodecs = false, string? soundFontPath = null, IOpticalDriveService? drives = null,
+        AudioPasswordPrompt? passwordPrompt = null)
     {
         // The managed decoders live in Aibell.Playback.Core; miniaudio's own decoders are the last resort and stay here, behind the native library.
         sources = new AudioSourceFactory(http, managedCodecs: managedCodecs, soundFontPath: soundFontPath, drives: drives,
-            nativeDecoderFallback: (stream, sampleRate) => NativeDecoderSource.TryOpen(stream, sampleRate, out _));
+            nativeDecoderFallback: (stream, sampleRate) => NativeDecoderSource.TryOpen(stream, sampleRate, out _), passwordPrompt: passwordPrompt);
         this.useNullBackend = useNullBackend;
         positionTimer = new Timer(_ => Guarded(PublishPosition, "updating the playback position"), null, Timeout.Infinite, Timeout.Infinite);
     }

@@ -233,4 +233,16 @@ public class WavDecoderTests
         // A minute of audio: the bound is 1 % of real time, far above what the decoder needs.
         Assert.That(watch.Elapsed.TotalSeconds, Is.LessThan(0.6));
     }
+
+    [TestCase(0x107u, 0x107)]
+    [TestCase(0x33u, 0x33)]
+    [TestCase(3u, 0)]
+    [TestCase(0x40000u, 0)]
+    public void Extensible_ReportsItsChannelMask_WhenItNamesEveryChannel(uint mask, int expected)
+    {
+        // Four channels: FL FR FC BC (0x107) or quad (0x33) are kept; a mask of two speakers, or only of bits past the top speakers, says nothing.
+        byte[] file = WavBuilder.Build(1, 4, 48000, 16, new byte[64], extensible: true, channelMask: mask);
+        using WavDecoder decoder = WavDecoder.Open(new MemoryStream(file));
+        Assert.That(decoder.ChannelMask, Is.EqualTo(expected));
+    }
 }

@@ -19,6 +19,8 @@ internal sealed class TrimmedDecoder : IAudioDecoder
 
     public int Channels => inner.Channels;
 
+    public int ChannelMask => inner.ChannelMask;
+
     public long TotalFrames { get; }
 
     public int Read(Span<float> destination, int frames)

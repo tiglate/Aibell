@@ -40,6 +40,58 @@ public sealed class ManagedPcmSourceTests
         if (!tiny) Assert.That(source.Seek(60_000), Is.True);
     }
 
+    [TestCase("gsm/busy_8k.gsm")]
+    [TestCase("gsm/tone_8k.aifc")]
+    public async Task Factory_PlaysGsmWithTheManagedDecoder_OnTheDefaultEngine(string file)
+    {
+        // Raw .gsm has no header (the extension decides); AIFF-C GSM goes the AIFF way. Nothing else plays either.
+        using HttpClient client = new();
+        using IPcmSource source = await new AudioSourceFactory(client).OpenAsync(new Uri(Fixture(file)), 44100, CancellationToken.None);
+        Assert.That(source, Is.InstanceOf<ManagedPcmSource>());
+        float[] buffer = new float[2 * 4410];
+        Assert.That(source.Read(buffer, 4410), Is.EqualTo(4410));
+        Assert.That(buffer.Max(Math.Abs), Is.GreaterThan(0.01f));
+        Assert.That(source.Seek(44100), Is.True);
+    }
+
+    [Test]
+    public async Task Factory_RefusesAGsmFileThatIsNotGsm()
+    {
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "not-gsm.gsm");
+        await File.WriteAllBytesAsync(path, new byte[1000]);
+        using HttpClient client = new();
+        await Assert.ThatAsync(async () => await new AudioSourceFactory(client).OpenAsync(new Uri(path), 44100, CancellationToken.None), Throws.TypeOf<NotSupportedException>());
+    }
+
+    [Test]
+    public async Task Factory_FoldsAacConfiguration4_WithTheCentreInTheMiddle()
+    {
+        // FL FR FC BC at 300, 600, 900 and 1200 Hz (AAC channel configuration 4). Without its channel mask the mixer would take the four channels as
+        // quad and play the centre on the left only.
+        using HttpClient client = new();
+        using IPcmSource source = await new AudioSourceFactory(client, managedCodecs: true).OpenAsync(new Uri(Fixture("aac-pce/config_40.m4a")), 48000, CancellationToken.None);
+        Assert.That(source, Is.InstanceOf<ManagedPcmSource>());
+        float[] buffer = new float[2 * 16384];
+        Assert.That(source.Read(buffer, 16384), Is.EqualTo(16384));
+        double Power(int channel, int tone)
+        {
+            double re = 0, im = 0;
+            for (int n = 4096; n < 16384; n++)
+            {
+                double phase = 2 * Math.PI * tone * n / 48000.0;
+                re += buffer[2 * n + channel] * Math.Cos(phase);
+                im += buffer[2 * n + channel] * Math.Sin(phase);
+            }
+            return re * re + im * im;
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(Power(0, 900) / Power(1, 900), Is.EqualTo(1).Within(0.05), "centre");
+            Assert.That(Power(0, 1200) / Power(1, 1200), Is.EqualTo(1).Within(0.05), "back centre");
+            Assert.That(Power(1, 300), Is.LessThan(Power(0, 300) * 1e-3), "front left");
+        });
+    }
+
     [Test]
     public async Task Factory_PlaysWmaWithTheManagedDecoder()
     {

@@ -24,10 +24,16 @@
     <None Include="../fixtures/generated/fixture.*" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac-synthetic/*" Link="fixtures/aac-synthetic/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac/*" Link="fixtures/aac/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/aac-main/*.aac" Link="fixtures/aac-main/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/aac-ltp/*.aac" Link="fixtures/aac-ltp/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac-mp4/*" Link="fixtures/aac-mp4/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/aac-pce/config_40.m4a" Link="fixtures/aac-pce/config_40.m4a" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/tta/*.tta" Link="fixtures/tta/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/gsm/tone_8k.*" Link="fixtures/gsm/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/gsm/busy_8k.gsm" Link="fixtures/gsm/busy_8k.gsm" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/xiph-containers/*" Link="fixtures/xiph-containers/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac-he-synthetic/*" Link="fixtures/aac-he-synthetic/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/aac-pce/quad_side.aac" Link="fixtures/aac-pce/quad_side.aac" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Aibell.Audio.Aac.Tests/TestMpegTs.cs" Link="TestMpegTs.cs" />
     <Compile Include="../Aibell.Audio.Aiff.Tests/AiffBuilder.cs" Link="AiffBuilder.cs" />
     <Compile Include="../Aibell.Audio.Midi.Tests/SoundFontBuilder.cs" Link="SoundFontBuilder.cs" />

@@ -4,7 +4,8 @@ namespace Aibell.Audio.Wav.Tests;
 
 internal static class WavBuilder
 {
-    public static byte[] Build(ushort tag, int channels, int rate, int bits, byte[] data, bool extensible = false, bool rf64 = false, uint? dataSize = null, byte[]? extraChunk = null)
+    public static byte[] Build(ushort tag, int channels, int rate, int bits, byte[] data, bool extensible = false, bool rf64 = false, uint? dataSize = null, byte[]? extraChunk = null,
+        uint channelMask = 3)
     {
         using MemoryStream output = new();
         using BinaryWriter w = new(output);
@@ -32,7 +33,7 @@ internal static class WavBuilder
         {
             w.Write((ushort)22);
             w.Write((ushort)bits);
-            w.Write(3u);
+            w.Write(channelMask);
             w.Write(tag);
             w.Write(new byte[] { 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71 });
         }

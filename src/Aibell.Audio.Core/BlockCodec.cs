@@ -11,6 +11,7 @@ public abstract class BlockCodec
     private int frames;
     private int offset;
     private long pendingSkip;
+    private long nextBlock;
 
     protected BlockCodec(int channels, int framesPerBlock)
     {
@@ -41,12 +42,29 @@ public abstract class BlockCodec
     /// <summary>Decodes one block into interleaved 16-bit samples (room for FramesIn(block.Length) frames) and returns the frame count.</summary>
     protected abstract int Decode(ReadOnlySpan<byte> block, Span<short> output);
 
-    /// <summary>Drops the current block; the next <paramref name="skipFrames"/> decoded frames are discarded (a seek into a block).</summary>
-    public void Reset(long skipFrames = 0)
+    /// <summary>
+    /// Sets up a seek to <paramref name="frame"/> and returns the block the container reads from next: the target's block, or the codec's start
+    /// before it (<see cref="StartBlock"/>). The frames before the target are dropped as they decode.
+    /// </summary>
+    public long Seek(long frame)
     {
         frames = offset = 0;
-        pendingSkip = skipFrames;
         OnReset();
+        long block = Math.Clamp(StartBlock(frame / FramesPerBlock), 0, frame / FramesPerBlock);
+        pendingSkip = frame - block * FramesPerBlock;
+        nextBlock = block;
+        return block;
+    }
+
+    /// <summary>
+    /// The block a seek to block <paramref name="targetBlock"/> starts decoding at, after the codec's state was reset: by default the codec's
+    /// pre-roll before it. A codec that can restore a saved state there sets it up here.
+    /// </summary>
+    protected virtual long StartBlock(long targetBlock) => targetBlock - PreRollBlocks;
+
+    /// <summary>Called before block <paramref name="block"/> (counted from the start of the data) decodes.</summary>
+    protected virtual void BeforeBlock(long block)
+    {
     }
 
     /// <summary>Forgets state carried from one block to the next (the next block is not the one after the last).</summary>
@@ -57,6 +75,7 @@ public abstract class BlockCodec
     /// <summary>Decodes <paramref name="block"/>; false when it holds no frames (the data ended inside a block header).</summary>
     public bool Load(ReadOnlySpan<byte> block)
     {
+        BeforeBlock(nextBlock++);
         frames = Decode(block, pcm);
         offset = 0;
         if (frames == 0) return false;

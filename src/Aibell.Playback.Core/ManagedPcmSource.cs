@@ -26,7 +26,7 @@ internal sealed class ManagedPcmSource : IPcmSource
 
     private readonly IAudioDecoder decoder;
     private readonly int outputRate;
-    private readonly ChannelMixer mixer;
+    private ChannelMixer mixer;
     private readonly StereoResampler resampler;
     private readonly float[] native;
     private readonly float[] stereo = new float[BlockFrames * 2];
@@ -37,7 +37,7 @@ internal sealed class ManagedPcmSource : IPcmSource
     {
         this.decoder = decoder;
         this.outputRate = (int)outputRate;
-        mixer = new ChannelMixer(decoder.Channels);
+        mixer = new ChannelMixer(decoder.Channels, decoder.ChannelMask);
         resampler = new StereoResampler(decoder.SampleRate, this.outputRate, BlockFrames);
         native = new float[BlockFrames * decoder.Channels];
     }
@@ -48,9 +48,10 @@ internal sealed class ManagedPcmSource : IPcmSource
     /// <summary>
     /// Opens the managed decoder for the container at the start of <paramref name="stream"/>, which it then owns. Returns null (leaving the
     /// stream open, rewound to where it was) when the format is not one the managed decoders handle or the decoder refuses the file; the caller then
-    /// tries another decoder.
+    /// tries another decoder. A password-protected file opens with its <paramref name="password"/>; without it (or with a wrong one) this throws
+    /// <see cref="AudioPasswordException"/>, leaving the stream open but moved.
     /// </summary>
-    public static ManagedPcmSource? TryOpen(Stream stream, uint outputRate, SoundFont? soundFont = null)
+    public static ManagedPcmSource? TryOpen(Stream stream, uint outputRate, SoundFont? soundFont = null, string? password = null)
     {
         if (!stream.CanSeek) return null;
         long start = stream.Position;
@@ -93,7 +94,7 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Dsf => DsfDecoder.Open(stream),
                 AudioContainer.Dff => DffDecoder.Open(stream),
                 AudioContainer.Matroska => MatroskaDecoder.Open(stream),
-                AudioContainer.Tta => TtaDecoder.Open(stream),
+                AudioContainer.Tta => TtaDecoder.Open(stream, password),
                 AudioContainer.Unknown when Mp3Decoder.StartsWithFrame(head[..filled]) => Mp3Decoder.Open(stream),
                 _ => null
             };
@@ -107,7 +108,7 @@ internal sealed class ManagedPcmSource : IPcmSource
         }
     }
 
-    // Apple Lossless first; a file without an ALAC track may hold AAC, and one without either may hold Opus. A failed attempt moves the stream,
+    // Apple Lossless first; a file without an ALAC track may hold AAC, one without either may hold Opus, and one without any of them GSM (QuickTime agsm). A failed attempt moves the stream,
     // so it is rewound for the next.
     private static IAudioDecoder OpenMp4(Stream stream, long audioStart)
     {
@@ -126,8 +127,31 @@ internal sealed class ManagedPcmSource : IPcmSource
         catch (NotSupportedException)
         {
             stream.Seek(audioStart, SeekOrigin.Begin);
+        }
+        try
+        {
             return Mp4OpusDecoder.Open(stream);
         }
+        catch (NotSupportedException)
+        {
+            stream.Seek(audioStart, SeekOrigin.Begin);
+            return GsmDecoders.OpenMp4(stream);
+        }
+    }
+
+    /// <summary>
+    /// Plays a raw GSM 06.10 file (.gsm, which has no header to sniff), owning the stream; null (the stream rewound) when it does not start with GSM
+    /// frames.
+    /// </summary>
+    public static ManagedPcmSource? TryOpenRawGsm(Stream stream, uint outputRate)
+    {
+        if (!stream.CanSeek) return null;
+        long start = stream.Position;
+        Span<byte> head = stackalloc byte[Gsm610Frames.StandardBytes + 1];
+        int filled = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        stream.Seek(start, SeekOrigin.Begin);
+        if (!GsmDecoders.StartsWithRawFrames(head[..filled])) return null;
+        return new ManagedPcmSource(GsmDecoders.OpenRaw(stream), outputRate);
     }
 
     public int Read(Span<float> destination, int frames)
@@ -147,6 +171,8 @@ internal sealed class ManagedPcmSource : IPcmSource
                 inputEnded = true;
                 break;
             }
+            // The speakers may change while decoding (an AAC program config element); the channel count never does.
+            if (decoder.ChannelMask != mixer.Mask) mixer = new ChannelMixer(decoder.Channels, decoder.ChannelMask);
             mixer.ToStereo(native, stereo, decoded);
             resampler.Push(stereo, decoded);
         }

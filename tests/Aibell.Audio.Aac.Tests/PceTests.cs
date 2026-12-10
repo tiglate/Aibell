@@ -115,17 +115,108 @@ public class PceTests
     }
 
     [Test]
-    public void WaveOrder_FillsTheCanonicalLayoutOfTheCount()
+    public void WaveOrder_FollowsTheSpeakerMask()
     {
         Assert.Multiple(() =>
         {
-            // Hexagonal (C, L R, back L R, back centre): six channels are played as 5.1, so the back centre takes the LFE place.
-            Assert.That(Parse(Pce([(false, 0), (true, 0)], back: [(true, 1), (false, 1)], withId: false)).WaveOrder, Is.EqualTo(new[] { 1, 2, 0, 5, 3, 4 }));
-            // Quad with sides: the side pair takes the back places of quad.
-            Assert.That(Parse(Pce([(true, 0)], side: [(true, 1)], withId: false)).WaveOrder, Is.EqualTo(new[] { 0, 1, 2, 3 }));
-            // The configuration-6 layout gives the WAVE order of configuration 6.
+            // Hexagonal (C, L R, back L R, back centre): FL FR FC BL BR BC, the back centre in its own place.
+            ProgramLayout hexagonal = Parse(Pce([(false, 0), (true, 0)], back: [(true, 1), (false, 1)], withId: false));
+            Assert.That(hexagonal.WaveOrder, Is.EqualTo(new[] { 1, 2, 0, 3, 4, 5 }));
+            Assert.That(hexagonal.ChannelMask, Is.EqualTo(0x137));
+            // Quad with sides: FL FR SL SR.
+            ProgramLayout quadSide = Parse(Pce([(true, 0)], side: [(true, 1)], withId: false));
+            Assert.That(quadSide.WaveOrder, Is.EqualTo(new[] { 0, 1, 2, 3 }));
+            Assert.That(quadSide.ChannelMask, Is.EqualTo(0x603));
+            // Table 1.19: configuration 4 is FL FR FC BC, 6 is 5.1, 7 has the centre pair as FLC FRC and the outer pair as FL FR.
+            Assert.That(ProgramLayout.Standard(4)!.WaveOrder, Is.EqualTo(new[] { 1, 2, 0, 3 }));
+            Assert.That(ProgramLayout.Standard(4)!.ChannelMask, Is.EqualTo(0x107));
             Assert.That(ProgramLayout.Standard(6)!.WaveOrder, Is.EqualTo(new[] { 1, 2, 0, 5, 3, 4 }));
+            Assert.That(ProgramLayout.Standard(6)!.ChannelMask, Is.EqualTo(0x3F));
+            Assert.That(ProgramLayout.Standard(7)!.WaveOrder, Is.EqualTo(new[] { 3, 4, 0, 7, 5, 6, 1, 2 }));
+            Assert.That(ProgramLayout.Standard(7)!.ChannelMask, Is.EqualTo(0xFF));
+            // Three front pairs (FLC FRC, FL FR, then the wide pair): the wide pair has no WAVE bit of its own and takes the nearest free one, the sides.
+            ProgramLayout wide = Parse(Pce([(false, 0), (true, 0), (true, 1), (true, 2)], withId: false));
+            Assert.That(wide.ChannelMask, Is.EqualTo(0x6C7));
+            Assert.That(wide.WaveOrder, Is.EqualTo(new[] { 3, 4, 0, 1, 2, 5, 6 }));
+            // Two LFEs cannot both have a bit: the canonical layout of the count, without a mask.
+            ProgramLayout twoLfe = Parse(Pce([(true, 0)], lfe: [0, 1], withId: false));
+            Assert.That(twoLfe.ChannelMask, Is.Zero);
+            Assert.That(twoLfe.WaveOrder, Is.EqualTo(new[] { 0, 1, 2, 3 }));
         });
+    }
+
+    [Test]
+    public void Mp4_Configuration4_PutsTheCentreAndBackCentreInTheirOwnPlaces()
+    {
+        // FFmpeg's 4.0 (FL FR FC BC, 300 to 1200 Hz) without a PCE: channel configuration 4.
+        using Mp4AacDecoder decoder = Mp4AacDecoder.Open(File.OpenRead(FixturePath("config_40.m4a")));
+        Assert.That(decoder.ChannelMask, Is.EqualTo(0x107));
+        float[] interleaved = new float[24000 * 4];
+        int frames = decoder.Read(interleaved, 24000);
+        Assert.That(Deinterleave(interleaved, frames, 4).Select(Tone), Is.EqualTo(new[] { 300, 600, 900, 1200 }));
+    }
+
+    [Test]
+    public void Mp4_Configuration7_PlaysTheCentrePairBesideTheCentre()
+    {
+        // Configuration 7 (Table 1.19): C, the pair beside it, the outer front pair, the surround pair, LFE. Each slot carries one spectral line.
+        int[] lines = [16, 32, 48, 64, 80, 96, 112, 8];
+        int[] Line(int slot)
+        {
+            int[] spectrum = new int[1024];
+            spectrum[lines[slot]] = 9;
+            return spectrum;
+        }
+        byte[] Block(int _)
+        {
+            SyntheticStream s = new();
+            s.SingleChannel(0, 100, 30, Line(0));
+            s.ChannelPair(0, 100, Line(1), 100, Line(2), 30);
+            s.ChannelPair(1, 100, Line(3), 100, Line(4), 30);
+            s.ChannelPair(2, 100, Line(5), 100, Line(6), 30);
+            s.Add(3, 3); s.Add(0, 4);
+            s.IndividualChannelStream(100, 30, Line(7));
+            s.End();
+            return s.ToBytes();
+        }
+        byte[][] blocks = [.. Enumerable.Range(0, 8).Select(Block)];
+        using MemoryStream data = new([.. blocks.SelectMany(b => b)]);
+        long[] offsets = new long[blocks.Length];
+        for (int i = 1; i < blocks.Length; i++) offsets[i] = offsets[i - 1] + blocks[i - 1].Length;
+        byte[] asc = AacTestData.Pack([(2, 5), (SyntheticStream.SamplingIndex, 4), (7, 4), (0, 3)]);
+        using Mp4AacDecoder decoder = Mp4AacDecoder.Open(data, asc, offsets, [.. blocks.Select(b => b.Length)], 0, 0, 44100);
+        Assert.That(decoder.ChannelMask, Is.EqualTo(0xFF));
+        float[] interleaved = new float[blocks.Length * AacDecoder.FrameLength * 8];
+        int frames = decoder.Read(interleaved, blocks.Length * AacDecoder.FrameLength);
+        float[][] channels = Deinterleave(interleaved, frames, 8);
+
+        // WAVE order: FL FR FC LFE BL BR FLC FRC, that is the outer pair, the centre, the LFE, the surrounds, then the centre pair.
+        int[] expected = [lines[3], lines[4], lines[0], lines[7], lines[5], lines[6], lines[1], lines[2]];
+        Assert.That(channels.Select(c => DominantLine(c, lines)), Is.EqualTo(expected));
+    }
+
+    // The spectral line (of those given) whose tone, at (k + 1/2) · 44100 / 2048 Hz, dominates a channel past the first block.
+    private static int DominantLine(float[] samples, int[] lines)
+    {
+        int best = -1;
+        double bestPower = -1;
+        foreach (int line in lines)
+        {
+            double re = 0, im = 0;
+            for (int n = 2048; n < samples.Length; n++)
+            {
+                double phase = 2 * Math.PI * (line + 0.5) * n / 2048.0;
+                re += samples[n] * Math.Cos(phase);
+                im += samples[n] * Math.Sin(phase);
+            }
+            double power = re * re + im * im;
+            if (power > bestPower)
+            {
+                bestPower = power;
+                best = line;
+            }
+        }
+        return best;
     }
 
     // ---- AudioSpecificConfig ----
@@ -261,6 +352,50 @@ public class PceTests
             Assert.That(a[1], Is.EqualTo(b[2]));
             Assert.That(a[2], Is.EqualTo(b[0]));
         });
+    }
+
+    // ---- ADTS look-ahead for a later PCE ----
+
+    // The centre comes first and the PCE puts it after the pair, only from frame 3 on (a stream cut after its first frames, or an encoder that
+    // repeats the PCE now and then).
+    private static byte[] PceFromFrame(int pceFrame, int dataStreamBytes = 0) => Join(8, f => SyntheticStream.AdtsFrame(0, Block(b =>
+    {
+        Sce(b, 0, f);
+        Cpe(b, 1, f);
+    }, f == pceFrame ? [.. DataStream(dataStreamBytes), .. Pce([(true, 1), (false, 0)], startBit: dataStreamBytes == 0 ? 0 : 3 + 4 + 1 + 8 + 8 * dataStreamBytes)] : null)));
+
+    private static (int Value, int Bits)[] DataStream(int bytes) =>
+        bytes == 0 ? [] : [(4, 3), (0, 4), (0, 1), (bytes, 8), .. Enumerable.Repeat((0x5A, 8), bytes)];
+
+    [Test]
+    public void Adts_LookAhead_StartsFromALaterPce()
+    {
+        (float[][] everyFrame, _) = DecodeAdtsChannels(PceFromFrame(0));
+        (float[][] guessed, AacDecoder plain) = DecodeAdtsChannels(PceFromFrame(3));
+        (float[][] ahead, AacDecoder decoder) = DecodeAdtsChannels(PceFromFrame(3), lookAhead: true);
+        (float[][] afterData, _) = DecodeAdtsChannels(PceFromFrame(3, dataStreamBytes: 2), lookAhead: true);
+        Assert.Multiple(() =>
+        {
+            // Without looking ahead the first frames come out in element order (the centre on the front left), and the PCE restarts the decoder.
+            Assert.That(plain.Statistics.PceLayoutChanges, Is.EqualTo(1));
+            Assert.That(plain.Statistics.Reconfigurations, Is.EqualTo(1));
+            Assert.That(guessed[0], Is.Not.EqualTo(everyFrame[0]));
+            Assert.That(decoder.Statistics.PceAdoptedAhead, Is.EqualTo(1));
+            Assert.That(decoder.Statistics.Reconfigurations, Is.Zero);
+            Assert.That(decoder.Layout!.Speakers, Is.EqualTo(new[] { Speaker.FrontLeft, Speaker.FrontRight, Speaker.FrontCentre }));
+            Assert.That(ahead, Is.EqualTo(everyFrame));
+            Assert.That(afterData, Is.EqualTo(everyFrame));
+        });
+    }
+
+    [Test]
+    public void Adts_LookAhead_StopsAtAnotherConfiguration()
+    {
+        byte[] stream = [.. Join(2, f => SyntheticStream.AdtsFrame(3, Block(b => { Sce(b, 0, f); Cpe(b, 0, f); }))), .. PceFromFrame(0)];
+        AacDecoder decoder = new();
+        Assert.That(decoder.AdoptProgramAhead(stream), Is.False);
+        Assert.That(new AacDecoder().AdoptProgramAhead(PceFromFrame(-1)), Is.False);
+        Assert.That(new AacDecoder().AdoptProgramAhead([]), Is.False);
     }
 
     [Test]
@@ -558,9 +693,10 @@ public class PceTests
         decoder.Decode(header, payload);
     }
 
-    private static (float[][] Channels, AacDecoder Decoder) DecodeAdtsChannels(byte[] stream)
+    private static (float[][] Channels, AacDecoder Decoder) DecodeAdtsChannels(byte[] stream, bool lookAhead = false)
     {
         AacDecoder decoder = new();
+        if (lookAhead) decoder.AdoptProgramAhead(stream);
         List<float>[] channels = [];
         foreach (byte[] frame in HeStreams.Split(stream))
         {

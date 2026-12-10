@@ -1,6 +1,9 @@
 namespace Aibell.Audio;
 
-/// <summary>Folds interleaved multi-channel audio (WAVE channel order) down to interleaved stereo. Create one per channel count; mixing allocates nothing.</summary>
+/// <summary>
+/// Folds interleaved multi-channel audio (WAVE channel order) down to interleaved stereo. Create one per layout: a channel count, with the WAVE speaker
+/// mask of its channels when the decoder gives one (see <see cref="IAudioDecoder.ChannelMask"/>); mixing allocates nothing.
+/// </summary>
 public sealed class ChannelMixer
 {
     private const float Centre = 0.70710678f;
@@ -9,14 +12,20 @@ public sealed class ChannelMixer
     private readonly float[] left;
     private readonly float[] right;
 
-    public ChannelMixer(int channels)
+    public ChannelMixer(int channels) : this(channels, 0)
+    {
+    }
+
+    /// <summary>A mixer for <paramref name="channels"/> channels with these WAVE speakers; a mask of another channel count is ignored.</summary>
+    public ChannelMixer(int channels, int mask)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(channels, 1);
         this.channels = channels;
+        Mask = mask;
         left = new float[channels];
         right = new float[channels];
-        // Roles per channel count in WAVE order: L R C (centre) S (side/back left) T (right counterpart) B (back centre) . (dropped, LFE).
-        string roles = channels switch
+        // Roles in WAVE order: L R C (centre) s (side/back left) t (right counterpart) B (back centre) . (dropped, LFE).
+        string roles = channels > 2 && mask != 0 && int.PopCount(mask) == channels ? RolesOf(mask) : channels switch
         {
             1 => "M",
             2 => "LR",
@@ -52,6 +61,22 @@ public sealed class ChannelMixer
     }
 
     public int Channels => channels;
+
+    /// <summary>The WAVE speaker mask the mixer was made for (0: the canonical layout of the channel count).</summary>
+    public int Mask { get; }
+
+    // dwChannelMask bits from 0: FL FR FC LFE BL BR FLC FRC BC SL SR, then the top speakers TC TFL TFC TFR TBL TBC TBR.
+    private const string BitRoles = "LRC.stLRBstBLCRsBt";
+
+    private static string RolesOf(int mask)
+    {
+        System.Text.StringBuilder roles = new();
+        for (int bit = 0; bit < 32; bit++)
+        {
+            if ((mask & 1 << bit) != 0) roles.Append(bit < BitRoles.Length ? BitRoles[bit] : '.');
+        }
+        return roles.ToString();
+    }
 
     public void ToStereo(ReadOnlySpan<float> source, Span<float> stereo, int frames)
     {

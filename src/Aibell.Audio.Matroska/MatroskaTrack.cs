@@ -41,9 +41,13 @@ internal sealed class MatroskaTrack
     /// <summary>The bits per sample the Audio element gives (0 when it gives none).</summary>
     public int BitDepth { get; private init; }
 
-    /// <summary>True for a codec ID this reader takes: Opus, Vorbis, AAC (A_AAC and the legacy A_AAC/... IDs), FLAC, MPEG audio layers I to III and PCM.</summary>
+    /// <summary>
+    /// True for a codec ID this reader takes: Opus, Vorbis, AAC (A_AAC and the legacy A_AAC/... IDs), FLAC, ALAC, MPEG audio layers I to III, PCM
+    /// and A_MS/ACM (a Windows WAVE format: the WAV decoder's PCM, float and ADPCM).
+    /// </summary>
     public static bool IsSupportedCodec(string codec) =>
-        codec is "A_OPUS" or "A_VORBIS" or "A_FLAC" or "A_MPEG/L1" or "A_MPEG/L2" or "A_MPEG/L3" or "A_PCM/INT/LIT" or "A_PCM/INT/BIG" or "A_PCM/FLOAT/IEEE"
+        codec is "A_OPUS" or "A_VORBIS" or "A_FLAC" or "A_ALAC" or "A_MS/ACM" or "A_MPEG/L1" or "A_MPEG/L2" or "A_MPEG/L3" or "A_PCM/INT/LIT" or "A_PCM/INT/BIG"
+            or "A_PCM/FLOAT/IEEE"
         || codec == "A_AAC" || codec.StartsWith("A_AAC/", StringComparison.Ordinal);
 
     public byte[] Private { get; }

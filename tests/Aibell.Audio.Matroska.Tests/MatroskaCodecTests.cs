@@ -1,4 +1,5 @@
 using Aibell.Audio.Aac;
+using Aibell.Audio.Alac;
 using Aibell.Audio.Flac;
 using Aibell.Audio.Mp3;
 using Aibell.Audio.Wav;
@@ -6,7 +7,7 @@ using Aibell.Audio.Wav;
 namespace Aibell.Audio.Matroska.Tests;
 
 /// <summary>
-/// AAC, FLAC, MPEG audio and PCM in Matroska: FFmpeg remuxes of existing fixtures (tests/fixtures/generate-matroska-codecs.sh) carry the source
+/// AAC, ALAC, FLAC, MPEG audio, PCM and ADPCM (A_MS/ACM) in Matroska: FFmpeg remuxes of existing fixtures (tests/fixtures/generate-matroska-codecs.sh) carry the source
 /// files' packets, so they must decode exactly as the decoders of those files do. CodecDelay, DiscardPadding and the legacy AAC codec IDs are
 /// made by <see cref="MatroskaBuilder"/> from the same frames.
 /// </summary>
@@ -28,6 +29,7 @@ public class MatroskaCodecTests
         FileStream stream = File.OpenRead(Fixture(name));
         return Path.GetExtension(name) switch
         {
+            ".m4a" when name.StartsWith("alac/", StringComparison.Ordinal) => AlacDecoder.Open(stream),
             ".m4a" => Mp4AacDecoder.Open(stream),
             ".flac" => FlacDecoder.Open(stream),
             ".mp2" or ".mp3" => Mp3Decoder.Open(stream),
@@ -45,6 +47,9 @@ public class MatroskaCodecTests
     [TestCase("matroska-codecs/pcm_s24_stereo.mka", "generated/variants/pcm-s24-stereo-48k.wav")]
     [TestCase("matroska-codecs/pcm_s24be_stereo.mka", "generated/variants/pcm-s24-stereo-48k.wav")]
     [TestCase("matroska-codecs/pcm_f32_stereo.mka", "generated/variants/pcm-f32-stereo-44k.wav")]
+    [TestCase("matroska-codecs/alac_stereo.mka", "alac/s16_stereo_44k.m4a")]
+    [TestCase("matroska-codecs/alac_s24_stereo.mka", "alac/s24_stereo_96k.m4a")]
+    [TestCase("matroska-codecs/alac_6ch.mka", "alac/s16_6ch_48k.m4a")]
     public void Decode_MatchesTheSourceFile(string matroska, string source)
     {
         using IAudioDecoder expected = OpenSource(source);
@@ -70,10 +75,28 @@ public class MatroskaCodecTests
         Assert.That(DecodeAll(decoder, 777).AsSpan(0, reference.Length).ToArray(), Is.EqualTo(reference));
     }
 
+    [TestCase("matroska-codecs/ima_stereo.mka", "adpcm/ima_stereo_22k.wav")]
+    [TestCase("matroska-codecs/ms_adpcm_stereo.mka", "adpcm/ms_stereo_22k.wav")]
+    public void MsAcm_PlaysTheWavAudioAndTheWholeLastBlock(string matroska, string source)
+    {
+        // The WAV file's fact chunk shortens the last ADPCM block to the source's length; Matroska has no such count, so the whole block plays.
+        using IAudioDecoder expected = OpenSource(source);
+        using IAudioDecoder decoder = MatroskaDecoder.Open(File.OpenRead(Fixture(matroska)));
+        Assert.That(decoder.SampleRate, Is.EqualTo(expected.SampleRate));
+        Assert.That(decoder.Channels, Is.EqualTo(expected.Channels));
+        Assert.That(decoder.TotalFrames - expected.TotalFrames, Is.InRange(0, 1017));
+        float[] reference = DecodeAll(expected);
+        float[] decoded = DecodeAll(decoder, 777);
+        Assert.That(decoded, Has.Length.EqualTo(decoder.TotalFrames * decoder.Channels));
+        Assert.That(decoded.AsSpan(0, reference.Length).ToArray(), Is.EqualTo(reference));
+    }
+
     [TestCase("matroska-codecs/aac_stereo.mka")]
     [TestCase("matroska-codecs/flac_6ch.mka")]
     [TestCase("matroska-codecs/mp3_stereo.mka")]
     [TestCase("matroska-codecs/pcm_s24be_stereo.mka")]
+    [TestCase("matroska-codecs/alac_6ch.mka")]
+    [TestCase("matroska-codecs/ms_adpcm_stereo.mka")]
     public void Seek_LandsWhereTheWholeDecodeIs(string name)
     {
         float[] whole;
@@ -153,6 +176,43 @@ public class MatroskaCodecTests
         using IAudioDecoder decoder = MatroskaDecoder.Open(new MemoryStream(file));
         Assert.That(decoder.TotalFrames, Is.EqualTo(whole.Length / 2 - 441 - 882));
         Assert.That(DecodeAll(decoder), Is.EqualTo(whole.AsSpan(882, whole.Length - 2 * 1323).ToArray()));
+    }
+
+    [Test]
+    public void Alac_CodecDelayAndDiscardPadding_TrimTheEnds()
+    {
+        (List<byte[]> frames, byte[] config) = Frames("matroska-codecs/alac_stereo.mka");
+        float[] whole = DecodeAll(MatroskaDecoder.Open(File.OpenRead(Fixture("matroska-codecs/alac_stereo.mka"))));
+        byte[] file = new MatroskaBuilder { CodecId = "A_ALAC", CodecPrivate = config, Frames = frames, CodecDelay = 10_000_000, EndPadding = 20_000_000, DocType = "matroska" }.Build();
+        using IAudioDecoder decoder = MatroskaDecoder.Open(new MemoryStream(file));
+        Assert.That(decoder.TotalFrames, Is.EqualTo(whole.Length / 2 - 441 - 882));
+        Assert.That(DecodeAll(decoder), Is.EqualTo(whole.AsSpan(882, whole.Length - 2 * 1323).ToArray()));
+    }
+
+    [Test]
+    public void MsAcm_AnOddSizedFormat_IsPaddedInTheWaveHeader()
+    {
+        (List<byte[]> frames, byte[] format) = Frames("matroska-codecs/ima_stereo.mka");
+        byte[] odd = [.. format, 0x55];
+        odd[16] = (byte)(format.Length - 17); // cbSize covers the extra byte.
+        byte[] file = new MatroskaBuilder { CodecId = "A_MS/ACM", CodecPrivate = odd, Frames = frames, DocType = "matroska" }.Build();
+        MatroskaTrack track = MatroskaTrack.Read(new MemoryStream(file));
+        byte[] header = MatroskaDecoder.WaveHeader(track, [.. track.Sizes]);
+        Assert.That(header, Has.Length.EqualTo(20 + odd.Length + 1 + 8));
+        Assert.That(header.AsSpan(20 + odd.Length + 1, 4).ToArray(), Is.EqualTo("data"u8.ToArray()));
+        Assert.That(BitConverter.ToUInt32(header, 24 + odd.Length + 1), Is.EqualTo((uint)frames.Sum(f => f.Length)));
+        using IAudioDecoder decoder = MatroskaDecoder.Open(new MemoryStream(file));
+        using IAudioDecoder expected = MatroskaDecoder.Open(File.OpenRead(Fixture("matroska-codecs/ima_stereo.mka")));
+        Assert.That(DecodeAll(decoder), Is.EqualTo(DecodeAll(expected)));
+    }
+
+    [Test]
+    public void MsAcm_AnUnknownFormatTag_IsNotSupported()
+    {
+        // WAVE_FORMAT_DOLBY_AC3_SPDIF (0x0092), which the WAV decoder does not play.
+        byte[] format = [0x92, 0x00, 0x02, 0x00, 0x80, 0xBB, 0x00, 0x00, 0x00, 0xEE, 0x02, 0x00, 0x04, 0x00, 0x10, 0x00, 0x00, 0x00];
+        byte[] file = new MatroskaBuilder { CodecId = "A_MS/ACM", CodecPrivate = format, Frames = [new byte[64]], DocType = "matroska" }.Build();
+        Assert.Throws<NotSupportedException>(() => MatroskaDecoder.Open(new MemoryStream(file)));
     }
 
     [Test]

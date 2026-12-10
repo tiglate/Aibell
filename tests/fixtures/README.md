@@ -21,6 +21,40 @@ The original PNG artwork fixture also has a JPEG variant for embedded-image
 round-trip coverage. Regenerate it with:
 `ffmpeg -i artwork/cover.png -frames:v 1 -q:v 3 -y artwork/cover.jpg`.
 
+## AAC program config element fixtures
+
+`aac-pce/` holds AAC-LC from FFmpeg's encoder with `-aac_pce 1`, made by `generate-aac-pce.sh`: ADTS with channel configuration 0 and the PCE
+in the first frame only, and MP4 and Matroska remuxes whose AudioSpecificConfig carries the PCE. Input channel *i* of each layout (5.1, 7.1,
+6.0(front), quad(side)) is a sine of 300·(*i* + 1) Hz, so `PceTests` can tell which speaker every output channel carries.
+`surround_51.pcm.gz` is FFmpeg's decode of the 5.1 ADTS file, in the PCE's channel order.
+
+FFmpeg is only a partial oracle here. Its encoder writes PCEs that do not follow ISO/IEC 13818-7 §8.5.2.2: the front pair before the centre SCE,
+and the LFE of 4.1/5.1/6.1/7.1 as a lone *side* SCE. Its decoder (8.x, measured 2026-12-09) silences channels of several of its own layouts:
+6.0(front), 6.1(front), 7.0, 7.1(wide) and more. The tests therefore check each channel's tone, and compare PCM against FFmpeg only for 5.1.
+
+## AAC Main prediction fixtures
+
+`aac-main/` holds AAC Main encodes with prediction made by `generate-aac-main.sh` (FFmpeg's `-profile:a aac_main -aac_pred 1`) from
+synthetic noise, tones and clicks, as ADTS and remuxed MP4. `main_ms` and `main_mono` carry FFmpeg's decode as reference (`.pcm.gz`).
+`main_stereo` combines prediction with intensity stereo; there FFmpeg's decoder runs the right channel's predictors before intensity stereo,
+against ISO/IEC 14496-3 Figure 4.2 and 13818-7 12.2.4, so its reference (`.faad.pcm.gz`) is faad2's decode through GStreamer's `faad`
+element, used as a black box. faad2 drops the first frame. `main_pns` adds PNS, which is random, so the tests only count the tools it uses.
+
+## TTA fixtures
+
+`tta/` holds the TTA1 specification's conformance vectors (the `.tta` streams with their `.pcm` references, the Annex B trace
+`mono16-impulse-trace.tsv` and `vector-index.tsv`, from the spec's embedded `TTA-Synthetic-Vectors.zip`), plus FFmpeg TTA encodes of synthetic
+signals made by `generate-tta.sh`: `stereo_44k_s16` (three frames, also remuxed to Matroska as A_TTA1) and `surround_48k_s24` (24-bit 5.1). As
+TTA is lossless, their references are the SHA-256 digests of the source PCM (`.pcm.sha256`).
+
+## AAC LTP fixtures
+
+`aac-ltp/` holds AAC LTP streams (object type 4) written by `LtpSyntheticFixtures` through `generate-aac-ltp.sh`, because FFmpeg's
+experimental LTP encoder writes no LTP data. They cover lags reaching the past output, the pending aliased half and the zero half, every
+coefficient, TNS (the analysis filter in the LTP loop), common-window pairs with a second LTP set and M/S, long start and stop windows and
+KBD shapes. Their references (`.pcm.gz`) are FFmpeg's decodes, which ours match at 16 bits. faad2's decodes match until the first block
+that uses LTP and then depart by 45 to 60 dB from both, so they are not used. `ltp_stereo.m4a` is a stream copy into MP4.
+
 ## HE-AAC (SBR) fixtures and oracles
 
 `aac-he/` holds short fdkaac encodes made by `generate-aac-he.sh` from synthetic signals (no third-party recordings). `aac-he-synthetic/`
@@ -54,6 +88,15 @@ it, P28 restores HF from the next frequency-coded rows (two AUs later there) whi
 the Aibell policy the band returns about 0.3 s earlier. The longest wait for HF after a cut was 8 AUs at a 16 kHz core (0.51 s), 7 at
 22.05 kHz (0.33 s) and 9 at 24 kHz (0.38 s).
 
+## GSM 6.10 fixtures
+
+`gsm/` holds short GSM 6.10 WAVE files (Microsoft's 65-byte packing, format 0x0031) encoded by FFmpeg's `libgsm_ms` from synthetic signals by
+`generate-gsm.sh`, each with FFmpeg's own decode as `<name>.s16.gz`. The decoder follows the fixed-point description of ETSI EN 300 961 and must
+match these sample for sample. No written description of the 65-byte packing was found: its bit order was worked out against these references
+(black-box testing).
+`busy_8k` (ten seconds of loud, limited music) is the seek regression file: the decoder needs 40 blocks of pre-roll before every seek
+target in it is sample-exact.
+
 ## WMA fixtures
 
 `wma/` holds short WMA 1 and WMA 2 files encoded by FFmpeg from a synthetic signal by `generate-wma.sh`, each with FFmpeg's own decode
@@ -85,7 +128,11 @@ table, then fragments of about 100 ms) and must decode exactly like their Ogg so
 `matroska-codecs/` holds AAC, FLAC, MPEG audio and PCM fixtures from `aac-mp4/`, `aac-he/`, `flac/`, `mp3/`, `mp3-layer2/` and `generated/`
 remuxed unchanged by FFmpeg into Matroska audio (`generate-matroska-codecs.sh`); the big-endian PCM files are the same WAV audio rewritten as
 `pcm_s16be` and `pcm_s24be`. The AAC streams are also remuxed into MP4 files without an edit list or iTunSMPB (`aac_stereo.m4a`, `aac_6ch.m4a`,
-`he_aac_ps.m4a`) so the MP4 decoder plays the same whole media. Each `.mka` must decode exactly like its source.
+`he_aac_ps.m4a`) so the MP4 decoder plays the same whole media. The ALAC files of `alac/` and the IMA and Microsoft ADPCM WAV files of `adpcm/`
+(and `gsm/tone_8k.wav`, GSM 6.10) are remuxed the same way (`A_ALAC`, and `A_MS/ACM` with the WAVEFORMATEX as private data). Each `.mka` must decode exactly like its source.
+`cover_vorbis.mka` is `xiph-containers/vorbis_stereo.mka` with `artwork/cover.jpg` and `artwork/back.png` attached as `cover.jpg` and
+`back.png` (FFmpeg's layout: the Attachments element before the clusters, with a SeekHead entry); the cover art writer must keep its audio
+and other attachments.
 
 `alac-apple/a16_stereo_switch.m4a` and `a16_stereo_switch_frag.m4a` join `a16_stereo_frame1000.m4a` and `a16_stereo_frame16384.m4a` into one
 track with two sample entries (`alac-splice.py`, run by `generate-alac-apple.sh`): the second half's chunk, or its movie fragment's `tfhd`, names

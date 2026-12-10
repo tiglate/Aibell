@@ -28,7 +28,7 @@ public static class TrackFileEdit
         return patch == new MetadataEdit() ? null : patch;
     }
 
-    /// <summary>Matroska audio and WebM: their tags are written by Aibell's own writer, which knows the library's main fields only.</summary>
+    /// <summary>Matroska audio and WebM: their tags are written by Aibell's own writer, which knows the library's main fields (and cover art, outside WebM) only.</summary>
     public static bool IsMatroska(string extension) =>
         extension.Equals(".mka", StringComparison.OrdinalIgnoreCase) || extension.Equals(".webm", StringComparison.OrdinalIgnoreCase);
 
@@ -36,10 +36,14 @@ public static class TrackFileEdit
     {
         if (IsMatroska(extension))
         {
+            bool webM = extension.Equals(".webm", StringComparison.OrdinalIgnoreCase);
             MetadataEdit main = new(Title: edit.Title, Artist: edit.Artist, Album: edit.Album, AlbumArtist: edit.AlbumArtist, Genre: edit.Genre,
-                Composer: edit.Composer, Year: edit.Year, TrackNumber: edit.TrackNumber, DiscNumber: edit.DiscNumber, Comment: edit.Comment);
+                Composer: edit.Composer, Year: edit.Year, TrackNumber: edit.TrackNumber, DiscNumber: edit.DiscNumber, Comment: edit.Comment,
+                Artwork: webM ? null : edit.Artwork);
             if (edit != main)
-                throw new NotSupportedException("Matroska file edits support title, artist, album, album artist, genre, composer, year, track and disc number and comment only. Choose Library for other changes.");
+                throw new NotSupportedException(webM
+                    ? "WebM file edits support title, artist, album, album artist, genre, composer, year, track and disc number and comment only. Choose Library for other changes."
+                    : "Matroska file edits support title, artist, album, album artist, genre, composer, year, track and disc number, comment and cover art only. Choose Library for other changes.");
         }
         if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
         {

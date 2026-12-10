@@ -66,9 +66,14 @@ public sealed class TrackFileEditTests
     [TestCase(".WebM")]
     public void ValidateFormat_Matroska_AllowsTheMainFieldsOnly(string extension)
     {
-        string[] main = ["Title", "Artist", "Album", "AlbumArtist", "Genre", "Composer", "Comment", "Year", "TrackNumber", "DiscNumber"];
+        // Matroska also takes cover art (attachments); WebM has no attachments.
+        bool webM = extension.Equals(".webm", StringComparison.OrdinalIgnoreCase);
+        string[] main = ["Title", "Artist", "Album", "AlbumArtist", "Genre", "Composer", "Comment", "Year", "TrackNumber", "DiscNumber", .. webM ? Array.Empty<string>() : ["Artwork"]];
         TrackFileEdit.ValidateFormat(new(Title: "T", Artist: "A", Album: "B", AlbumArtist: "AA", Genre: "G", Composer: "C", Comment: "",
             Year: 2001, TrackNumber: 3, DiscNumber: 1), extension);
+        MetadataEdit cover = new(Artwork: new ArtworkChange(ImageData: [0xFF, 0xD8, 0xFF, 0xD9]));
+        if (webM) Assert.That(() => TrackFileEdit.ValidateFormat(cover, extension), Throws.TypeOf<NotSupportedException>());
+        else TrackFileEdit.ValidateFormat(cover, extension);
         foreach (System.Reflection.PropertyInfo property in typeof(MetadataEdit).GetProperties())
         {
             if (main.Contains(property.Name)) continue;

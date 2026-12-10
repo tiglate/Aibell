@@ -16,6 +16,7 @@ internal sealed class MatroskaTrack
     private const long ContentCompAlgo = 0x4254, ContentCompSettings = 0x4255, ContentEncryption = 0x5035;
     private const long Audio = 0xE1, SamplingFrequency = 0xB5, OutputSamplingFrequency = 0x78B5, ChannelsElement = 0x9F, BitDepthElement = 0x6264;
     private const long SimpleBlock = 0xA3, BlockGroup = 0xA0, Block = 0xA1, DiscardPadding = 0x75A2;
+    private const long TimestampScale = 0x2AD7B1, DurationElement = 0x4489;
     private const int MaxHeaderBytes = 16 << 20;
     private const int MaxLacedFrames = 256;
 
@@ -41,9 +42,13 @@ internal sealed class MatroskaTrack
     /// <summary>The bits per sample the Audio element gives (0 when it gives none).</summary>
     public int BitDepth { get; private init; }
 
-    /// <summary>True for a codec ID this reader takes: Opus, Vorbis, AAC (A_AAC and the legacy A_AAC/... IDs), FLAC, MPEG audio layers I to III and PCM.</summary>
+    /// <summary>
+    /// True for a codec ID this reader takes: Opus, Vorbis, AAC (A_AAC and the legacy A_AAC/... IDs), FLAC, ALAC, TTA, MPEG audio layers I to
+    /// III, PCM and A_MS/ACM (a Windows WAVE format: the WAV decoder's PCM, float and ADPCM).
+    /// </summary>
     public static bool IsSupportedCodec(string codec) =>
-        codec is "A_OPUS" or "A_VORBIS" or "A_FLAC" or "A_MPEG/L1" or "A_MPEG/L2" or "A_MPEG/L3" or "A_PCM/INT/LIT" or "A_PCM/INT/BIG" or "A_PCM/FLOAT/IEEE"
+        codec is "A_OPUS" or "A_VORBIS" or "A_FLAC" or "A_ALAC" or "A_TTA1" or "A_MS/ACM" or "A_MPEG/L1" or "A_MPEG/L2" or "A_MPEG/L3" or "A_PCM/INT/LIT"
+            or "A_PCM/INT/BIG" or "A_PCM/FLOAT/IEEE"
         || codec == "A_AAC" || codec.StartsWith("A_AAC/", StringComparison.Ordinal);
 
     public byte[] Private { get; }
@@ -62,6 +67,9 @@ internal sealed class MatroskaTrack
 
     /// <summary>The DiscardPadding of the track's last block, in nanoseconds (0 when it has none).</summary>
     public long EndPaddingNanoseconds { get; private set; }
+
+    /// <summary>The segment's Duration (Info element), in nanoseconds, or -1 when it gives none.</summary>
+    public long DurationNanoseconds { get; private set; } = -1;
 
     /// <summary>True when the bytes start an EBML document (Matroska and WebM files do).</summary>
     public static bool Sniff(ReadOnlySpan<byte> head) => head.Length >= 4 && head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3;
@@ -98,6 +106,7 @@ internal sealed class MatroskaTrack
         MatroskaTrack? track = null;
         long number = -1;
         long pendingId = -1;
+        long duration = -1;
         while (reader.Position < end)
         {
             long id = pendingId >= 0 ? pendingId : reader.ReadId();
@@ -119,6 +128,11 @@ internal sealed class MatroskaTrack
                 (track, number) = ReadTracks(reader.ReadBody(size, MaxHeaderBytes));
                 continue;
             }
+            if (id == Info && size >= 0)
+            {
+                duration = ReadDuration(reader.ReadBody(size, MaxHeaderBytes));
+                continue;
+            }
             if (id == Cluster)
             {
                 if (track is null) throw new NotSupportedException("The Matroska file has no track list before its audio.");
@@ -131,7 +145,21 @@ internal sealed class MatroskaTrack
         }
         if (track is null) throw new NotSupportedException("The Matroska file has no audio track this player can decode.");
         if (track.Offsets.Count == 0) throw new NotSupportedException("The Matroska audio track holds no frames.");
+        track.DurationNanoseconds = duration;
         return track;
+    }
+
+    // The Info element's Duration (a float in TimestampScale units, 1 ms by default) in nanoseconds; -1 without one.
+    private static long ReadDuration(byte[] info)
+    {
+        double scale = 1_000_000, duration = -1;
+        foreach (var (id, start, end) in EbmlReader.Children(info))
+        {
+            ReadOnlySpan<byte> data = info.AsSpan(start, end - start);
+            if (id == TimestampScale) scale = EbmlReader.UInt(data);
+            else if (id == DurationElement) duration = ReadFloat(data);
+        }
+        return duration > 0 && scale > 0 && duration * scale < long.MaxValue ? (long)Math.Round(duration * scale) : -1;
     }
 
     // The first audio track (TrackType 2) with a codec this reader is for, and its track number.

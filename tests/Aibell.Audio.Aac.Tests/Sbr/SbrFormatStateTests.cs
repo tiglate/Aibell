@@ -120,13 +120,14 @@ public sealed class SbrFormatStateTests
     }
 
     [Test]
-    public void ProfileChangeToLtp_IsStillRefused()
+    public void ProfileChangeToSsr_IsStillRefused()
     {
         List<byte[]> he = [.. HeStreams.He("rate_24000_mono").Take(4)];
         AacDecoder decoder = new() { SbrHandling = SbrHandling.Decode };
         DecodeAll(he.Take(2), decoder);
 
-        Assert.That(() => Decode(decoder, HeStreams.SetProfile(he[2], 3)), Throws.TypeOf<AacUnsupportedException>());
+        // ADTS profile 2 is AAC SSR (object type 3), which stays unsupported; profile 3 (LTP) now decodes.
+        Assert.That(() => Decode(decoder, HeStreams.SetProfile(he[2], 2)), Throws.TypeOf<AacUnsupportedException>());
     }
 
     [Test]
@@ -149,7 +150,7 @@ public sealed class SbrFormatStateTests
     }
 
     [Test]
-    public void ForbiddenLcPredictionFlag_IsADamagedBlock_AndMainPredictionStaysUnsupported()
+    public void ForbiddenLcPredictionFlag_IsADamagedBlock()
     {
         List<byte[]> he = [.. HeStreams.He("rate_24000_mono").Take(10)];
         int k = HeStreams.FirstLongSce(he, 4);
@@ -158,8 +159,7 @@ public sealed class SbrFormatStateTests
 
         Assert.That(() => Decode(decoder, HeStreams.SetPredictorFlag(he[k])), Throws.TypeOf<AacException>());
         Assert.That(Decode(decoder, he[k + 1]).Shape, Is.EqualTo((48000, 2, 2048)), "AU k+1 decodes normally");
-        Assert.That(() => Decode(decoder, HeStreams.SetPredictorFlag(HeStreams.SetProfile(he[k + 2], 0))), Throws.TypeOf<AacUnsupportedException>(),
-            "a declared AAC Main stream with prediction is unsupported, not damaged");
+        // Under AAC Main (profile 0) the same bit starts prediction data, which the decoder now reads (MainPredictionTests).
     }
 
     [Test]

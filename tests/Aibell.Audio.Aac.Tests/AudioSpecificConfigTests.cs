@@ -180,9 +180,9 @@ public sealed class AudioSpecificConfigTests
     {
         AssertFields(ParseExact(Lc24Mono, SbrSync, [(3, 5), (0xFF, 8)]), 2, 2, 24000, 1, null, null, -1, 0, 0, 24000);
         AssertFields(ParseExact(Lc24Mono, SbrSync, [(31, 5), (63, 6), (0xFF, 8)]), 2, 2, 24000, 1, null, null, -1, 0, 0, 24000);
-        // Negative control: an invalid core (AAC LTP, object type 4) stays refused whatever the tail says.
-        Assert.That(() => ParseExact([(4, 5), (6, 4), (1, 4), (0, 3)], SbrSync, [(5, 5), (1, 1), (3, 4)]),
-            Throws.TypeOf<NotSupportedException>().With.Message.Contain("object type 4"));
+        // Negative control: an unsupported core (AAC SSR, object type 3) stays refused whatever the tail says.
+        Assert.That(() => ParseExact([(3, 5), (6, 4), (1, 4), (0, 3)], SbrSync, [(5, 5), (1, 1), (3, 4)]),
+            Throws.TypeOf<NotSupportedException>().With.Message.Contain("object type 3"));
     }
 
     [Test]

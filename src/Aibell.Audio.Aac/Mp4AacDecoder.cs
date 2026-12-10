@@ -1,7 +1,7 @@
 namespace Aibell.Audio.Aac;
 
 /// <summary>
-/// Decodes AAC-LC (and Main without prediction) and HE-AAC (SBR, with parametric stereo for HE-AAC v2) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
+/// Decodes AAC-LC, AAC Main (with its prediction), AAC LTP and HE-AAC (SBR, with parametric stereo for HE-AAC v2) audio in MP4 / M4A files, the first AAC track. Output is interleaved float in the WAVE channel
 /// order at the stream's own rate. Fragmented files are read through their movie fragments. The presented interval comes from the container
 /// (<see cref="Mp4Presentation"/>): an edit list of several entries plays its empty edits as silence and its rate-1 media edits in order; a single media edit, else
 /// a balanced iTunSMPB record, else the whole media; with HE-AAC the SBR delay (962 samples) is added once, so the encoder delay at the start
@@ -36,7 +36,9 @@ public sealed class Mp4AacDecoder : IAudioDecoder
     private AudioSpecificConfig activeConfig;
     private readonly int scale;
     private readonly Mp4Interval interval;
+    // Decoder slot of each output channel; a payload PCE that moves speakers between slots (Errata D18) rewrites it in place.
     private readonly int[] order;
+    private int layoutVersion;
     private readonly byte[] packet;
     private readonly float[] block;
     private int blockPosition;
@@ -77,7 +79,7 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         statistics.Mp4TailDeficitSamples = interval.TailDeficit;
         statistics.Mp4EditListUnsupported = track.Timing.EditListUnsupported;
         // A mono core with SBR and PS not explicitly off outputs two channels (D15).
-        order = format.OutputChannels == 2 && track.Config.ChannelConfiguration == 1 ? [0, 1] : WaveOrder[track.Config.ChannelConfiguration];
+        order = format.OutputChannels == 2 && track.Config.SingleSce ? [0, 1] : [.. OrderOf(track.Config)];
         packet = new byte[Math.Max(1, track.Sizes.Length == 0 ? 1 : track.Sizes.Max())];
         block = new float[format.OutputFrameLength * order.Length];
     }
@@ -151,7 +153,8 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         // channel layout), so the switch is invisible past the decoder; anything else is refused rather than decoded at the wrong rate.
         for (int i = 1; i < track.Configs.Length; i++)
         {
-            if (OutputFormat(stream, track, i, handling) != format || track.Configs[i].ChannelConfiguration != track.Config.ChannelConfiguration)
+            if (OutputFormat(stream, track, i, handling) != format || track.Configs[i].ChannelConfiguration != track.Config.ChannelConfiguration
+                || !OrderOf(track.Configs[i]).AsSpan().SequenceEqual(OrderOf(track.Config)))
                 throw new NotSupportedException("The MP4 track switches between different audio configurations.");
         }
         Mp4AacDecoder decoder = new(stream, track, handling, format);
@@ -165,8 +168,11 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         if (config.Sbr == true && handling != SbrHandling.Decode) throw new NotSupportedException("HE-AAC (SBR) is not supported.");
         if (handling != SbrHandling.Decode) return AacOutputFormat.Core(config.SampleRate, config.Channels);
         bool sbrSeen = config.Sbr is null && ProbeImplicitSbr(stream, track, configIndex);
-        return AacOutputFormat.Resolve(config.SampleRate, config, sbrSeen, config.Channels, config.ChannelConfiguration == 1);
+        return AacOutputFormat.Resolve(config.SampleRate, config, sbrSeen, config.Channels, config.SingleSce);
     }
+
+    // The WAVE order of a configuration: per channel configuration, or from the speakers of its PCE.
+    private static int[] OrderOf(AudioSpecificConfig config) => config.Program?.WaveOrder ?? WaveOrder[config.ChannelConfiguration];
 
     // The packet-zero probe (P9) on the first packets that use configuration `configIndex`.
     private static bool ProbeImplicitSbr(Stream stream, Mp4AacTrack track, int configIndex)
@@ -270,8 +276,11 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         // The filterbank overlaps consecutive blocks: the one before the target is decoded (and dropped) so the target block comes out whole.
         decoder.Reset();
         failures = 0;
-        // One packet of pre-roll for AAC-LC, two when SBR is active (Errata L1); never a packet of another configuration (P14).
-        int preroll = Math.Min(index, format.SbrActive ? 2 : 1);
+        // One packet of pre-roll for AAC-LC, two when SBR is active (Errata L1), more for AAC Main's predictors and AAC LTP's history
+        // (AacDecoder.PrerollBlocks); never a packet of another configuration (P14).
+        int core = track.ConfigOf(index).CoreObjectType;
+        int preroll = Math.Min(index, Math.Max(format.SbrActive ? 2 : 1,
+            core == 1 ? AacDecoder.MainPredictionPreroll : core == 4 ? AacDecoder.LongTermPredictionPreroll : 1));
         while (preroll > 0 && !ReferenceEquals(track.ConfigOf(index - preroll), track.ConfigOf(index))) preroll--;
         for (nextPacket = index - preroll; nextPacket < index;) LoadNextPacket();
         nextPacket = index;
@@ -326,6 +335,12 @@ public sealed class Mp4AacDecoder : IAudioDecoder
         }
         int length = PacketLength;
         if (decoder.OutputFrameLength != length) throw new InvalidDataException("The AAC stream does not match its configuration.");
+        if (decoder.LayoutVersion != layoutVersion)
+        {
+            layoutVersion = decoder.LayoutVersion;
+            // The decoder only follows a payload PCE that keeps the channel count here (the ASC fixes it).
+            if (decoder.Layout is { } program && program.Channels == channels) program.WaveOrder.CopyTo(order, 0);
+        }
         for (int c = 0; c < channels; c++)
         {
             ReadOnlySpan<float> source = decoder.GetChannel(order[c]);

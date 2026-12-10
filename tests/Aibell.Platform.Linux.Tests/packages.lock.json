@@ -113,13 +113,13 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.0.0, )"
+          "Aibell.Domain": "[1.4.0, )"
         }
       },
       "aibell.audio.cdda": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Audio.Core": "[1.0.0, )"
+          "Aibell.Audio.Core": "[1.4.0, )"
         }
       },
       "aibell.audio.core": {
@@ -131,7 +131,7 @@
       "aibell.platform.linux": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.0.0, )",
+          "Aibell.Application": "[1.4.0, )",
           "Tmds.DBus.Protocol": "[0.94.1, )"
         }
       },

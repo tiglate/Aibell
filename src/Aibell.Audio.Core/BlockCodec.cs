@@ -26,6 +26,12 @@ public abstract class BlockCodec
     /// <summary>The frames a full block holds.</summary>
     public int FramesPerBlock { get; }
 
+    /// <summary>
+    /// Blocks to decode and drop before the one a seek lands in, for a codec whose state carries from block to block (0 for blocks that decode
+    /// on their own).
+    /// </summary>
+    public virtual int PreRollBlocks => 0;
+
     /// <summary>Frames of the current block not taken yet.</summary>
     public int Available => frames - offset;
 

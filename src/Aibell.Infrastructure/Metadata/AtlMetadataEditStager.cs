@@ -265,22 +265,50 @@ public sealed class AtlMetadataEditStager : IMetadataEditStager
         }
     }
 
-    // ATL reads and writes no Matroska tags: Aibell's own writer changes the main fields, and the file is read back through the Matroska reader.
+    // ATL reads and writes no Matroska tags: Aibell's own writer changes the main fields and the attached pictures, and the file is read back
+    // through the Matroska readers.
     private static void WriteMatroska(string path, MetadataEdit edit, CancellationToken cancellationToken)
     {
         MatroskaTags before;
-        using (FileStream input = File.OpenRead(path)) before = MatroskaTags.Read(input);
+        List<string> pictures;
+        using (FileStream input = File.OpenRead(path))
+        {
+            before = MatroskaTags.Read(input);
+            input.Position = 0;
+            pictures = [.. MatroskaPictures.Read(input).Select(picture => Convert.ToHexString(SHA256.HashData(picture.Data)))];
+        }
         if (before.Duration <= TimeSpan.Zero) throw new InvalidDataException("The source contains no readable audio.");
+        MatroskaArtworkEdit? artworkEdit = null;
+        if (edit.Artwork is { } artwork)
+        {
+            if (artwork.PictureIndex is { } index)
+            {
+                if (index >= pictures.Count || pictures[index] != artwork.OriginalHash)
+                    throw new IOException("The selected embedded picture changed. Reopen track properties.");
+                if (artwork.ImageData is null) pictures.RemoveAt(index);
+                else pictures[index] = Convert.ToHexString(SHA256.HashData(artwork.ImageData));
+            }
+            else pictures.Add(Convert.ToHexString(SHA256.HashData(artwork.ImageData!)));
+            artworkEdit = new MatroskaArtworkEdit(artwork.PictureIndex, artwork.ImageData);
+        }
         cancellationToken.ThrowIfCancellationRequested();
         using (FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             MatroskaTagWriter.Write(stream, new MatroskaTagEdit(edit.Title, edit.Artist, edit.Album, edit.AlbumArtist, edit.Genre, edit.Composer,
-                edit.Comment, edit.Year, edit.TrackNumber, edit.DiscNumber));
+                edit.Comment, edit.Year, edit.TrackNumber, edit.DiscNumber, artworkEdit));
             stream.Flush(flushToDisk: true);
         }
         cancellationToken.ThrowIfCancellationRequested();
         MatroskaTags after;
-        using (FileStream verification = File.OpenRead(path)) after = MatroskaTags.Read(verification);
+        List<string> written;
+        using (FileStream verification = File.OpenRead(path))
+        {
+            after = MatroskaTags.Read(verification);
+            verification.Position = 0;
+            written = [.. MatroskaPictures.Read(verification).Select(picture => Convert.ToHexString(SHA256.HashData(picture.Data)))];
+        }
+        // An added cover is stored first, so only the set of pictures is compared.
+        Require(written.Order(StringComparer.Ordinal).SequenceEqual(pictures.Order(StringComparer.Ordinal)), "artwork");
         // A cleared field may show a value from elsewhere in the file (the segment title, an album-level tag), so only set values are compared.
         static bool Text(string? read, string? requested, string? original) =>
             requested is null ? read == original : requested.Trim().Length == 0 || read == requested.Trim();

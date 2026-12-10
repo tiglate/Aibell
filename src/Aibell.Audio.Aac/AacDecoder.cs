@@ -26,9 +26,20 @@ public sealed class AacDecoder
     private readonly Imdct longTransform = new(1024);
     private readonly Imdct shortTransform = new(128);
     private readonly Filterbank[] filterbanks = new Filterbank[MaxChannels];
+    // AAC LTP: per output channel, the last two blocks of output (x_rec(i) for i < 0, 4.6.7.3), created at the first LTP block; and scratch.
+    private readonly float[]?[] ltpHistory = new float[MaxChannels][];
+    private readonly float[] ltpTime = new float[2 * FrameLength];
+    private readonly float[] ltpSpectrum = new float[FrameLength];
+
+    // Table 4.152.
+    private static readonly float[] LtpCoefficients = [0.570829f, 0.696616f, 0.813004f, 0.911304f, 0.984900f, 1.067894f, 1.194601f, 1.369533f];
     private readonly float[][] output = new float[MaxChannels][];
-    private readonly ChannelStream[] chans = new ChannelStream[MaxChannels];
+    // Two more streams than outputs: an element the active program does not list is parsed into them and never heard.
+    private readonly ChannelStream[] chans = new ChannelStream[MaxChannels + 2];
+    private readonly bool[] filled = new bool[MaxChannels];
     private readonly CouplingElement[] couplings = new CouplingElement[MaxCouplings];
+    // AAC Main prediction state per output channel, created at the first Main block.
+    private readonly MainPredictor?[] predictors = new MainPredictor?[MaxChannels];
     private readonly int[] sceChannel = new int[16];
     private readonly int[] cpeChannel = new int[16];
     private int couplingCount;
@@ -55,6 +66,18 @@ public sealed class AacDecoder
     private int objectType = 2;
     private int decodedChannels;
     private string[] roles = [];
+
+    // The program in force (a PCE of the ASC or of the payload, ISO/IEC 14496-3 4.5.1.2): elements reach output slots by type and instance tag. Null
+    // with channel configuration 1-7 and before any PCE of configuration 0: elements then take the slots in the order they come.
+    private ProgramLayout? layout;
+    private ProgramLayout? configLayout;
+    private ProgramLayout? blockLayout;
+    private int blockLayoutVersion;
+    private bool blockReconfigurePending;
+    private bool channelElementSeen;
+    private bool pceTrialDone;
+    private int previousChannels;
+    private ProgramLayout? lastProgram;
 
     // SBR plumbing (docs/he-aac-sbr-plan.md §3.2, §4.3). Fills are staged during the element loop and committed only after the core of their
     // block has decoded (P3); the owner is the last channel element of the current raw_data_block (Review G10, P60).
@@ -84,6 +107,8 @@ public sealed class AacDecoder
             output[i] = new float[FrameLength];
             chans[i] = new ChannelStream();
         }
+        chans[MaxChannels] = new ChannelStream();
+        chans[MaxChannels + 1] = new ChannelStream();
         for (int i = 0; i < MaxCouplings; i++) couplings[i] = new CouplingElement();
     }
 
@@ -177,7 +202,9 @@ public sealed class AacDecoder
     {
         config = configuration;
         policy = ActivationPolicy.FirstFrameLock;
-        fixedFormat = configuration.Sbr is null ? null : AacOutputFormat.Resolve(configuration.SampleRate, configuration, false, configuration.Channels, configuration.ChannelConfiguration == 1);
+        fixedFormat = configuration.Sbr is null ? null : AacOutputFormat.Resolve(configuration.SampleRate, configuration, false, configuration.Channels, configuration.SingleSce);
+        configLayout = configuration.Program;
+        if (samplingIndex >= 0 && channelConfiguration == 0 && configuration.ChannelConfiguration == 0) SetLayout(configLayout);
     }
 
     /// <summary>Fixes the output format (for example from the MP4 packet-zero probe, P9); it overrides any implicit activation.</summary>
@@ -261,7 +288,7 @@ public sealed class AacDecoder
     // The core of a block, up to (not including) the commit: elements parsed, channels reconstructed, fills staged.
     private void DecodeUncommitted(int audioObjectType, int sfIndex, int channelConfig, ReadOnlySpan<byte> payload)
     {
-        if (audioObjectType is not (1 or 2)) throw new AacUnsupportedException("Only AAC LC (and Main without prediction) streams are supported.");
+        if (audioObjectType is not (1 or 2 or 4)) throw new AacUnsupportedException("Only AAC Main, LC and LTP streams are supported.");
         if (sfIndex is < 0 or > 12) throw new AacUnsupportedException("This sampling rate is not supported.");
         if (channelConfig is < 0 or > 7) throw new AacUnsupportedException("This channel configuration is not supported.");
         if (sfIndex != samplingIndex || channelConfig != channelConfiguration)
@@ -275,10 +302,20 @@ public sealed class AacDecoder
             samplingIndex = sfIndex;
             channelConfiguration = channelConfig;
             foreach (Filterbank bank in filterbanks) bank.Reset();
+            // A new header configuration drops a program adopted from the payload: configuration 0 starts again from the ASC's PCE, if any.
+            SetLayout(channelConfig == 0 ? configLayout : null);
+            ResetPredictors();
+            ResetLongTermPrediction();
         }
         objectType = audioObjectType;
-        roles = Layouts[channelConfig];
+        roles = layout?.Roles ?? Layouts[channelConfig];
+        previousChannels = decodedChannels;
         decodedChannels = 0;
+        Array.Clear(filled);
+        channelElementSeen = pceTrialDone = false;
+        blockLayout = layout;
+        blockLayoutVersion = LayoutVersion;
+        blockReconfigurePending = reconfigurePending;
         stagedCount = 0;
         lastOwner = OwnerKind.None;
         blockSingles = blockOthers = 0;
@@ -316,6 +353,14 @@ public sealed class AacDecoder
         // The failed AU's SBR data is lost: the next frame cannot predict across it (P28).
         if (sbr is not null) Statistics.SbrHistoryClears += sbr.InvalidateHistory();
         noiseSeed = blockNoiseSeed;
+        // A program adopted by this block is not kept (P3).
+        if (LayoutVersion != blockLayoutVersion)
+        {
+            layout = blockLayout;
+            roles = layout?.Roles ?? Layouts[channelConfiguration];
+            LayoutVersion = blockLayoutVersion;
+            reconfigurePending = blockReconfigurePending;
+        }
         if (!formatCommitted) Statistics.PrecommitFailedBlocks++;
         return false;
     }
@@ -334,19 +379,20 @@ public sealed class AacDecoder
                 case 0: // SCE
                 case 3: // LFE
                     int singleTag = (int)reader.ReadBits(4);
-                    if (id == 0) sceChannel[singleTag] = decodedChannels;
-                    int singleSlot = decodedChannels;
-                    DecodeSingle(ref reader);
+                    int singleSlot = SlotFor((int)id, singleTag, 1);
+                    if (id == 0 && singleSlot < MaxChannels) sceChannel[singleTag] = singleSlot;
+                    DecodeSingle(ref reader, singleSlot);
                     AddCrcRange(elementStart, reader.BitPosition - elementStart, 192);
-                    SetOwner(id == 0 ? OwnerKind.Single : OwnerKind.Lfe, singleSlot);
+                    SetOwner(singleSlot >= MaxChannels ? OwnerKind.None : id == 0 ? OwnerKind.Single : OwnerKind.Lfe, singleSlot);
                     break;
                 case 1:
-                    int pairSlot = decodedChannels;
-                    cpeChannel[(int)reader.ReadBits(4)] = decodedChannels;
-                    DecodePair(ref reader);
+                    int pairTag = (int)reader.ReadBits(4);
+                    int pairSlot = SlotFor(1, pairTag, 2);
+                    if (pairSlot < MaxChannels) cpeChannel[pairTag] = pairSlot;
+                    DecodePair(ref reader, pairSlot);
                     AddCrcRange(elementStart, reader.BitPosition - elementStart, 192);
                     AddCrcRange(secondStreamStart, reader.BitPosition - secondStreamStart, 128);
-                    SetOwner(OwnerKind.Pair, pairSlot);
+                    SetOwner(pairSlot >= MaxChannels ? OwnerKind.None : OwnerKind.Pair, pairSlot);
                     break;
                 case 2:
                     DecodeCoupling(ref reader);
@@ -358,7 +404,7 @@ public sealed class AacDecoder
                     AddCrcRange(elementStart, reader.BitPosition - elementStart, reader.BitPosition - elementStart);
                     break;
                 case 5:
-                    SkipProgramConfig(ref reader);
+                    ReadProgramConfig(ref reader);
                     AddCrcRange(elementStart, reader.BitPosition - elementStart, reader.BitPosition - elementStart);
                     break;
                 case 6:
@@ -373,11 +419,101 @@ public sealed class AacDecoder
         crcUnknown = crcRangeCount > crcRanges.Length;
         reader.ByteAlign();
         LastBlockBytes = Math.Min(reader.BitPosition / 8, payload.Length);
+        if (layout is not null)
+        {
+            // A listed element missing from the block leaves its slots silent.
+            FinishChannels();
+            decodedChannels = layout.Channels;
+            for (int c = 0; c < decodedChannels; c++)
+            {
+                if (!filled[c]) Array.Clear(output[c]);
+            }
+            return;
+        }
         // The guard runs before FinishChannels, so a rejected block does not advance the core overlap either (plan §3.2).
         if (channelConfig != 0 && decodedChannels > roles.Length) throw new AacException("The frame has more channels than its configuration.");
         FinishChannels();
         for (int c = decodedChannels; c < Math.Max(decodedChannels, roles.Length); c++) Array.Clear(output[c]);
         if (decodedChannels == 0 && roles.Length > 0) decodedChannels = roles.Length;
+    }
+
+    // The first output slot of a channel element: the next free one without a program, the listed one with a program, or (when the program does not
+    // list the element) a parse-only stream past the outputs.
+    private int SlotFor(int id, int tag, int width)
+    {
+        channelElementSeen = true;
+        if (layout is null) return decodedChannels;
+        int slot = layout.Slot(id, tag);
+        if (slot < 0)
+        {
+            Statistics.PceUnlistedElements++;
+            return MaxChannels;
+        }
+        for (int c = slot; c < slot + width; c++)
+        {
+            if (filled[c]) throw new AacException("A channel element appears twice in one block.");
+        }
+        return slot;
+    }
+
+    /// <summary>
+    /// A program_config_element() in the payload. The first one of a block that comes before every channel element (13818-7 §8.5.2.2: PCEs come
+    /// first) is a trial layout update (Errata D18): it is adopted when its layout can be set up, even when the header or the ASC gives a configuration,
+    /// which ISO/IEC 14496-3 4.5.1.2 only requires for ADTS channel configuration 0. Later ones are only parsed.
+    /// </summary>
+    private void ReadProgramConfig(ref BitReader reader)
+    {
+        ProgramLayout program = ProgramLayout.Read(ref reader, layout ?? lastProgram);
+        lastProgram = program;
+        Statistics.PceElements++;
+        if (channelElementSeen || pceTrialDone)
+        {
+            Statistics.PceIgnored++;
+            return;
+        }
+        pceTrialDone = true;
+        if (program.Problem is not null)
+        {
+            Statistics.PceRejected++;
+            return;
+        }
+        ProgramLayout? current = layout ?? ProgramLayout.Standard(channelConfiguration) ?? (formatCommitted ? ProgramLayout.StandardForCount(previousChannels) : null);
+        if (program.SameSpeakers(current))
+        {
+            // The same speakers (D16: the output is unchanged). Under a program the new one only says which element feeds which slot; under a
+            // channel configuration, or the element order, the elements keep coming in order.
+            if (layout is not null && !program.SameMapping(layout)) SetLayout(program);
+            return;
+        }
+        // A configuration from the ASC fixes the output channel count (MP4, Matroska): a program of another count cannot be followed there.
+        if (config is not null && program.Channels != (configLayout?.Channels ?? config.Channels))
+        {
+            Statistics.PceIgnored++;
+            return;
+        }
+        if (channelConfiguration != 0 || config is not null) Statistics.PceTrialLayoutUpdates++;
+        bool change = current is not null || formatCommitted;
+        SetLayout(program);
+        roles = program.Roles;
+        Statistics.PceLayoutChanges++;
+        if (!change) return;
+        // P26 with Q9: a new layout is a configuration boundary. The core starts cold like a new stream (P8), and SBR (with PS) is dropped and its
+        // detection reopened at the commit, unless the configuration fixes the output format; then only its memory goes, as the slots now carry other
+        // channels.
+        foreach (Filterbank bank in filterbanks) bank.Reset();
+        // The slots now carry other channels: AAC Main predictors and the AAC LTP history start again too.
+        ResetPredictors();
+        ResetLongTermPrediction();
+        noiseSeed = InitialNoiseSeed;
+        if (fixedFormat is null) reconfigurePending = true;
+        else sbr?.ResetMemory();
+    }
+
+    private void SetLayout(ProgramLayout? program)
+    {
+        if (program == layout) return;
+        layout = program;
+        LayoutVersion++;
     }
 
     private void RecordElement(int id, int start, int end)
@@ -423,7 +559,7 @@ public sealed class AacDecoder
             }
             else if (stagedCount > 0 && (policy == ActivationPolicy.PerFrameTrial || !firstCommitDone))
             {
-                bool single = roles.Length > 0 ? channelConfiguration == 1 : blockSingles == 1 && blockOthers == 0;
+                bool single = layout is not null ? layout.SingleSce : roles.Length > 0 ? channelConfiguration == 1 : blockSingles == 1 && blockOthers == 0;
                 Activate(AacOutputFormat.Resolve(SampleRate, config, true, coreChannels, single), coreChannels);
             }
             else if (stagedCount > 0)
@@ -467,6 +603,12 @@ public sealed class AacDecoder
         sbrActive = true;
         Statistics.SbrActivations++;
     }
+
+    /// <summary>The program layout in force, or null when the channel configuration (or, without one, the element order) gives the layout.</summary>
+    internal ProgramLayout? Layout => layout;
+
+    /// <summary>A number that changes whenever <see cref="Layout"/> changes, for outputs that reorder channels by it.</summary>
+    internal int LayoutVersion { get; private set; }
 
     /// <summary>The live SBR state, for tests (null while SBR is inactive).</summary>
     internal SbrProcessor? SbrState => sbr;
@@ -593,6 +735,11 @@ public sealed class AacDecoder
     public void Reset()
     {
         foreach (Filterbank bank in filterbanks) bank.Reset();
+        // AAC Main: the predictors start again from their initial state, as at the start of a stream; the encoder's reset groups resynchronise
+        // them within one reset cycle (PrerollBlocks).
+        ResetPredictors();
+        // AAC LTP: the past output is gone; prediction restarts from silence, so the blocks after a seek predict from less than the encoder had.
+        ResetLongTermPrediction();
         // D11/P7: a seek clears decoder memory and keeps the configuration and the committed format, PS included.
         if (sbr?.Ps is { Active: true }) Statistics.PsClearedBySeek++;
         sbr?.ResetMemory();
@@ -616,6 +763,9 @@ public sealed class AacDecoder
             Array.Clear(output[c]);
             filterbanks[c].Reset();
         }
+        // The lost frame's reconstructed values are gone, so AAC Main predictors cannot follow the encoder's.
+        ResetPredictors();
+        ResetLongTermPrediction();
         // A fixed SBR format (explicit ASC or the MP4 probe) is committed even when the very first block is concealed.
         if (!sbrActive && SbrHandling == SbrHandling.Decode && fixedFormat is { SbrActive: true } format)
         {
@@ -693,19 +843,48 @@ public sealed class AacDecoder
         return length;
     }
 
+    /// <summary>
+    /// Blocks to decode (and drop) before a seek target so the output there is right: one for the filterbank overlap, two with SBR (Errata L1). AAC
+    /// Main predictors restart from zero after a seek and only converge as they adapt and as the encoder resets their groups (13818-7 13.3.3);
+    /// after <see cref="MainPredictionPreroll"/> blocks the remaining error is small (measured 66-82 dB below the signal on FFmpeg encodes) and keeps
+    /// fading. AAC LTP predicts from the output before the target, which a seek loses; after <see cref="LongTermPredictionPreroll"/> blocks its
+    /// error is small too (measured 72 to 89 dB below the signal on streams that predict every block).
+    /// </summary>
+    public int PrerollBlocks => objectType switch
+    {
+        1 => MainPredictionPreroll,
+        4 => LongTermPredictionPreroll,
+        _ => sbrActive ? 2 : 1,
+    };
+
+    /// <summary>The seek pre-roll of an AAC Main stream, in blocks.</summary>
+    public const int MainPredictionPreroll = 96;
+
+    /// <summary>The seek pre-roll of an AAC LTP stream, in blocks.</summary>
+    public const int LongTermPredictionPreroll = 32;
+
+    /// <summary>Decodes AAC Main as if no band used prediction (the predictors still adapt): for tests that prove a stream needs prediction.</summary>
+    internal bool IgnorePrediction { get; set; }
+
+    /// <summary>Decodes AAC LTP as if no band used the prediction: for tests that prove a stream needs it.</summary>
+    internal bool IgnoreLongTermPrediction { get; set; }
+
     /// <summary>Bytes the last decoded raw_data_block() occupied, including its closing alignment.</summary>
     public int LastBlockBytes { get; private set; }
 
-    private void DecodeSingle(ref BitReader reader)
+    private void DecodeSingle(ref BitReader reader, int channel)
     {
-        int channel = decodedChannels;
-        if (channel >= MaxChannels) throw new AacException("Too many channels in one frame.");
+        if (channel >= MaxChannels && layout is null) throw new AacException("Too many channels in one frame.");
         ChannelStream stream = chans[channel];
         stream.Info = stream.OwnInfo;
         ReadChannel(ref reader, stream, commonWindow: false);
         Dequantize(stream);
         GenerateNoise(stream, null, default);
-        decodedChannels = channel + 1;
+        if (channel >= MaxChannels) return;
+        Predict(stream, channel, right: false);
+        PredictLongTerm(stream, channel, stream.Info.Ltp[0]);
+        filled[channel] = true;
+        decodedChannels = Math.Max(decodedChannels, channel + 1);
     }
 
     private int secondStreamStart;
@@ -716,10 +895,9 @@ public sealed class AacDecoder
         crcRangeCount++;
     }
 
-    private void DecodePair(ref BitReader reader)
+    private void DecodePair(ref BitReader reader, int channel)
     {
-        int channel = decodedChannels;
-        if (channel + 2 > MaxChannels) throw new AacException("Too many channels in one frame.");
+        if (channel + 2 > MaxChannels && layout is null) throw new AacException("Too many channels in one frame.");
         ChannelStream left = chans[channel], right = chans[channel + 1];
         bool common = reader.ReadFlag();
         int maskPresent = 0;
@@ -728,7 +906,7 @@ public sealed class AacDecoder
         {
             left.Info = left.OwnInfo;
             right.Info = left.OwnInfo;
-            left.Info.Read(ref reader, SamplingRates.TableIndexOf(samplingIndex), objectType);
+            left.Info.Read(ref reader, SamplingRates.TableIndexOf(samplingIndex), objectType, commonWindow: true);
             maskPresent = (int)reader.ReadBits(2);
             if (maskPresent == 3) throw new AacException("The ms_mask_present value 3 is reserved.");
             if (maskPresent == 1)
@@ -748,22 +926,98 @@ public sealed class AacDecoder
         secondStreamStart = reader.BitPosition;
         ReadChannel(ref reader, right, common);
         PairContext context = new(maskPresent, common);
-        Reconstruct(left, right, context);
-        decodedChannels = channel + 2;
+        Reconstruct(left, right, context, channel);
+        if (channel >= MaxChannels) return;
+        filled[channel] = filled[channel + 1] = true;
+        decodedChannels = Math.Max(decodedChannels, channel + 2);
     }
 
     private readonly record struct PairContext(int MaskPresent, bool Common);
 
-    private void Reconstruct(ChannelStream left, ChannelStream right, PairContext context)
+    // The spectral tools of a pair in the order of ISO/IEC 14496-3 Figure 4.2: M/S, then prediction (AAC Main or LTP), then intensity stereo. The
+    // left channel is predicted before intensity copies it, and the right channel's Main predictors are updated with its intensity bands as decoded
+    // (13818-7 12.2.4). faad2 decodes this way bit for bit; FFmpeg's decoder (8.x, measured 2026-12-09) runs the right channel's predictors before
+    // intensity, so they adapt to zero in those bands and its output departs from both where prediction and intensity stereo meet. With a common
+    // window the right channel's LTP data is the second set of the shared ics_info (Table 4.6).
+    private void Reconstruct(ChannelStream left, ChannelStream right, PairContext context, int channel)
     {
         Dequantize(left);
         Dequantize(right);
         GenerateNoise(left, null, context);
         GenerateNoise(right, left, context);
-        if (!context.Common) return;
-        IcsInfo info = left.Info;
-        if (context.MaskPresent != 0) ApplyMidSide(left, right, info, context.MaskPresent);
-        ApplyIntensity(left, right, info, context.MaskPresent);
+        if (context.Common && context.MaskPresent != 0) ApplyMidSide(left, right, left.Info, context.MaskPresent);
+        Predict(left, channel, right: false);
+        PredictLongTerm(left, channel, left.Info.Ltp[0]);
+        PredictLongTerm(right, channel + 1, right.Info.Ltp[context.Common ? 1 : 0]);
+        if (context.Common) ApplyIntensity(left, right, left.Info, context.MaskPresent);
+        Predict(right, channel + 1, right: true);
+    }
+
+    // AAC Main prediction (13818-7 clause 13) of one channel, before coupling and TNS.
+    private void Predict(ChannelStream stream, int channel, bool right)
+    {
+        // Elements the program does not list decode into scratch slots past MaxChannels; they are never output, so they need no predictor.
+        if (objectType != 1 || channel >= MaxChannels) return;
+        MainPredictor bank = predictors[channel] ??= new MainPredictor();
+        IcsInfo info = stream.Info;
+        Statistics.MainPredictedBands += bank.Apply(stream.Spectrum, stream, info, SamplingRates.TableIndexOf(samplingIndex), right, IgnorePrediction);
+        if (!info.PredictorDataPresent) return;
+        Statistics.MainPredictionFrames++;
+        if (info.PredictorReset) Statistics.MainPredictorGroupResets++;
+    }
+
+    private void ResetPredictors()
+    {
+        foreach (MainPredictor? bank in predictors) bank?.Reset();
+    }
+
+    /// <summary>
+    /// AAC LTP (ISO/IEC 14496-3 4.6.7.3) of one channel on a long window: x_est(i) = ltp_coef · x_rec(i − ltp_lag) from the channel's past
+    /// output, the filterbank's pending aliased half and zeros, taken through the MDCT with this block's windows and, when the channel uses TNS,
+    /// the TNS analysis filter (4.6.7.4.1), then added in the bands ltp_long_used selects. PNS bands take no prediction (4.6.7.4.2).
+    /// </summary>
+    private void PredictLongTerm(ChannelStream stream, int channel, LtpData ltp)
+    {
+        // Elements the program does not list decode into scratch slots past MaxChannels: never output, so never predicted.
+        if (objectType != 4 || channel >= MaxChannels || !ltp.Present || stream.Info.IsShort) return;
+        float[] history = ltpHistory[channel] ??= new float[2 * FrameLength];
+        Filterbank bank = filterbanks[channel];
+        ReadOnlySpan<float> overlap = bank.Overlap;
+        float coefficient = LtpCoefficients[ltp.Coefficient];
+        for (int i = 0; i < ltpTime.Length; i++)
+        {
+            int j = i - ltp.Lag;
+            float value = j < 0 ? history[history.Length + j] : j < FrameLength ? overlap[j] : 0;
+            ltpTime[i] = coefficient * value;
+        }
+        IcsInfo info = stream.Info;
+        bank.Forward(ltpTime, info.Sequence, info.WindowShape, ltpSpectrum);
+        if (stream.TnsPresent) ApplyTns(stream, ltpSpectrum, analysis: true);
+        int bands = Math.Min(info.MaxSfb, LtpData.MaxLongSfb);
+        Statistics.LtpFrames++;
+        for (int sfb = 0; sfb < bands; sfb++)
+        {
+            if (!ltp.LongUsed[sfb] || stream.Codebook[sfb] == Codebooks.NoiseBook || IgnoreLongTermPrediction) continue;
+            for (int k = info.SwbOffset[sfb]; k < info.SwbOffset[sfb + 1]; k++) stream.Spectrum[k] += ltpSpectrum[k];
+            Statistics.LtpPredictedBands++;
+        }
+    }
+
+    // The decoder's output of each channel becomes the LTP history of the blocks that follow.
+    private void RememberLongTermOutput(int channel)
+    {
+        if (objectType != 4 || channel >= MaxChannels) return;
+        float[] history = ltpHistory[channel] ??= new float[2 * FrameLength];
+        Array.Copy(history, FrameLength, history, 0, FrameLength);
+        output[channel].AsSpan(0, FrameLength).CopyTo(history.AsSpan(FrameLength));
+    }
+
+    private void ResetLongTermPrediction()
+    {
+        foreach (float[]? history in ltpHistory)
+        {
+            if (history is not null) Array.Clear(history);
+        }
     }
 
     private void DecodeCoupling(ref BitReader reader)
@@ -845,12 +1099,13 @@ public sealed class AacDecoder
         {
             CouplingElement cce = couplings[k];
             if (!cce.Independent) continue;
-            if (cce.Stream.TnsPresent) ApplyTns(cce.Stream);
+            if (cce.Stream.TnsPresent) ApplyTns(cce.Stream, cce.Stream.Spectrum, analysis: false);
             cce.Bank ??= new Filterbank(longTransform, shortTransform);
             cce.Bank.Process(cce.Stream.Spectrum, cce.Stream.Info.Sequence, cce.Stream.Info.WindowShape, cce.Time);
         }
         for (int channel = 0; channel < decodedChannels; channel++)
         {
+            if (!filled[channel]) continue;
             ChannelStream stream = chans[channel];
             for (int k = 0; k < couplingCount; k++)
             {
@@ -863,7 +1118,7 @@ public sealed class AacDecoder
             if (stream.TnsPresent)
             {
                 Statistics.TnsChannels++;
-                ApplyTns(stream);
+                ApplyTns(stream, stream.Spectrum, analysis: false);
             }
             for (int k = 0; k < couplingCount; k++)
             {
@@ -884,6 +1139,7 @@ public sealed class AacDecoder
                     for (int n = 0; n < FrameLength; n++) output[channel][n] += factor * cce.Time[n];
                 }
             }
+            RememberLongTermOutput(channel);
         }
     }
 
@@ -1218,7 +1474,9 @@ public sealed class AacDecoder
         }
     }
 
-    private void ApplyTns(ChannelStream stream)
+    // The TNS synthesis (all-pole) filter of the channel's TNS data over target, or with analysis the matching (all-zero) analysis filter that
+    // AAC LTP applies to its prediction (4.6.7.4.1).
+    private void ApplyTns(ChannelStream stream, Span<float> target, bool analysis)
     {
         IcsInfo info = stream.Info;
         int tables = SamplingRates.TableIndexOf(samplingIndex);
@@ -1265,13 +1523,26 @@ public sealed class AacDecoder
                     index = end - 1;
                 }
                 int windowBase = w * (info.IsShort ? 128 : 0);
+                if (analysis)
+                {
+                    // Last to first, so every input a value needs is still unfiltered.
+                    for (int n = size - 1; n >= 0; n--)
+                    {
+                        int position = windowBase + index + n * increment;
+                        float value = target[position];
+                        int available = Math.Min(order, n);
+                        for (int i = 1; i <= available; i++) value += lpc[i] * target[position - i * increment];
+                        target[position] = value;
+                    }
+                    continue;
+                }
                 for (int n = 0; n < size; n++)
                 {
                     int position = windowBase + index;
-                    float value = stream.Spectrum[position];
+                    float value = target[position];
                     int available = Math.Min(order, n);
-                    for (int i = 1; i <= available; i++) value -= lpc[i] * stream.Spectrum[position - i * increment];
-                    stream.Spectrum[position] = value;
+                    for (int i = 1; i <= available; i++) value -= lpc[i] * target[position - i * increment];
+                    target[position] = value;
                     index += increment;
                 }
             }
@@ -1288,20 +1559,6 @@ public sealed class AacDecoder
         if (count == 255) count += (int)reader.ReadBits(8);
         if (align) reader.ByteAlign();
         reader.Skip(count * 8);
-    }
-
-    private static void SkipProgramConfig(ref BitReader reader)
-    {
-        reader.Skip(4 + 2 + 4);
-        int front = (int)reader.ReadBits(4), side = (int)reader.ReadBits(4), back = (int)reader.ReadBits(4);
-        int lfe = (int)reader.ReadBits(2), assoc = (int)reader.ReadBits(3), coupling = (int)reader.ReadBits(4);
-        if (reader.ReadFlag()) reader.Skip(4);
-        if (reader.ReadFlag()) reader.Skip(4);
-        if (reader.ReadFlag()) reader.Skip(3);
-        reader.Skip((front + side + back) * 5 + lfe * 4 + assoc * 4 + coupling * 5);
-        reader.ByteAlign();
-        int comment = (int)reader.ReadBits(8);
-        reader.Skip(comment * 8);
     }
 
     private void ReadFill(ref BitReader reader)

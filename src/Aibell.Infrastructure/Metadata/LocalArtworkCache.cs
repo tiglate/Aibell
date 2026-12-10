@@ -65,10 +65,12 @@ public sealed class LocalArtworkCache(string cacheDirectory) : IArtworkProvider,
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        // SPC and RSN files hold no pictures (and ATL cannot read RSN archives): only a cover file beside them counts.
+        // SPC and RSN files hold no pictures (and ATL cannot read RSN archives): only a cover file beside them counts. Matroska pictures are
+        // attachments, which Aibell's own reader finds.
         string extension = Path.GetExtension(location.LocalPath);
         byte[]? image = extension.Equals(".spc", StringComparison.OrdinalIgnoreCase) || extension.Equals(".rsn", StringComparison.OrdinalIgnoreCase)
             ? null
+            : TrackFileEdit.IsMatroska(extension) ? MatroskaCover(location.LocalPath)
             : new ATL.Track(location.LocalPath).EmbeddedPictures
                 .OrderBy(picture => picture.PicType == ATL.PictureInfo.PIC_TYPE.Front ? 0 : 1)
                 .Select(picture => picture.PictureData)
@@ -142,6 +144,23 @@ public sealed class LocalArtworkCache(string cacheDirectory) : IArtworkProvider,
             return JsonSerializer.Deserialize<CacheEntry>(File.ReadAllBytes(path));
         }
         catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // The cover a Matroska file's attachments name (the convention's preferred picture), or null; a file this reader refuses has none.
+    private static byte[]? MatroskaCover(string path)
+    {
+        try
+        {
+            using FileStream stream = File.OpenRead(path);
+            IReadOnlyList<Aibell.Audio.Matroska.MatroskaPicture> pictures = Aibell.Audio.Matroska.MatroskaPictures.Read(stream);
+            return pictures.Select((picture, index) => (picture, index))
+                .OrderBy(p => p.picture.IsFrontCover ? 0 : 1).ThenBy(p => p.index)
+                .Select(p => p.picture.Data).FirstOrDefault(IsSupportedImage);
+        }
+        catch (Exception exception) when (exception is NotSupportedException or InvalidDataException or EndOfStreamException)
         {
             return null;
         }

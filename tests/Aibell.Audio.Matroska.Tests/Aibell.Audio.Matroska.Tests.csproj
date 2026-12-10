@@ -8,6 +8,7 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Aibell.Audio.Alac/Aibell.Audio.Alac.csproj" />
     <ProjectReference Include="../../src/Aibell.Audio.Matroska/Aibell.Audio.Matroska.csproj" />
     <ProjectReference Include="../../src/Aibell.Audio.Wav/Aibell.Audio.Wav.csproj" />
   </ItemGroup>
@@ -30,12 +31,21 @@
     <None Include="../fixtures/vorbis/stereo_44k_q3.ogg" Link="fixtures/vorbis/stereo_44k_q3.ogg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/vorbis/surround_48k_q4.ogg" Link="fixtures/vorbis/surround_48k_q4.ogg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/matroska-codecs/*" Link="fixtures/matroska-codecs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/aac-pce/*.m*a" Link="fixtures/aac-pce/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/tta/stereo_44k_s16.*" Link="fixtures/tta/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/flac/s16_stereo_44k.flac" Link="fixtures/flac/s16_stereo_44k.flac" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/flac/s16_surround_48k.flac" Link="fixtures/flac/s16_surround_48k.flac" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/mp3/mpeg1_44k_stereo_128k.mp3" Link="fixtures/mp3/mpeg1_44k_stereo_128k.mp3" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/mp3-layer2/enc_32k_stereo_256k.mp2" Link="fixtures/mp3-layer2/enc_32k_stereo_256k.mp2" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/generated/fixture.wav" Link="fixtures/generated/fixture.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/alac/s16_stereo_44k.m4a" Link="fixtures/alac/s16_stereo_44k.m4a" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/alac/s24_stereo_96k.m4a" Link="fixtures/alac/s24_stereo_96k.m4a" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/alac/s16_6ch_48k.m4a" Link="fixtures/alac/s16_6ch_48k.m4a" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/adpcm/ima_stereo_22k.wav" Link="fixtures/adpcm/ima_stereo_22k.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/adpcm/ms_stereo_22k.wav" Link="fixtures/adpcm/ms_stereo_22k.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/gsm/tone_8k.wav" Link="fixtures/gsm/tone_8k.wav" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/generated/variants/pcm-*.wav" Link="fixtures/generated/variants/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/xiph-containers/*" Link="fixtures/xiph-containers/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/artwork/*" Link="fixtures/artwork/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -20,15 +20,41 @@ internal sealed class SyntheticStream
 
     public byte[] ToBytes() => AacTestData.Pack([.. bits]);
 
+    /// <summary>The bits written so far (for elements aligned to the start of the block).</summary>
+    public int BitCount => bits.Sum(entry => entry.Bits);
+
+    /// <summary>AAC LTP data of one channel (ISO/IEC 14496-3 Table 4.55): lag, coefficient index and the bands that use the prediction.</summary>
+    public sealed record Ltp(int Lag, int Coefficient, Func<int, bool> Used);
+
+    /// <summary>
+    /// Writes ics_info() for a long window sequence (0 only long, 1 long start, 3 long stop). With <paramref name="ltp"/> (AAC LTP streams only)
+    /// predictor_data_present opens the LTP data of the channel and, for a common window, <paramref name="ltpRight"/> that of the right channel.
+    /// </summary>
+    public void IcsInfo(int maxSfb, int sequence = 0, bool kaiser = false, Ltp? ltp = null, bool ltpStream = false, bool commonWindow = false, Ltp? ltpRight = null)
+    {
+        Add(0, 1); Add(sequence, 2); Add(kaiser ? 1 : 0, 1); Add(maxSfb, 6);
+        bool present = ltpStream && (ltp is not null || ltpRight is not null);
+        Flag(present);
+        if (!present) return;
+        LtpData(ltp, maxSfb);
+        if (commonWindow) LtpData(ltpRight, maxSfb);
+    }
+
+    private void LtpData(Ltp? ltp, int maxSfb)
+    {
+        Flag(ltp is not null);
+        if (ltp is null) return;
+        Add(ltp.Lag, 11); Add(ltp.Coefficient, 3);
+        for (int sfb = 0; sfb < Math.Min(maxSfb, 40); sfb++) Flag(ltp.Used(sfb));
+    }
+
     /// <summary>Writes individual_channel_stream() (long window, shape 0) for the coefficient array (at most 1024 values, |value| at most 15).</summary>
-    public void IndividualChannelStream(int globalGain, int maxSfb, int[] coefficients, bool kaiser = false, bool commonWindow = false, bool tns = false)
+    public void IndividualChannelStream(int globalGain, int maxSfb, int[] coefficients, bool kaiser = false, bool commonWindow = false, bool tns = false,
+        int sequence = 0, Ltp? ltp = null, bool ltpStream = false)
     {
         int[] offsets = ScaleFactorBandTables.Long[SamplingIndex];
         Add(globalGain, 8);
-        if (!commonWindow)
-        {
-            Add(0, 1); Add(0, 2); Add(kaiser ? 1 : 0, 1); Add(maxSfb, 6); Add(0, 1);
-        }
+        if (!commonWindow) IcsInfo(maxSfb, sequence, kaiser, ltp, ltpStream);
         Add(11, 4); Add(maxSfb, 5);                         // one section, escape codebook
         for (int sfb = 0; sfb < maxSfb; sfb++) Huffman(HuffmanTables.ScaleFactor, 60);
         Add(0, 1);                                          // no pulse
@@ -60,6 +86,16 @@ internal sealed class SyntheticStream
         Add(1, 3); Add(tag, 4); Add(0, 1);                  // CPE without a common window
         IndividualChannelStream(gainLeft, maxSfb, left, tns: tns);
         IndividualChannelStream(gainRight, maxSfb, right, tns: tns);
+    }
+
+    /// <summary>A CPE with a common window (no M/S unless <paramref name="msAll"/>), each channel with its own LTP data.</summary>
+    public void ChannelPairCommon(int tag, int gainLeft, int[] left, int gainRight, int[] right, int maxSfb, int sequence, bool kaiser, Ltp? ltpLeft, Ltp? ltpRight, bool msAll = false, bool tns = false)
+    {
+        Add(1, 3); Add(tag, 4); Add(1, 1);
+        IcsInfo(maxSfb, sequence, kaiser, ltpLeft, ltpStream: true, commonWindow: true, ltpRight);
+        Add(msAll ? 2 : 0, 2);
+        IndividualChannelStream(gainLeft, maxSfb, left, commonWindow: true, tns: tns);
+        IndividualChannelStream(gainRight, maxSfb, right, commonWindow: true, tns: tns);
     }
 
     public void End() => Add(7, 3);

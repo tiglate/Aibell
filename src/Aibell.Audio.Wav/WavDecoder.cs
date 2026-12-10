@@ -6,9 +6,11 @@ namespace Aibell.Audio.Wav;
 
 /// <summary>
 /// RIFF/WAVE and RF64 reader: integer PCM (8 to 32 bits), IEEE float (32 and 64 bits), A-law and mu-law, including
-/// WAVE_FORMAT_EXTENSIBLE, and the 4-bit IMA ADPCM (0x0011) and Microsoft ADPCM (0x0002) block codecs. Works on forward-only streams (an
-/// unknown data size runs to the end of the stream) and seeks exactly when the stream can seek. Format reference: Microsoft's WAVE format
-/// documentation and multimedia format notes, EBU Tech 3306 (RF64), ITU-T G.711 and the IMA ADPCM recommended practice.
+/// WAVE_FORMAT_EXTENSIBLE, the 4-bit IMA ADPCM (0x0011) and Microsoft ADPCM (0x0002) block codecs, and GSM 6.10 (0x0031). Works on forward-only streams (an
+/// unknown data size runs to the end of the stream) and seeks exactly when the stream can seek (GSM 6.10 after a pre-roll of 64 blocks, in
+/// which its decoder state catches up; a steady periodic tone never does, see Gsm610WavCodec). Format reference: Microsoft's WAVE format
+/// documentation and multimedia format notes, EBU Tech 3306 (RF64), ITU-T G.711, the IMA ADPCM recommended practice and ETSI EN 300 961
+/// (GSM 06.10).
 /// </summary>
 public sealed class WavDecoder : IAudioDecoder
 {
@@ -179,8 +181,8 @@ public sealed class WavDecoder : IAudioDecoder
         if (TotalFrames >= 0 && frame > TotalFrames) frame = TotalFrames;
         if (codec is not null)
         {
-            // Blocks decode on their own: start at the block holding the frame and drop the frames before it.
-            long block = frame / codec.FramesPerBlock;
+            // Start at the block holding the frame (or the codec's pre-roll before it) and drop the frames before the target.
+            long block = Math.Max(0, frame / codec.FramesPerBlock - codec.PreRollBlocks);
             stream.Seek(dataStart + block * blockAlign, SeekOrigin.Begin);
             dataRemaining = sizeKnown ? Math.Max(0, dataLength - block * blockAlign) : long.MaxValue;
             rawLength = rawOffset = 0;
@@ -253,6 +255,14 @@ public sealed class WavDecoder : IAudioDecoder
         byte[] format, long factFrames)
     {
         if (channels is < 1 or > 64 || sampleRate is < 1 or > 768000) throw new InvalidDataException("The WAVE format is invalid.");
+        if (tag == Gsm610Tag)
+        {
+            if (channels != 1 || align != Gsm610WavCodec.BlockBytes) throw new NotSupportedException("Only mono GSM 6.10 in 65-byte blocks is supported.");
+            int extension = format.Length >= 18 ? Math.Min(BinaryPrimitives.ReadUInt16LittleEndian(format.AsSpan(16)), format.Length - 18) : 0;
+            if (extension >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(format.AsSpan(18)) != 320)
+                throw new NotSupportedException("Only GSM 6.10 blocks of 320 samples are supported.");
+            return new WavDecoder(stream, sampleRate, channels, align, default, dataStart, dataLength, known, new Gsm610WavCodec(), factFrames);
+        }
         if (tag is ImaAdpcmTag or MsAdpcmTag)
         {
             BlockCodec codec = AdpcmCodec(tag, channels, align, bits, format);
@@ -278,6 +288,7 @@ public sealed class WavDecoder : IAudioDecoder
 
     private const ushort MsAdpcmTag = 0x0002;
     private const ushort ImaAdpcmTag = 0x0011;
+    private const ushort Gsm610Tag = 0x0031;
 
     // The 4-bit ADPCM formats: blockAlign is the block size; the format chunk extension gives the frames per block (and, for Microsoft ADPCM,
     // the coefficient pairs) after a 2-byte size at offset 16.

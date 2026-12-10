@@ -30,6 +30,16 @@ remux generated/fixture.wav pcm_s16_mono mka
 remux generated/variants/pcm-u8-mono-8k.wav pcm_u8_mono mka
 remux generated/variants/pcm-s24-stereo-48k.wav pcm_s24_stereo mka
 remux generated/variants/pcm-f32-stereo-44k.wav pcm_f32_stereo mka
+remux alac/s16_stereo_44k.m4a alac_stereo mka
+remux alac/s24_stereo_96k.m4a alac_s24_stereo mka
+remux alac/s16_6ch_48k.m4a alac_6ch mka
+remux adpcm/ima_stereo_22k.wav ima_stereo mka
+remux adpcm/ms_stereo_22k.wav ms_adpcm_stereo mka
+remux gsm/tone_8k.wav gsm_mono mka
 ffmpeg -hide_banner -loglevel error -y -i "$here/generated/fixture.wav" -c:a pcm_s16be "$out/pcm_s16be_mono.mka"
 ffmpeg -hide_banner -loglevel error -y -i "$here/generated/variants/pcm-s24-stereo-48k.wav" -c:a pcm_s24be "$out/pcm_s24be_stereo.mka"
+# Cover art as attachments (the Matroska cover art convention's "cover.jpg", and another picture).
+ffmpeg -hide_banner -loglevel error -y -i "$here/xiph-containers/vorbis_stereo.mka" -map 0:a -c copy \
+    -attach "$here/artwork/cover.jpg" -metadata:s:t:0 mimetype=image/jpeg -metadata:s:t:0 filename=cover.jpg \
+    -attach "$here/artwork/back.png" -metadata:s:t:1 mimetype=image/png -metadata:s:t:1 filename=back.png "$out/cover_vorbis.mka"
 ls -l "$out"

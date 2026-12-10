@@ -113,7 +113,7 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.0.0, )"
+          "Aibell.Domain": "[1.4.0, )"
         }
       },
       "aibell.domain": {
@@ -122,7 +122,7 @@
       "aibell.platform.windows": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.0.0, )"
+          "Aibell.Application": "[1.4.0, )"
         }
       }
     }

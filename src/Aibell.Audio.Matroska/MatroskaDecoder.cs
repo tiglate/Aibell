@@ -1,8 +1,11 @@
+using System.Buffers.Binary;
 using Aibell.Audio.Aac;
+using Aibell.Audio.Alac;
 using Aibell.Audio.Flac;
 using Aibell.Audio.Mp3;
 using Aibell.Audio.Opus;
 using Aibell.Audio.Vorbis;
+using Aibell.Audio.Wav;
 
 namespace Aibell.Audio.Matroska;
 
@@ -11,7 +14,9 @@ namespace Aibell.Audio.Matroska;
 /// A_OPUS carries the Ogg Opus identification header as its private data (its pre-skip is dropped, which CodecDelay restates), A_VORBIS the three
 /// Vorbis headers Xiph-laced, A_AAC the AudioSpecificConfig (the legacy A_AAC/MPEG2/... and A_AAC/MPEG4/... IDs have it rebuilt from the ID and
 /// the Audio element), A_FLAC the "fLaC" marker and the metadata blocks; A_MPEG/L1 to L3 frames are MPEG audio frames, and A_PCM/INT/LIT,
-/// A_PCM/INT/BIG and A_PCM/FLOAT/IEEE are PCM with the Audio element's rate, channels and bit depth. CodecDelay trims the start and the
+/// A_PCM/INT/BIG and A_PCM/FLOAT/IEEE are PCM with the Audio element's rate, channels and bit depth, and A_TTA1 blocks are TTA1 frames. A_ALAC
+/// carries the ALACSpecificConfig (one ALAC packet per block), and A_MS/ACM a WAVEFORMATEX: its blocks are played as the data chunk of a WAVE
+/// file with that format. CodecDelay trims the start and the
 /// DiscardPadding of the last block the end, as the granule position does in Ogg. Output is in the WAVE channel order. Seeking is exact (Opus
 /// decodes 160 ms of pre-roll). The file is scanned once when it is opened.
 /// </summary>
@@ -44,6 +49,9 @@ public static class MatroskaDecoder
         if (id.StartsWith("A_MPEG/", StringComparison.Ordinal))
             return Trim(Mp3Decoder.Open(new MatroskaFrameStream(stream, [], track.Prefix, offsets, sizes)), track);
         if (id.StartsWith("A_PCM/", StringComparison.Ordinal)) return OpenPcm(stream, track, offsets, sizes);
+        if (id == "A_ALAC") return OpenAlac(stream, track, offsets, sizes);
+        if (id == "A_MS/ACM") return Trim(WavDecoder.Open(new MatroskaFrameStream(stream, WaveHeader(track, sizes), track.Prefix, offsets, sizes)), track);
+        if (id == "A_TTA1") return MatroskaTtaDecoder.Open(stream, track, offsets, sizes);
         return OpenXiph(stream, track, offsets, sizes);
     }
 
@@ -55,6 +63,45 @@ public static class MatroskaDecoder
         for (int i = 0; i < sizes.Length; i++) starts[i + 1] = starts[i] + pcm.Frames(track.Prefix.Length + sizes[i]);
         long delay = Frames(track.CodecDelayNanoseconds, pcm.SampleRate), padding = Frames(track.EndPaddingNanoseconds, pcm.SampleRate);
         return new PacketTrackDecoder(stream, pcm, offsets, sizes, starts, delay, starts[^1] - delay - padding, track.Prefix.Length == 0 ? null : track.Prefix);
+    }
+
+    private static PacketTrackDecoder OpenAlac(Stream stream, MatroskaTrack track, long[] offsets, int[] sizes)
+    {
+        if (track.Prefix.Length > 0) throw new NotSupportedException("Header-stripped Matroska ALAC is not supported.");
+        AlacPacketCodec alac = new(track.Private);
+        // Every packet holds a whole ALAC frame except one that says otherwise in its header (the last, normally).
+        long[] starts = new long[offsets.Length + 1];
+        byte[] head = new byte[7];
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            stream.Position = offsets[i];
+            int read = stream.ReadAtLeast(head, Math.Min(head.Length, sizes[i]), throwOnEndOfStream: false);
+            starts[i + 1] = starts[i] + AlacFrameDecoder.PacketFrames(head.AsSpan(0, read), alac.Config.FrameLength);
+        }
+        long delay = Frames(track.CodecDelayNanoseconds, alac.SampleRate), padding = Frames(track.EndPaddingNanoseconds, alac.SampleRate);
+        delay = Math.Min(delay, starts[^1]);
+        return new PacketTrackDecoder(stream, alac, offsets, sizes, starts, delay, Math.Max(0, starts[^1] - delay - padding), null);
+    }
+
+    // A RIFF/WAVE header for A_MS/ACM: the private data (a WAVEFORMATEX, padded to even length) as the "fmt " chunk, then a "data" chunk header
+    // whose size is that of all the blocks.
+    internal static byte[] WaveHeader(MatroskaTrack track, int[] sizes)
+    {
+        byte[] format = track.Private;
+        if (format.Length < 16) throw new InvalidDataException("The Matroska A_MS/ACM track has no WAVEFORMATEX.");
+        long data = (long)track.Prefix.Length * sizes.Length + sizes.Sum(s => (long)s);
+        if (data > uint.MaxValue - 64) throw new NotSupportedException("The Matroska A_MS/ACM track is too long.");
+        int padded = format.Length + (format.Length & 1);
+        byte[] header = new byte[12 + 8 + padded + 8];
+        "RIFF"u8.CopyTo(header);
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(4), (uint)(header.Length - 8 + data));
+        "WAVE"u8.CopyTo(header.AsSpan(8));
+        "fmt "u8.CopyTo(header.AsSpan(12));
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(16), (uint)format.Length);
+        format.CopyTo(header, 20);
+        "data"u8.CopyTo(header.AsSpan(20 + padded));
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(24 + padded), (uint)data);
+        return header;
     }
 
     // CodecDelay and DiscardPadding on a decoder of the elementary stream (which seeks exactly).

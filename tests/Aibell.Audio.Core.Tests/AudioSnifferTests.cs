@@ -11,6 +11,7 @@ public class AudioSnifferTests
         Assert.That(AudioSniffer.Detect("FORM\0\0\0\0AIFCFVER"u8), Is.EqualTo(AudioContainer.Aiff));
         Assert.That(AudioSniffer.Detect("FORM\0\0\0\08SVX"u8), Is.EqualTo(AudioContainer.Unknown));
         Assert.That(AudioSniffer.Detect("fLaC\0\0\0\"extra"u8), Is.EqualTo(AudioContainer.Flac));
+        Assert.That(AudioSniffer.Detect("TTA1\x01\0\x02\0"u8), Is.EqualTo(AudioContainer.Tta));
         Assert.That(AudioSniffer.Detect("OggS\0\x02extra"u8), Is.EqualTo(AudioContainer.OggOther));
         Assert.That(AudioSniffer.Detect(OggFirstPage("\x01vorbis"u8.ToArray())), Is.EqualTo(AudioContainer.OggVorbis));
         Assert.That(AudioSniffer.Detect(OggFirstPage("OpusHead\x01\x02"u8.ToArray())), Is.EqualTo(AudioContainer.OggOpus));

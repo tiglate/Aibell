@@ -51,7 +51,7 @@
       "aibell.audio.aac": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Audio.Core": "[1.0.0, )"
+          "Aibell.Audio.Core": "[1.4.0, )"
         }
       },
       "aibell.audio.core": {

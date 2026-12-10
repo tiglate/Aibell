@@ -202,6 +202,7 @@
           "Aibell.Audio.Flac": "[1.4.0, )",
           "Aibell.Audio.Mp3": "[1.4.0, )",
           "Aibell.Audio.Opus": "[1.4.0, )",
+          "Aibell.Audio.Tta": "[1.4.0, )",
           "Aibell.Audio.Vorbis": "[1.4.0, )",
           "Aibell.Audio.Wav": "[1.4.0, )"
         }
@@ -229,6 +230,12 @@
         "type": "Project",
         "dependencies": {
           "Aibell.Archive.Rar": "[1.4.0, )",
+          "Aibell.Audio.Core": "[1.4.0, )"
+        }
+      },
+      "aibell.audio.tta": {
+        "type": "Project",
+        "dependencies": {
           "Aibell.Audio.Core": "[1.4.0, )"
         }
       },

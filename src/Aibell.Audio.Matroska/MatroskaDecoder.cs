@@ -14,8 +14,9 @@ namespace Aibell.Audio.Matroska;
 /// A_OPUS carries the Ogg Opus identification header as its private data (its pre-skip is dropped, which CodecDelay restates), A_VORBIS the three
 /// Vorbis headers Xiph-laced, A_AAC the AudioSpecificConfig (the legacy A_AAC/MPEG2/... and A_AAC/MPEG4/... IDs have it rebuilt from the ID and
 /// the Audio element), A_FLAC the "fLaC" marker and the metadata blocks; A_MPEG/L1 to L3 frames are MPEG audio frames, and A_PCM/INT/LIT,
-/// A_PCM/INT/BIG and A_PCM/FLOAT/IEEE are PCM with the Audio element's rate, channels and bit depth. A_ALAC carries the ALACSpecificConfig
-/// (one ALAC packet per block), and A_MS/ACM a WAVEFORMATEX: its blocks are played as the data chunk of a WAVE file with that format. CodecDelay trims the start and the
+/// A_PCM/INT/BIG and A_PCM/FLOAT/IEEE are PCM with the Audio element's rate, channels and bit depth, and A_TTA1 blocks are TTA1 frames. A_ALAC
+/// carries the ALACSpecificConfig (one ALAC packet per block), and A_MS/ACM a WAVEFORMATEX: its blocks are played as the data chunk of a WAVE
+/// file with that format. CodecDelay trims the start and the
 /// DiscardPadding of the last block the end, as the granule position does in Ogg. Output is in the WAVE channel order. Seeking is exact (Opus
 /// decodes 160 ms of pre-roll). The file is scanned once when it is opened.
 /// </summary>
@@ -50,6 +51,7 @@ public static class MatroskaDecoder
         if (id.StartsWith("A_PCM/", StringComparison.Ordinal)) return OpenPcm(stream, track, offsets, sizes);
         if (id == "A_ALAC") return OpenAlac(stream, track, offsets, sizes);
         if (id == "A_MS/ACM") return Trim(WavDecoder.Open(new MatroskaFrameStream(stream, WaveHeader(track, sizes), track.Prefix, offsets, sizes)), track);
+        if (id == "A_TTA1") return MatroskaTtaDecoder.Open(stream, track, offsets, sizes);
         return OpenXiph(stream, track, offsets, sizes);
     }
 

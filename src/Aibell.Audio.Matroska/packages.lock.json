@@ -43,6 +43,12 @@
           "Aibell.Audio.Ogg": "[1.4.0, )"
         }
       },
+      "aibell.audio.tta": {
+        "type": "Project",
+        "dependencies": {
+          "Aibell.Audio.Core": "[1.4.0, )"
+        }
+      },
       "aibell.audio.vorbis": {
         "type": "Project",
         "dependencies": {

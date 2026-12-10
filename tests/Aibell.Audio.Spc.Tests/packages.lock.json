@@ -119,8 +119,8 @@
       "aibell.audio.spc": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Archive.Rar": "[1.0.0, )",
-          "Aibell.Audio.Core": "[1.0.0, )"
+          "Aibell.Archive.Rar": "[1.4.0, )",
+          "Aibell.Audio.Core": "[1.4.0, )"
         }
       }
     }

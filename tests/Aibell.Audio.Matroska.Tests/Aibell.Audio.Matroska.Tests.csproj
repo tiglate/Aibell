@@ -32,6 +32,7 @@
     <None Include="../fixtures/vorbis/surround_48k_q4.ogg" Link="fixtures/vorbis/surround_48k_q4.ogg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/matroska-codecs/*" Link="fixtures/matroska-codecs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/aac-pce/*.m*a" Link="fixtures/aac-pce/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/tta/stereo_44k_s16.*" Link="fixtures/tta/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/flac/s16_stereo_44k.flac" Link="fixtures/flac/s16_stereo_44k.flac" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/flac/s16_surround_48k.flac" Link="fixtures/flac/s16_surround_48k.flac" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/mp3/mpeg1_44k_stereo_128k.mp3" Link="fixtures/mp3/mpeg1_44k_stereo_128k.mp3" CopyToOutputDirectory="PreserveNewest" />

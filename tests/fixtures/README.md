@@ -40,6 +40,13 @@ synthetic noise, tones and clicks, as ADTS and remuxed MP4. `main_ms` and `main_
 against ISO/IEC 14496-3 Figure 4.2 and 13818-7 12.2.4, so its reference (`.faad.pcm.gz`) is faad2's decode through GStreamer's `faad`
 element, used as a black box. faad2 drops the first frame. `main_pns` adds PNS, which is random, so the tests only count the tools it uses.
 
+## TTA fixtures
+
+`tta/` holds the TTA1 specification's conformance vectors (the `.tta` streams with their `.pcm` references, the Annex B trace
+`mono16-impulse-trace.tsv` and `vector-index.tsv`, from the spec's embedded `TTA-Synthetic-Vectors.zip`), plus FFmpeg TTA encodes of synthetic
+signals made by `generate-tta.sh`: `stereo_44k_s16` (three frames, also remuxed to Matroska as A_TTA1) and `surround_48k_s24` (24-bit 5.1). As
+TTA is lossless, their references are the SHA-256 digests of the source PCM (`.pcm.sha256`).
+
 ## HE-AAC (SBR) fixtures and oracles
 
 `aac-he/` holds short fdkaac encodes made by `generate-aac-he.sh` from synthetic signals (no third-party recordings). `aac-he-synthetic/`

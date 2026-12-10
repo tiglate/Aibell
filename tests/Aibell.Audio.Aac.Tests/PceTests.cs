@@ -354,6 +354,50 @@ public class PceTests
         });
     }
 
+    // ---- ADTS look-ahead for a later PCE ----
+
+    // The centre comes first and the PCE puts it after the pair, only from frame 3 on (a stream cut after its first frames, or an encoder that
+    // repeats the PCE now and then).
+    private static byte[] PceFromFrame(int pceFrame, int dataStreamBytes = 0) => Join(8, f => SyntheticStream.AdtsFrame(0, Block(b =>
+    {
+        Sce(b, 0, f);
+        Cpe(b, 1, f);
+    }, f == pceFrame ? [.. DataStream(dataStreamBytes), .. Pce([(true, 1), (false, 0)], startBit: dataStreamBytes == 0 ? 0 : 3 + 4 + 1 + 8 + 8 * dataStreamBytes)] : null)));
+
+    private static (int Value, int Bits)[] DataStream(int bytes) =>
+        bytes == 0 ? [] : [(4, 3), (0, 4), (0, 1), (bytes, 8), .. Enumerable.Repeat((0x5A, 8), bytes)];
+
+    [Test]
+    public void Adts_LookAhead_StartsFromALaterPce()
+    {
+        (float[][] everyFrame, _) = DecodeAdtsChannels(PceFromFrame(0));
+        (float[][] guessed, AacDecoder plain) = DecodeAdtsChannels(PceFromFrame(3));
+        (float[][] ahead, AacDecoder decoder) = DecodeAdtsChannels(PceFromFrame(3), lookAhead: true);
+        (float[][] afterData, _) = DecodeAdtsChannels(PceFromFrame(3, dataStreamBytes: 2), lookAhead: true);
+        Assert.Multiple(() =>
+        {
+            // Without looking ahead the first frames come out in element order (the centre on the front left), and the PCE restarts the decoder.
+            Assert.That(plain.Statistics.PceLayoutChanges, Is.EqualTo(1));
+            Assert.That(plain.Statistics.Reconfigurations, Is.EqualTo(1));
+            Assert.That(guessed[0], Is.Not.EqualTo(everyFrame[0]));
+            Assert.That(decoder.Statistics.PceAdoptedAhead, Is.EqualTo(1));
+            Assert.That(decoder.Statistics.Reconfigurations, Is.Zero);
+            Assert.That(decoder.Layout!.Speakers, Is.EqualTo(new[] { Speaker.FrontLeft, Speaker.FrontRight, Speaker.FrontCentre }));
+            Assert.That(ahead, Is.EqualTo(everyFrame));
+            Assert.That(afterData, Is.EqualTo(everyFrame));
+        });
+    }
+
+    [Test]
+    public void Adts_LookAhead_StopsAtAnotherConfiguration()
+    {
+        byte[] stream = [.. Join(2, f => SyntheticStream.AdtsFrame(3, Block(b => { Sce(b, 0, f); Cpe(b, 0, f); }))), .. PceFromFrame(0)];
+        AacDecoder decoder = new();
+        Assert.That(decoder.AdoptProgramAhead(stream), Is.False);
+        Assert.That(new AacDecoder().AdoptProgramAhead(PceFromFrame(-1)), Is.False);
+        Assert.That(new AacDecoder().AdoptProgramAhead([]), Is.False);
+    }
+
     [Test]
     public void Adts_AnElementTheProgramDoesNotList_IsNotOutput()
     {
@@ -649,9 +693,10 @@ public class PceTests
         decoder.Decode(header, payload);
     }
 
-    private static (float[][] Channels, AacDecoder Decoder) DecodeAdtsChannels(byte[] stream)
+    private static (float[][] Channels, AacDecoder Decoder) DecodeAdtsChannels(byte[] stream, bool lookAhead = false)
     {
         AacDecoder decoder = new();
+        if (lookAhead) decoder.AdoptProgramAhead(stream);
         List<float>[] channels = [];
         foreach (byte[] frame in HeStreams.Split(stream))
         {

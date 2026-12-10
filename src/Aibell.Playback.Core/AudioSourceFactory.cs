@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using Aibell.Application.Discs;
+using Aibell.Application.Playback;
+using Aibell.Audio;
 using Aibell.Audio.Cdda;
 using Aibell.Domain.Radio;
 
@@ -9,9 +12,16 @@ namespace Aibell.Playback.Core;
 /// the common formats, Media Foundation for the rest on Windows. Audio CD tracks (<c>cdda:</c>) are read from the drive in C# when <c>drives</c> is given.
 /// </summary>
 /// <param name="nativeDecoderFallback">The decoders that are not written in C# (miniaudio's), tried last; null leaves the managed decoders as the only ones.</param>
+/// <param name="passwordPrompt">
+/// Asks for the password of a protected file (TTA format 2). Passwords that worked are kept in memory, never saved, for as long as the factory
+/// lives, so playing the file again does not ask again. Null refuses protected files.
+/// </param>
 internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOptions = null, bool managedCodecs = false, string? soundFontPath = null,
-    IOpticalDriveService? drives = null, Func<string, ICdAudioReader>? openDisc = null, NativeDecoderFallback? nativeDecoderFallback = null)
+    IOpticalDriveService? drives = null, Func<string, ICdAudioReader>? openDisc = null, NativeDecoderFallback? nativeDecoderFallback = null,
+    AudioPasswordPrompt? passwordPrompt = null)
 {
+    private readonly ConcurrentDictionary<string, string> passwords = new(StringComparer.Ordinal);
+
     private readonly Func<string, ICdAudioReader> openDisc = openDisc ?? CdAudioReader.Open;
 
     // The user's SoundFont, read on the first MIDI file (it can be large). A missing or damaged bank leaves the built-in instruments in charge.
@@ -86,9 +96,9 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
         IPcmSource? opened;
         try
         {
-            opened = await Task.Run(() => OpenDecoder(stream, extension, managedFirst, sampleRate), cancellationToken).ConfigureAwait(false);
+            opened = await OpenProtectedAsync(stream, location, extension, managedFirst, sampleRate, cancellationToken).ConfigureAwait(false);
         }
-        catch (NotSupportedException) when (OperatingSystem.IsWindows() && !hls)
+        catch (NotSupportedException unsupported) when (OperatingSystem.IsWindows() && !hls && unsupported.InnerException is not AudioPasswordException)
         {
             // The managed AAC decoder refused (SSR, scalable, ...); Media Foundation may still know the stream.
             stream.Dispose();
@@ -111,16 +121,42 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
             : "The built-in player does not recognize this audio format."));
     }
 
+    // Opens the decoder, asking for a password while a protected file refuses the one it has (the one that worked last time, if any).
+    private async Task<IPcmSource?> OpenProtectedAsync(Stream stream, Uri location, string extension, bool managedFirst, uint sampleRate,
+        CancellationToken cancellationToken)
+    {
+        string key = location.AbsoluteUri;
+        string? password = passwords.GetValueOrDefault(key);
+        long start = stream.CanSeek ? stream.Position : 0;
+        while (true)
+        {
+            try
+            {
+                IPcmSource? opened = await Task.Run(() => OpenDecoder(stream, extension, managedFirst, sampleRate, password), cancellationToken).ConfigureAwait(false);
+                if (opened is not null && password is not null) passwords[key] = password;
+                return opened;
+            }
+            catch (AudioPasswordException refused)
+            {
+                passwords.TryRemove(key, out _);
+                if (passwordPrompt is null) throw new NotSupportedException("This file is password-protected, and the player cannot ask for its password.", refused);
+                password = await passwordPrompt(location, refused.WrongPassword, cancellationToken).ConfigureAwait(false);
+                if (password is null) throw new NotSupportedException("This file is password-protected, and no password was given.", refused);
+                stream.Seek(start, SeekOrigin.Begin);
+            }
+        }
+    }
+
     // The managed decoders first when asked for (and always for MP4, WMA, AIFF, DSD, TTA, MIDI and SPC, which nothing else plays off Windows), then the managed AAC reader and miniaudio.
     // Raw GSM (.gsm) only by the managed decoder.
     // The stream stays open when nothing recognizes it.
-    private IPcmSource? OpenDecoder(Stream stream, string extension, bool managedFirst, uint sampleRate)
+    private IPcmSource? OpenDecoder(Stream stream, string extension, bool managedFirst, uint sampleRate, string? password)
     {
         bool midi = MidiExtensions.Contains(extension);
         if (GsmExtensions.Contains(extension)) return ManagedPcmSource.TryOpenRawGsm(stream, sampleRate);
         if (managedCodecs || managedFirst || midi || SpcExtensions.Contains(extension) || AiffExtensions.Contains(extension) || DsdExtensions.Contains(extension) || TtaExtensions.Contains(extension) || MatroskaExtensions.Contains(extension))
         {
-            IPcmSource? managed = ManagedPcmSource.TryOpen(stream, sampleRate, midi ? soundFont.Value : null);
+            IPcmSource? managed = ManagedPcmSource.TryOpen(stream, sampleRate, midi ? soundFont.Value : null, password);
             if (managed is not null) return managed;
         }
         if (managedFirst) return null;

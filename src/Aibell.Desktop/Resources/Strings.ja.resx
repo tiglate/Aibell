@@ -139,6 +139,12 @@
   <data name="Common.OperationCancelled" xml:space="preserve"><value>操作をキャンセルしました。</value></data>
   <data name="Common.OperationFailed" xml:space="preserve"><value>操作に失敗しました: {0}</value></data>
   <data name="Common.Unknown" xml:space="preserve"><value>不明</value></data>
+  <data name="AudioPassword.Title" xml:space="preserve"><value>パスワードで保護されたファイル</value></data>
+  <data name="AudioPassword.Prompt" xml:space="preserve"><value>「{0}」はパスワードで保護されています。再生するにはパスワードを入力してください。</value></data>
+  <data name="AudioPassword.Label" xml:space="preserve"><value>パスワード</value></data>
+  <data name="AudioPassword.Wrong" xml:space="preserve"><value>このパスワードではファイルを再生できません。もう一度お試しください。</value></data>
+  <data name="AudioPassword.Note" xml:space="preserve"><value>パスワードは Aibell を閉じるまで保持され、保存されることはありません。</value></data>
+  <data name="AudioPassword.Play" xml:space="preserve"><value>再生</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>キャンセル</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>{0} を閉じる</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>作成</value></data>

@@ -48,9 +48,10 @@ internal sealed class ManagedPcmSource : IPcmSource
     /// <summary>
     /// Opens the managed decoder for the container at the start of <paramref name="stream"/>, which it then owns. Returns null (leaving the
     /// stream open, rewound to where it was) when the format is not one the managed decoders handle or the decoder refuses the file; the caller then
-    /// tries another decoder.
+    /// tries another decoder. A password-protected file opens with its <paramref name="password"/>; without it (or with a wrong one) this throws
+    /// <see cref="AudioPasswordException"/>, leaving the stream open but moved.
     /// </summary>
-    public static ManagedPcmSource? TryOpen(Stream stream, uint outputRate, SoundFont? soundFont = null)
+    public static ManagedPcmSource? TryOpen(Stream stream, uint outputRate, SoundFont? soundFont = null, string? password = null)
     {
         if (!stream.CanSeek) return null;
         long start = stream.Position;
@@ -93,7 +94,7 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Dsf => DsfDecoder.Open(stream),
                 AudioContainer.Dff => DffDecoder.Open(stream),
                 AudioContainer.Matroska => MatroskaDecoder.Open(stream),
-                AudioContainer.Tta => TtaDecoder.Open(stream),
+                AudioContainer.Tta => TtaDecoder.Open(stream, password),
                 AudioContainer.Unknown when Mp3Decoder.StartsWithFrame(head[..filled]) => Mp3Decoder.Open(stream),
                 _ => null
             };

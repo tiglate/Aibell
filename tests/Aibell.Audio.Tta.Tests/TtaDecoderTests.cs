@@ -91,13 +91,14 @@ public sealed class TtaDecoderTests
     [Test]
     public void PasswordProtectedStream_NeedsItsPassword()
     {
-        Assert.That(() => Open("encrypted-stereo16.tta"), Throws.TypeOf<NotSupportedException>());
+        Assert.That(() => Open("encrypted-stereo16.tta"), Throws.TypeOf<AudioPasswordException>().With.Property(nameof(AudioPasswordException.WrongPassword)).False);
 
         using TtaDecoder right = Open("encrypted-stereo16.tta", "TTA1-SpecKey!");
         Assert.That(DecodeAll(right), Is.EqualTo(ReadPcm("encrypted-stereo16.pcm", 16)));
         Assert.That(right.DamagedFrames, Is.Zero);
 
-        // A wrong password seeds other filter weights: the frames still parse (the CRC covers the coded bytes) but the samples come out wrong.
+        // A wrong password seeds other filter weights: the frames still parse (the CRC covers the coded bytes) but the samples come out wrong. This
+        // vector's one 64-sample frame is too short for the open-time range check to catch "wrong" (TtaPasswordTests uses longer streams).
         using TtaDecoder wrong = Open("encrypted-stereo16.tta", "wrong");
         Assert.That(DecodeAll(wrong), Is.Not.EqualTo(ReadPcm("encrypted-stereo16.pcm", 16)));
     }

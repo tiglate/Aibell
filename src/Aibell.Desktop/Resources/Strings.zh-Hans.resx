@@ -139,6 +139,12 @@
   <data name="Common.OperationCancelled" xml:space="preserve"><value>操作已取消。</value></data>
   <data name="Common.OperationFailed" xml:space="preserve"><value>操作失败：{0}</value></data>
   <data name="Common.Unknown" xml:space="preserve"><value>未知</value></data>
+  <data name="AudioPassword.Title" xml:space="preserve"><value>受密码保护的文件</value></data>
+  <data name="AudioPassword.Prompt" xml:space="preserve"><value>“{0}”受密码保护。请输入密码以播放。</value></data>
+  <data name="AudioPassword.Label" xml:space="preserve"><value>密码</value></data>
+  <data name="AudioPassword.Wrong" xml:space="preserve"><value>此密码无法播放该文件。请重试。</value></data>
+  <data name="AudioPassword.Note" xml:space="preserve"><value>密码仅保留到 Aibell 关闭，绝不会被保存。</value></data>
+  <data name="AudioPassword.Play" xml:space="preserve"><value>播放</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>关闭 {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>创建</value></data>

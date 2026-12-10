@@ -247,15 +247,15 @@ internal static class Program
         if (engineKind is PlaybackEngineKind.Miniaudio or PlaybackEngineKind.Managed)
             builder.Services.AddSingleton<IPlaybackEngine>(services => new MpdPlaybackRouter(new MiniaudioPlaybackEngine(services.GetRequiredService<HttpClient>(), engineKind == PlaybackEngineKind.Managed,
                 soundFontPath,
-                services.GetRequiredService<IOpticalDriveService>()), services.GetRequiredService<MpdPlaybackEngine>()));
+                services.GetRequiredService<IOpticalDriveService>(), passwordPrompt: AudioPasswordDialog.AskAsync), services.GetRequiredService<MpdPlaybackEngine>()));
         else if (engineKind == PlaybackEngineKind.PipeWire)
             builder.Services.AddSingleton<IPlaybackEngine>(services => new MpdPlaybackRouter(new PipeWirePlaybackEngine(services.GetRequiredService<HttpClient>(),
                 soundFontPath,
-                services.GetRequiredService<IOpticalDriveService>()), services.GetRequiredService<MpdPlaybackEngine>()));
+                services.GetRequiredService<IOpticalDriveService>(), passwordPrompt: AudioPasswordDialog.AskAsync), services.GetRequiredService<MpdPlaybackEngine>()));
         else if (engineKind == PlaybackEngineKind.Alsa)
             builder.Services.AddSingleton<IPlaybackEngine>(services => new MpdPlaybackRouter(new AlsaPlaybackEngine(services.GetRequiredService<HttpClient>(),
                 soundFontPath,
-                services.GetRequiredService<IOpticalDriveService>()), services.GetRequiredService<MpdPlaybackEngine>()));
+                services.GetRequiredService<IOpticalDriveService>(), passwordPrompt: AudioPasswordDialog.AskAsync), services.GetRequiredService<MpdPlaybackEngine>()));
         else
             builder.Services.AddSingleton<IPlaybackEngine>(services => new MpdPlaybackRouter(ActivatorUtilities.CreateInstance<LibVlcPlaybackEngine>(services), services.GetRequiredService<MpdPlaybackEngine>()));
         if (OperatingSystem.IsLinux())

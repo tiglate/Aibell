@@ -1,5 +1,6 @@
 using Aibell.Audio.Aac;
 using Aibell.Audio.Flac;
+using Aibell.Audio.Tta;
 using Aibell.Audio.Mp3;
 using Aibell.Audio.Wav;
 
@@ -30,6 +31,7 @@ public class MatroskaCodecTests
         {
             ".m4a" => Mp4AacDecoder.Open(stream),
             ".flac" => FlacDecoder.Open(stream),
+            ".tta" => TtaDecoder.Open(stream),
             ".mp2" or ".mp3" => Mp3Decoder.Open(stream),
             _ => WavDecoder.Open(stream)
         };
@@ -45,6 +47,7 @@ public class MatroskaCodecTests
     [TestCase("matroska-codecs/pcm_s24_stereo.mka", "generated/variants/pcm-s24-stereo-48k.wav")]
     [TestCase("matroska-codecs/pcm_s24be_stereo.mka", "generated/variants/pcm-s24-stereo-48k.wav")]
     [TestCase("matroska-codecs/pcm_f32_stereo.mka", "generated/variants/pcm-f32-stereo-44k.wav")]
+    [TestCase("tta/stereo_44k_s16.mka", "tta/stereo_44k_s16.tta")]
     public void Decode_MatchesTheSourceFile(string matroska, string source)
     {
         using IAudioDecoder expected = OpenSource(source);
@@ -74,6 +77,7 @@ public class MatroskaCodecTests
     [TestCase("matroska-codecs/flac_6ch.mka")]
     [TestCase("matroska-codecs/mp3_stereo.mka")]
     [TestCase("matroska-codecs/pcm_s24be_stereo.mka")]
+    [TestCase("tta/stereo_44k_s16.mka")]
     public void Seek_LandsWhereTheWholeDecodeIs(string name)
     {
         float[] whole;

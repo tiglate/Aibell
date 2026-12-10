@@ -6,6 +6,7 @@
     <ProjectReference Include="../Aibell.Audio.Aac/Aibell.Audio.Aac.csproj" />
     <ProjectReference Include="../Aibell.Audio.Core/Aibell.Audio.Core.csproj" />
     <ProjectReference Include="../Aibell.Audio.Flac/Aibell.Audio.Flac.csproj" />
+    <ProjectReference Include="../Aibell.Audio.Tta/Aibell.Audio.Tta.csproj" />
     <ProjectReference Include="../Aibell.Audio.Mp3/Aibell.Audio.Mp3.csproj" />
     <ProjectReference Include="../Aibell.Audio.Opus/Aibell.Audio.Opus.csproj" />
     <ProjectReference Include="../Aibell.Audio.Vorbis/Aibell.Audio.Vorbis.csproj" />

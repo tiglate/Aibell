@@ -25,6 +25,21 @@ public sealed class ManagedPcmSourceTests
         return source!;
     }
 
+    [TestCase("tta/stereo_44k_s16.tta", false)]
+    [TestCase("tta/id3v2-mono16-impulse.tta", true)]
+    public async Task Factory_PlaysTtaWithTheManagedDecoder_OnEveryEngineSetting(string file, bool tiny)
+    {
+        // Nothing else decodes TTA, so even the default engine (managedCodecs off) opens it with the C# decoder; a leading ID3v2 tag is skipped.
+        using HttpClient client = new();
+        using IPcmSource source = await new AudioSourceFactory(client).OpenAsync(new Uri(Fixture(file)), 44100, CancellationToken.None);
+        Assert.That(source, Is.InstanceOf<ManagedPcmSource>());
+        float[] buffer = new float[2 * 4410];
+        int read = source.Read(buffer, 4410);
+        Assert.That(read, tiny ? Is.GreaterThan(0) : Is.EqualTo(4410));
+        Assert.That(buffer.Max(Math.Abs), Is.GreaterThan(0.01f));
+        if (!tiny) Assert.That(source.Seek(60_000), Is.True);
+    }
+
     [Test]
     public async Task Factory_PlaysWmaWithTheManagedDecoder()
     {

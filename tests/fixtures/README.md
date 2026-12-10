@@ -21,6 +21,13 @@ The original PNG artwork fixture also has a JPEG variant for embedded-image
 round-trip coverage. Regenerate it with:
 `ffmpeg -i artwork/cover.png -frames:v 1 -q:v 3 -y artwork/cover.jpg`.
 
+## TTA fixtures
+
+`tta/` holds the TTA1 specification's conformance vectors (the `.tta` streams with their `.pcm` references, the Annex B trace
+`mono16-impulse-trace.tsv` and `vector-index.tsv`, from the spec's embedded `TTA-Synthetic-Vectors.zip`), plus FFmpeg TTA encodes of synthetic
+signals made by `generate-tta.sh`: `stereo_44k_s16` (three frames, also remuxed to Matroska as A_TTA1) and `surround_48k_s24` (24-bit 5.1). As
+TTA is lossless, their references are the SHA-256 digests of the source PCM (`.pcm.sha256`).
+
 ## HE-AAC (SBR) fixtures and oracles
 
 `aac-he/` holds short fdkaac encodes made by `generate-aac-he.sh` from synthetic signals (no third-party recordings). `aac-he-synthetic/`

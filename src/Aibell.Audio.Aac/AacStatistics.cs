@@ -64,6 +64,12 @@ public sealed class AacStatistics
     /// <summary>sfIndex or channel-configuration changes after a committed format (P8).</summary>
     public long Reconfigurations { get; internal set; }
 
+    /// <summary>AAC LTP channel frames with ltp_data_present set on a long window.</summary>
+    public long LtpFrames { get; internal set; }
+
+    /// <summary>AAC LTP scalefactor bands reconstructed with the long-term prediction added.</summary>
+    public long LtpPredictedBands { get; internal set; }
+
     /// <summary>Dynamic range control fills (parsed and skipped, never applied; Errata L3).</summary>
     public long DrcFrames { get; internal set; }
 

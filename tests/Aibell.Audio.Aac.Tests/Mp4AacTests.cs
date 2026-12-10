@@ -278,7 +278,7 @@ public sealed class Mp4AacTests
     [TestCase(new byte[] { 0x12, 0x00 }, "channel configuration")]
     [TestCase(new byte[] { 0x12, 0x14 }, "960")]
     [TestCase(new byte[] { 0x12, 0x12 }, "Scalable")]
-    [TestCase(new byte[] { 0x22, 0x10 }, "object type")]
+    [TestCase(new byte[] { 0x1A, 0x10 }, "object type")]
     public void ParseConfig_RefusesWhatTheDecoderCannotPlay(byte[] config, string reason)
     {
         Assert.That(() => AudioSpecificConfig.Parse(config), Throws.TypeOf<NotSupportedException>().With.Message.Contain(reason));

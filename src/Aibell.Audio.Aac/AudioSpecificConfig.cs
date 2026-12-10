@@ -87,7 +87,7 @@ internal sealed record AudioSpecificConfig(int ObjectType, int SamplingIndex, in
                 coreType = reader.ReadObjectType();
                 if (coreType is not (1 or 2)) throw new NotSupportedException($"AAC object type {coreType} is not supported as the HE-AAC core.");
             }
-            else if (objectType is not (1 or 2))
+            else if (objectType is not (1 or 2 or 4))
             {
                 throw new NotSupportedException($"AAC object type {objectType} is not supported.");
             }

@@ -316,7 +316,7 @@ internal sealed class AacPcmSource : IPcmSource
 
     /// <summary>
     /// Local ADTS files seek exactly: the first seek indexes every frame's offset, then decoding restarts one frame before the target (to rebuild
-    /// the filterbank overlap), accurate to one frame (about 21 ms). Network files that honour byte ranges seek by estimate, since indexing
+    /// the filterbank overlap; two with SBR, more with AAC LTP, see AacDecoder.PrerollBlocks), accurate to one frame (about 21 ms). Network files that honour byte ranges seek by estimate, since indexing
     /// would mean downloading the whole file: the byte position comes from the average frame size seen so far, which is exact for constant-bitrate
     /// files and approximate for variable-bitrate ones (the position then drifts by the estimate's error, as the player counts from the requested time).
     /// Live streams and HLS refuse, and playback goes on from where it is.
@@ -334,7 +334,7 @@ internal sealed class AacPcmSource : IPcmSource
             int target = FindAu(index, seconds);
             // P16: preroll and discard count AUs (raw data blocks), two with SBR (Errata L1), never reaching back past the start of the target's
             // configuration (a reconfiguration starts cold anyway). Blocks before `first` in its ADTS frame decode too and are discarded.
-            int first = Math.Max(index[target].SegmentStart, target - (decoder.SbrActive ? 2 : 1));
+            int first = Math.Max(index[target].SegmentStart, target - decoder.PrerollBlocks);
             stream.Seek(index[first].Offset, SeekOrigin.Begin);
             ResetAfterSeek(index[first].Ordinal + target - first);
             return true;
@@ -354,6 +354,7 @@ internal sealed class AacPcmSource : IPcmSource
                 return false;
             }
             // Landing mid-frame: the reader resynchronizes and the first frame found only rebuilds the overlap (two with SBR, Errata L1).
+            // AAC LTP keeps the short pre-roll here: the frames dropped would shift the position, so its prediction recovers while playing.
             ResetAfterSeek(decoder.SbrActive ? 2 : 1);
             return true;
         }

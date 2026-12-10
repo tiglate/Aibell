@@ -21,6 +21,14 @@ The original PNG artwork fixture also has a JPEG variant for embedded-image
 round-trip coverage. Regenerate it with:
 `ffmpeg -i artwork/cover.png -frames:v 1 -q:v 3 -y artwork/cover.jpg`.
 
+## AAC LTP fixtures
+
+`aac-ltp/` holds AAC LTP streams (object type 4) written by `LtpSyntheticFixtures` through `generate-aac-ltp.sh`, because FFmpeg's
+experimental LTP encoder writes no LTP data. They cover lags reaching the past output, the pending aliased half and the zero half, every
+coefficient, TNS (the analysis filter in the LTP loop), common-window pairs with a second LTP set and M/S, long start and stop windows and
+KBD shapes. Their references (`.pcm.gz`) are FFmpeg's decodes, which ours match at 16 bits. faad2's decodes match until the first block
+that uses LTP and then depart by 45 to 60 dB from both, so they are not used. `ltp_stereo.m4a` is a stream copy into MP4.
+
 ## HE-AAC (SBR) fixtures and oracles
 
 `aac-he/` holds short fdkaac encodes made by `generate-aac-he.sh` from synthetic signals (no third-party recordings). `aac-he-synthetic/`

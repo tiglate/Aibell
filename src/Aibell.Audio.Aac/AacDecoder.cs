@@ -26,6 +26,13 @@ public sealed class AacDecoder
     private readonly Imdct longTransform = new(1024);
     private readonly Imdct shortTransform = new(128);
     private readonly Filterbank[] filterbanks = new Filterbank[MaxChannels];
+    // AAC LTP: per output channel, the last two blocks of output (x_rec(i) for i < 0, 4.6.7.3), created at the first LTP block; and scratch.
+    private readonly float[]?[] ltpHistory = new float[MaxChannels][];
+    private readonly float[] ltpTime = new float[2 * FrameLength];
+    private readonly float[] ltpSpectrum = new float[FrameLength];
+
+    // Table 4.152.
+    private static readonly float[] LtpCoefficients = [0.570829f, 0.696616f, 0.813004f, 0.911304f, 0.984900f, 1.067894f, 1.194601f, 1.369533f];
     private readonly float[][] output = new float[MaxChannels][];
     private readonly ChannelStream[] chans = new ChannelStream[MaxChannels];
     private readonly CouplingElement[] couplings = new CouplingElement[MaxCouplings];
@@ -261,7 +268,7 @@ public sealed class AacDecoder
     // The core of a block, up to (not including) the commit: elements parsed, channels reconstructed, fills staged.
     private void DecodeUncommitted(int audioObjectType, int sfIndex, int channelConfig, ReadOnlySpan<byte> payload)
     {
-        if (audioObjectType is not (1 or 2)) throw new AacUnsupportedException("Only AAC LC (and Main without prediction) streams are supported.");
+        if (audioObjectType is not (1 or 2 or 4)) throw new AacUnsupportedException("Only AAC LC and LTP (and Main without prediction) streams are supported.");
         if (sfIndex is < 0 or > 12) throw new AacUnsupportedException("This sampling rate is not supported.");
         if (channelConfig is < 0 or > 7) throw new AacUnsupportedException("This channel configuration is not supported.");
         if (sfIndex != samplingIndex || channelConfig != channelConfiguration)
@@ -275,6 +282,7 @@ public sealed class AacDecoder
             samplingIndex = sfIndex;
             channelConfiguration = channelConfig;
             foreach (Filterbank bank in filterbanks) bank.Reset();
+            ResetLongTermPrediction();
         }
         objectType = audioObjectType;
         roles = Layouts[channelConfig];
@@ -593,6 +601,8 @@ public sealed class AacDecoder
     public void Reset()
     {
         foreach (Filterbank bank in filterbanks) bank.Reset();
+        // AAC LTP: the past output is gone; prediction restarts from silence, so the blocks after a seek predict from less than the encoder had.
+        ResetLongTermPrediction();
         // D11/P7: a seek clears decoder memory and keeps the configuration and the committed format, PS included.
         if (sbr?.Ps is { Active: true }) Statistics.PsClearedBySeek++;
         sbr?.ResetMemory();
@@ -616,6 +626,7 @@ public sealed class AacDecoder
             Array.Clear(output[c]);
             filterbanks[c].Reset();
         }
+        ResetLongTermPrediction();
         // A fixed SBR format (explicit ASC or the MP4 probe) is committed even when the very first block is concealed.
         if (!sbrActive && SbrHandling == SbrHandling.Decode && fixedFormat is { SbrActive: true } format)
         {
@@ -693,6 +704,19 @@ public sealed class AacDecoder
         return length;
     }
 
+    /// <summary>
+    /// Blocks to decode (and drop) before a seek target so the output there is right: one for the filterbank overlap, two with SBR (Errata L1).
+    /// AAC LTP predicts from the output before the target, which a seek loses; after <see cref="LongTermPredictionPreroll"/> blocks its error
+    /// is small (measured 72 to 89 dB below the signal on streams that predict every block) and keeps fading.
+    /// </summary>
+    public int PrerollBlocks => objectType == 4 ? LongTermPredictionPreroll : sbrActive ? 2 : 1;
+
+    /// <summary>The seek pre-roll of an AAC LTP stream, in blocks.</summary>
+    public const int LongTermPredictionPreroll = 32;
+
+    /// <summary>Decodes AAC LTP as if no band used the prediction: for tests that prove a stream needs it.</summary>
+    internal bool IgnoreLongTermPrediction { get; set; }
+
     /// <summary>Bytes the last decoded raw_data_block() occupied, including its closing alignment.</summary>
     public int LastBlockBytes { get; private set; }
 
@@ -705,6 +729,7 @@ public sealed class AacDecoder
         ReadChannel(ref reader, stream, commonWindow: false);
         Dequantize(stream);
         GenerateNoise(stream, null, default);
+        PredictLongTerm(stream, channel, stream.Info.Ltp[0]);
         decodedChannels = channel + 1;
     }
 
@@ -728,7 +753,7 @@ public sealed class AacDecoder
         {
             left.Info = left.OwnInfo;
             right.Info = left.OwnInfo;
-            left.Info.Read(ref reader, SamplingRates.TableIndexOf(samplingIndex), objectType);
+            left.Info.Read(ref reader, SamplingRates.TableIndexOf(samplingIndex), objectType, commonWindow: true);
             maskPresent = (int)reader.ReadBits(2);
             if (maskPresent == 3) throw new AacException("The ms_mask_present value 3 is reserved.");
             if (maskPresent == 1)
@@ -748,22 +773,72 @@ public sealed class AacDecoder
         secondStreamStart = reader.BitPosition;
         ReadChannel(ref reader, right, common);
         PairContext context = new(maskPresent, common);
-        Reconstruct(left, right, context);
+        Reconstruct(left, right, context, channel);
         decodedChannels = channel + 2;
     }
 
     private readonly record struct PairContext(int MaskPresent, bool Common);
 
-    private void Reconstruct(ChannelStream left, ChannelStream right, PairContext context)
+    // The spectral tools of a pair in the order of ISO/IEC 14496-3 Figure 4.2: M/S, then long-term prediction, then intensity stereo. With a
+    // common window the right channel's LTP data is the second set of the shared ics_info (Table 4.6).
+    private void Reconstruct(ChannelStream left, ChannelStream right, PairContext context, int channel)
     {
         Dequantize(left);
         Dequantize(right);
         GenerateNoise(left, null, context);
         GenerateNoise(right, left, context);
-        if (!context.Common) return;
-        IcsInfo info = left.Info;
-        if (context.MaskPresent != 0) ApplyMidSide(left, right, info, context.MaskPresent);
-        ApplyIntensity(left, right, info, context.MaskPresent);
+        if (context.Common && context.MaskPresent != 0) ApplyMidSide(left, right, left.Info, context.MaskPresent);
+        PredictLongTerm(left, channel, left.Info.Ltp[0]);
+        PredictLongTerm(right, channel + 1, right.Info.Ltp[context.Common ? 1 : 0]);
+        if (context.Common) ApplyIntensity(left, right, left.Info, context.MaskPresent);
+    }
+
+    /// <summary>
+    /// AAC LTP (ISO/IEC 14496-3 4.6.7.3) of one channel on a long window: x_est(i) = ltp_coef · x_rec(i − ltp_lag) from the channel's past
+    /// output, the filterbank's pending aliased half and zeros, taken through the MDCT with this block's windows and, when the channel uses TNS,
+    /// the TNS analysis filter (4.6.7.4.1), then added in the bands ltp_long_used selects. PNS bands take no prediction (4.6.7.4.2).
+    /// </summary>
+    private void PredictLongTerm(ChannelStream stream, int channel, LtpData ltp)
+    {
+        if (objectType != 4 || !ltp.Present || stream.Info.IsShort) return;
+        float[] history = ltpHistory[channel] ??= new float[2 * FrameLength];
+        Filterbank bank = filterbanks[channel];
+        ReadOnlySpan<float> overlap = bank.Overlap;
+        float coefficient = LtpCoefficients[ltp.Coefficient];
+        for (int i = 0; i < ltpTime.Length; i++)
+        {
+            int j = i - ltp.Lag;
+            float value = j < 0 ? history[history.Length + j] : j < FrameLength ? overlap[j] : 0;
+            ltpTime[i] = coefficient * value;
+        }
+        IcsInfo info = stream.Info;
+        bank.Forward(ltpTime, info.Sequence, info.WindowShape, ltpSpectrum);
+        if (stream.TnsPresent) ApplyTns(stream, ltpSpectrum, analysis: true);
+        int bands = Math.Min(info.MaxSfb, LtpData.MaxLongSfb);
+        Statistics.LtpFrames++;
+        for (int sfb = 0; sfb < bands; sfb++)
+        {
+            if (!ltp.LongUsed[sfb] || stream.Codebook[sfb] == Codebooks.NoiseBook || IgnoreLongTermPrediction) continue;
+            for (int k = info.SwbOffset[sfb]; k < info.SwbOffset[sfb + 1]; k++) stream.Spectrum[k] += ltpSpectrum[k];
+            Statistics.LtpPredictedBands++;
+        }
+    }
+
+    // The decoder's output of each channel becomes the LTP history of the blocks that follow.
+    private void RememberLongTermOutput(int channel)
+    {
+        if (objectType != 4) return;
+        float[] history = ltpHistory[channel] ??= new float[2 * FrameLength];
+        Array.Copy(history, FrameLength, history, 0, FrameLength);
+        output[channel].AsSpan(0, FrameLength).CopyTo(history.AsSpan(FrameLength));
+    }
+
+    private void ResetLongTermPrediction()
+    {
+        foreach (float[]? history in ltpHistory)
+        {
+            if (history is not null) Array.Clear(history);
+        }
     }
 
     private void DecodeCoupling(ref BitReader reader)
@@ -845,7 +920,7 @@ public sealed class AacDecoder
         {
             CouplingElement cce = couplings[k];
             if (!cce.Independent) continue;
-            if (cce.Stream.TnsPresent) ApplyTns(cce.Stream);
+            if (cce.Stream.TnsPresent) ApplyTns(cce.Stream, cce.Stream.Spectrum, analysis: false);
             cce.Bank ??= new Filterbank(longTransform, shortTransform);
             cce.Bank.Process(cce.Stream.Spectrum, cce.Stream.Info.Sequence, cce.Stream.Info.WindowShape, cce.Time);
         }
@@ -863,7 +938,7 @@ public sealed class AacDecoder
             if (stream.TnsPresent)
             {
                 Statistics.TnsChannels++;
-                ApplyTns(stream);
+                ApplyTns(stream, stream.Spectrum, analysis: false);
             }
             for (int k = 0; k < couplingCount; k++)
             {
@@ -884,6 +959,7 @@ public sealed class AacDecoder
                     for (int n = 0; n < FrameLength; n++) output[channel][n] += factor * cce.Time[n];
                 }
             }
+            RememberLongTermOutput(channel);
         }
     }
 
@@ -1218,7 +1294,9 @@ public sealed class AacDecoder
         }
     }
 
-    private void ApplyTns(ChannelStream stream)
+    // The TNS synthesis (all-pole) filter of the channel's TNS data over target, or with analysis the matching (all-zero) analysis filter that
+    // AAC LTP applies to its prediction (4.6.7.4.1).
+    private void ApplyTns(ChannelStream stream, Span<float> target, bool analysis)
     {
         IcsInfo info = stream.Info;
         int tables = SamplingRates.TableIndexOf(samplingIndex);
@@ -1265,13 +1343,26 @@ public sealed class AacDecoder
                     index = end - 1;
                 }
                 int windowBase = w * (info.IsShort ? 128 : 0);
+                if (analysis)
+                {
+                    // Last to first, so every input a value needs is still unfiltered.
+                    for (int n = size - 1; n >= 0; n--)
+                    {
+                        int position = windowBase + index + n * increment;
+                        float value = target[position];
+                        int available = Math.Min(order, n);
+                        for (int i = 1; i <= available; i++) value += lpc[i] * target[position - i * increment];
+                        target[position] = value;
+                    }
+                    continue;
+                }
                 for (int n = 0; n < size; n++)
                 {
                     int position = windowBase + index;
-                    float value = stream.Spectrum[position];
+                    float value = target[position];
                     int available = Math.Min(order, n);
-                    for (int i = 1; i <= available; i++) value -= lpc[i] * stream.Spectrum[position - i * increment];
-                    stream.Spectrum[position] = value;
+                    for (int i = 1; i <= available; i++) value -= lpc[i] * target[position - i * increment];
+                    target[position] = value;
                     index += increment;
                 }
             }

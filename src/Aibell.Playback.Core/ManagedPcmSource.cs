@@ -95,7 +95,7 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Dff => DffDecoder.Open(stream),
                 AudioContainer.Matroska => MatroskaDecoder.Open(stream),
                 AudioContainer.Tta => TtaDecoder.Open(stream, password),
-                AudioContainer.Unknown when Mp3Decoder.StartsWithFrame(head[..filled]) => Mp3Decoder.Open(stream),
+                AudioContainer.Unknown when Mp3Decoder.StartsWithFrameAfterPadding(head[..filled]) => Mp3Decoder.Open(stream),
                 _ => null
             };
             if (decoder is null) return null;

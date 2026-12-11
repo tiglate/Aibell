@@ -64,6 +64,22 @@ public sealed class ManagedPcmSourceTests
     }
 
     [Test]
+    public async Task Factory_PlaysAnMp3WithZeroPaddingBeforeTheFirstFrame()
+    {
+        // Some files carry hundreds of zero bytes (and no ID3v2 tag) before the first frame; they used to be refused as an unknown format.
+        byte[] original = await File.ReadAllBytesAsync(Fixture("fixture.mp3"));
+        byte[] padded = [.. new byte[417], .. original[Aibell.Audio.AudioSniffer.Id3v2Length(original)..]];
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "zero-padded.mp3");
+        await File.WriteAllBytesAsync(path, padded);
+        using HttpClient client = new();
+        using IPcmSource source = await new AudioSourceFactory(client).OpenAsync(new Uri(path), 44100, CancellationToken.None);
+        Assert.That(source, Is.InstanceOf<ManagedPcmSource>());
+        float[] buffer = new float[2 * 4410];
+        Assert.That(source.Read(buffer, 4410), Is.EqualTo(4410));
+        Assert.That(buffer.Max(Math.Abs), Is.GreaterThan(0.05f));
+    }
+
+    [Test]
     public async Task Factory_FoldsAacConfiguration4_WithTheCentreInTheMiddle()
     {
         // FL FR FC BC at 300, 600, 900 and 1200 Hz (AAC channel configuration 4). Without its channel mask the mixer would take the four channels as

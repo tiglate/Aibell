@@ -124,6 +124,33 @@ public class Mp3BehaviourTests
     }
 
     [Test]
+    public void StartsWithFrameAfterPadding_SkipsLeadingZeros()
+    {
+        byte[] frames = Bytes("mpeg1_44k_stereo_128k.mp3");
+        frames = frames[AudioSniffer.Id3v2Length(frames)..];
+        Assert.Multiple(() =>
+        {
+            Assert.That(Mp3Decoder.StartsWithFrameAfterPadding(frames.AsSpan(0, 64)), Is.True, "no padding");
+            Assert.That(Mp3Decoder.StartsWithFrameAfterPadding([.. new byte[20], .. frames.AsSpan(0, 44)]), Is.True, "padding inside the head");
+            Assert.That(Mp3Decoder.StartsWithFrameAfterPadding([.. new byte[62], .. frames.AsSpan(0, 2)]), Is.True, "a header cut by the head's end");
+            Assert.That(Mp3Decoder.StartsWithFrameAfterPadding(new byte[64]), Is.True, "padding past the head");
+            Assert.That(Mp3Decoder.StartsWithFrameAfterPadding([.. new byte[20], .. "this is not mpeg audio at all, just text"u8]), Is.False);
+            Assert.That(Mp3Decoder.StartsWithFrameAfterPadding("OggS"u8), Is.False);
+            Assert.That(Mp3Decoder.StartsWithFrameAfterPadding([]), Is.False);
+        });
+    }
+
+    [Test]
+    public void Open_FindsTheFirstFrameAfterZeroPadding()
+    {
+        byte[] good = Bytes("mpeg1_44k_stereo_128k.mp3");
+        float[] expected = Mp3FixtureTests.DecodeAll(Mp3Decoder.Open(new MemoryStream(good)));
+        byte[] padded = [.. new byte[417], .. good[AudioSniffer.Id3v2Length(good)..]];
+        using Mp3Decoder decoder = Mp3Decoder.Open(new MemoryStream(padded));
+        Assert.That(Mp3FixtureTests.DecodeAll(decoder), Has.Length.EqualTo(expected.Length));
+    }
+
+    [Test]
     public void NonMp3Data_IsRefused()
     {
         Assert.Throws<InvalidDataException>(() => Mp3Decoder.Open(new MemoryStream("this is just text, not an mp3 file at all"u8.ToArray())));

@@ -6,6 +6,9 @@ Fixtures in this directory are synthetic and safe to redistribute. Do not commit
 - `generated/variants/` holds tag and format variants (Unicode ID3v2.4, ID3v2.3 + ID3v1, lyrics, MP4 chapters, two FLAC pictures, repeated Vorbis fields, 8/24-bit and float WAV, 24-bit FLAC). Refresh with `generate-variants.sh`; `MetadataVariantTests` characterizes how each is read.
 - `rar/` holds RAR 3/4 and RAR 5 archives of small synthetic files (`rar/source`) and two `.rsn` sets of synthetic SPC files, made with the RAR command-line tool by
   `generate-rar.sh` (writing the 3/4 format needs RAR 6.x or older; set `RAR`). They test `Aibell.Archive.Rar` and the RSN track handling.
+  `r5_volumes*.partN.rar` are RAR 5 volume sets (RAR 7 writes no RAR 3/4 volumes; those tests cut single archives in two themselves, and
+  `songs4_volumes.rsn` with `songs4_volumes.r00` is `songs4.rsn` cut the same way by `generate-rar.sh`, which UnRAR extracts), and
+  `r4_encrypted`, `r5_encrypted` and `r5_encrypted_headers` check that encryption is refused.
 - `fixture.m3u` and `podcast.xml` exercise playlist and podcast parsing.
 - `corrupt.mp3` is intentionally invalid and must produce a per-item import error.
 - `artwork/` contains original geometric PNG covers. Regenerate them with

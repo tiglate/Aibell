@@ -16,6 +16,21 @@ public class RsnArchiveTests
         Assert.That(RsnArchive.ListTracks(stream), Is.EqualTo(new[] { "song_01.spc", "song_02.spc", "song_03.spc" }));
     }
 
+    [Test]
+    public void VolumeSet_ReadsOnInTheNextVolumeFile()
+    {
+        // songs4.rsn cut into two RAR 4 volumes with the old naming, songs4_volumes.rsn and songs4_volumes.r00: its largest file runs into the second.
+        string first = Path.Combine(AppContext.BaseDirectory, "fixtures", "rar", "songs4_volumes.rsn");
+        using (FileStream stream = File.OpenRead(first))
+            Assert.That(RsnArchive.ListTracks(stream), Is.EqualTo(new[] { "song_01.spc", "song_02.spc", "song_03.spc" }));
+        foreach (string track in new[] { "song_01.spc", "song_02.spc", "song_03.spc" })
+        {
+            using FileStream stream = File.OpenRead(first);
+            using FileStream single = File.OpenRead(Path4);
+            Assert.That(RsnArchive.ReadTrack(stream, track), Is.EqualTo(RsnArchive.ReadTrack(single, track)), track);
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void ReadTrack_ReturnsAPlayableSpc(bool rar5)

@@ -42,6 +42,9 @@ internal sealed class AudioTestServer : IDisposable
     /// <summary>After the first request, range requests are answered with the whole file and status 200, like a server that stopped honouring ranges.</summary>
     public bool StopHonouringRangesAfterFirstRequest { get; set; }
 
+    /// <summary>Live streams: sends this many bytes, then keeps the connection open without sending more, like a station that answered and stalled.</summary>
+    public int? StallAfterBytes { get; set; }
+
     /// <summary>Sends only this many bytes of the file, then drops the connection.</summary>
     public int? DropAfterBytes { get; set; }
 
@@ -98,6 +101,13 @@ internal sealed class AudioTestServer : IDisposable
         {
             response.SendChunked = true;
             response.ContentType = "audio/mpeg";
+            if (StallAfterBytes is { } stall)
+            {
+                response.OutputStream.Write(content, 0, Math.Min(stall, content.Length));
+                response.OutputStream.Flush();
+                stop.Token.WaitHandle.WaitOne();
+                return;
+            }
             response.OutputStream.Write(content);
             return;
         }

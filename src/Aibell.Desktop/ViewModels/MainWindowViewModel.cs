@@ -179,7 +179,7 @@ public sealed partial class MainWindowViewModel(
     {
         Track: not null,
         Status: PlaybackStatus.Playing or PlaybackStatus.Paused or PlaybackStatus.Ended
-    } || (IsRadioPlayback && radioConnectionRequested);
+    } || (IsRadioPlayback && radioConnectionRequested) || IsEngineStarting;
 
     public bool CanCreatePlaylist => !IsBusy && !string.IsNullOrWhiteSpace(NewPlaylistName);
 
@@ -748,7 +748,12 @@ public sealed partial class MainWindowViewModel(
 
     private async Task TogglePlaybackCoreAsync(CancellationToken cancellationToken)
     {
-        if (changingTrack) return;
+        if (changingTrack)
+        {
+            // While a station connects the button reads "Stop radio"; it must stop the connection, not be ignored until it ends.
+            if (radioConnectionRequested && IsEngineStarting) await StopPlaybackCoreAsync(cancellationToken);
+            return;
+        }
         try
         {
             PlaybackSnapshot current = playbackEngine.Snapshot;
@@ -780,7 +785,7 @@ public sealed partial class MainWindowViewModel(
                 }
                 else
                 {
-                    await playbackEngine.PlayAsync(cancellationToken);
+                    await StartEngineAsync(cancellationToken);
                 }
 
                 return;
@@ -798,7 +803,7 @@ public sealed partial class MainWindowViewModel(
             }
             else
             {
-                await playbackEngine.PlayAsync(cancellationToken);
+                await StartEngineAsync(cancellationToken);
             }
         }
         catch (Exception exception) when (exception is InvalidOperationException or DllNotFoundException)
@@ -816,7 +821,9 @@ public sealed partial class MainWindowViewModel(
     private async Task StopPlaybackCoreAsync(CancellationToken cancellationToken)
     {
         playbackStopGeneration++;
-        if (!CanStop)
+        bool wasStarting = IsEngineStarting;
+        CancelEngineStart();
+        if (!CanStop && !wasStarting)
         {
             return;
         }
@@ -1766,7 +1773,7 @@ public sealed partial class MainWindowViewModel(
                 await playbackEngine.SeekAsync(position, cancellationToken);
                 ThrowIfPlaybackAbandoned(cancellationToken, stopGeneration);
             }
-            await playbackEngine.PlayAsync(cancellationToken);
+            await StartEngineAsync(cancellationToken);
             DateTimeOffset playedAt = DateTimeOffset.UtcNow;
             await repository.RecordPlaybackStartedAsync(
                 track.Id,

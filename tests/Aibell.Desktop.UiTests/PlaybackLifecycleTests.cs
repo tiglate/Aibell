@@ -381,6 +381,37 @@ public sealed class PlaybackLifecycleTests
             Assert.That(ControlAutomationPeer.CreatePeerForElement(window.FindControl<Control>(name)!)!.GetName(), Is.EqualTo(label));
     }
 
+    [AvaloniaTest]
+    public async Task Stop_WhileATrackIsStillStarting_CancelsTheStartAndPlayWorksAgain()
+    {
+        await OpenAsync(); engine.HangStarts = true;
+        Task start = model.TogglePlaybackAsync();
+        await UntilAsync(() => engine.StartsInProgress == 1);
+        Assert.That(model.CanStop, Is.True, "a start that is still connecting can be stopped");
+
+        await model.StopPlaybackAsync();
+
+        await UntilAsync(() => start.IsCompleted && engine.StartsInProgress == 0);
+        Assert.That(model.IsPlaybackPlaying, Is.False);
+        engine.HangStarts = false;
+        await model.TogglePlaybackAsync();
+        await UntilAsync(() => model.IsPlaybackPlaying);
+    }
+
+    [AvaloniaTest]
+    public async Task Close_WhileATrackIsStillStarting_ClosesWithoutWaitingForIt()
+    {
+        await OpenAsync(); engine.HangStarts = true;
+        Task start = model.TogglePlaybackAsync();
+        await UntilAsync(() => engine.StartsInProgress == 1);
+
+        window.Close();
+
+        await UntilAsync(() => !window.IsVisible);
+        Assert.That(start.IsCompleted, Is.True);
+        Assert.That(engine.StartsInProgress, Is.Zero);
+    }
+
     [TearDown]
     public async Task TearDown()
     {
@@ -435,7 +466,19 @@ public sealed class PlaybackLifecycleTests
         public void End() => Publish(Snapshot with { Status = PlaybackStatus.Ended, Position = Snapshot.Track!.Duration });
         public Task LoadAsync(Track track, CancellationToken cancellationToken = default)
         { Loads.Add(track.Id); return Publish(Snapshot with { Track = track, Status = PlaybackStatus.Stopped, Position = TimeSpan.Zero }); }
-        public Task PlayAsync(CancellationToken cancellationToken = default) => Publish(Snapshot with { Status = PlaybackStatus.Playing });
+        /// <summary>Starts wait until they are cancelled, like a station that never sends audio; the engine's own Stop does not end them.</summary>
+        public bool HangStarts { get; set; }
+        public int StartsInProgress;
+        public async Task PlayAsync(CancellationToken cancellationToken = default)
+        {
+            if (HangStarts)
+            {
+                Interlocked.Increment(ref StartsInProgress);
+                try { await Task.Delay(Timeout.Infinite, cancellationToken); }
+                finally { Interlocked.Decrement(ref StartsInProgress); }
+            }
+            await Publish(Snapshot with { Status = PlaybackStatus.Playing });
+        }
         public Task PauseAsync(CancellationToken cancellationToken = default) => Publish(Snapshot with { Status = PlaybackStatus.Paused });
         public Task StopAsync(CancellationToken cancellationToken = default) => Publish(Snapshot with { Status = PlaybackStatus.Stopped, Position = TimeSpan.Zero });
         public Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default) => Publish(Snapshot with { Position = position });

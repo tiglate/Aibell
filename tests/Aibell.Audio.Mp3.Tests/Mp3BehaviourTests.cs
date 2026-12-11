@@ -141,6 +141,23 @@ public class Mp3BehaviourTests
     }
 
     [Test]
+    public void ContainsFrameRun_FindsFramesInAStreamJoinedMidFrame()
+    {
+        byte[] file = Bytes("mpeg1_44k_stereo_128k.mp3");
+        byte[] joined = file[(AudioSniffer.Id3v2Length(file) + 101)..];
+        Assert.Multiple(() =>
+        {
+            Assert.That(Mp3Decoder.StartsWithFrameAfterPadding(joined.AsSpan(0, 64)), Is.False, "the first bytes are the tail of a frame");
+            Assert.That(Mp3Decoder.ContainsFrameRun(joined.AsSpan(0, 2000)), Is.True);
+            Assert.That(Mp3Decoder.ContainsFrameRun(joined.AsSpan(0, 600)), Is.False, "fewer than three whole frames");
+            Assert.That(Mp3Decoder.ContainsFrameRun(Enumerable.Repeat((byte)0xFF, 4000).ToArray()), Is.False);
+            Assert.That(Mp3Decoder.ContainsFrameRun([]), Is.False);
+        });
+        using Mp3Decoder decoder = Mp3Decoder.Open(new MemoryStream(joined));
+        Assert.That(Mp3FixtureTests.DecodeAll(decoder), Is.Not.Empty);
+    }
+
+    [Test]
     public void Open_FindsTheFirstFrameAfterZeroPadding()
     {
         byte[] good = Bytes("mpeg1_44k_stereo_128k.mp3");

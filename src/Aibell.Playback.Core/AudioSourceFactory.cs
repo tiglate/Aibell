@@ -47,7 +47,22 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
         IPcmSource? opened;
         try
         {
-            opened = await OpenProtectedAsync(stream, location, extension, sampleRate, cancellationToken).ConfigureAwait(false);
+            // The decoders read synchronously on a worker thread, where a token cannot reach; closing the stream ends a read that is waiting
+            // on a slow server, so a cancelled start returns at once instead of when the probe has its bytes.
+            using (cancellationToken.Register(static state => ((Stream)state!).Dispose(), stream))
+            {
+                opened = await OpenProtectedAsync(stream, location, extension, sampleRate, cancellationToken).ConfigureAwait(false);
+            }
+            if (cancellationToken.IsCancellationRequested)
+            {
+                opened?.Dispose();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException && cancellationToken.IsCancellationRequested)
+        {
+            stream.Dispose();
+            throw new OperationCanceledException("Opening the audio was cancelled.", exception, cancellationToken);
         }
         catch
         {
@@ -71,7 +86,24 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
         {
             try
             {
-                IPcmSource? opened = await Task.Run(() => OpenDecoder(stream, extension, sampleRate, password), cancellationToken).ConfigureAwait(false);
+                // WaitAsync: even a read the closed stream does not interrupt stops holding up the caller. A decoder that still opens after
+                // that is closed when it does.
+                Task<IPcmSource?> work = Task.Run(() => OpenDecoder(stream, extension, sampleRate, password), cancellationToken);
+                IPcmSource? opened;
+                try
+                {
+                    opened = await work.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // A read failing because the stream was closed is expected; observing it keeps it from being an unobserved task failure.
+                    _ = work.ContinueWith(static late =>
+                    {
+                        if (late.IsCompletedSuccessfully) late.Result?.Dispose();
+                        else _ = late.Exception;
+                    }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    throw;
+                }
                 if (opened is not null && password is not null) passwords[key] = password;
                 return opened;
             }

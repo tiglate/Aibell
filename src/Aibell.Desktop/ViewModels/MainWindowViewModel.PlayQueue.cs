@@ -117,7 +117,7 @@ public sealed partial class MainWindowViewModel
         {
             try
             {
-                await playbackEngine.PlayAsync(cancellationToken);
+                await StartEngineAsync(cancellationToken);
             }
             catch (InvalidOperationException exception) when (!propagateFailure)
             {

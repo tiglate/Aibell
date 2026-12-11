@@ -117,8 +117,9 @@ public sealed class EngineBehaviourTests
         Assert.That(opening.IsCompleted, Is.False, "the open is held by the server");
 
         await engine.StopAsync();
+        // Stop cancels the open at once; it does not wait for the server to answer.
+        await Assert.ThatAsync(() => opening.WaitAsync(TimeSpan.FromSeconds(5)), Throws.InstanceOf<OperationCanceledException>());
         gate.Set();
-        await opening.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.That(engine.Snapshot.Status, Is.EqualTo(PlaybackStatus.Stopped));
         lock (seen) Assert.That(seen, Does.Not.Contain(PlaybackStatus.Playing));
@@ -139,8 +140,8 @@ public sealed class EngineBehaviourTests
         Task opening = engine.PlayAsync();
 
         await engine.LoadAsync(TrackFor("fixture.wav"));
+        await Assert.ThatAsync(() => opening.WaitAsync(TimeSpan.FromSeconds(5)), Throws.InstanceOf<OperationCanceledException>());
         gate.Set();
-        await opening.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.That(engine.Snapshot.Track!.Location.IsFile, Is.True, "the replacement track stays loaded");
         Assert.That(engine.Snapshot.Status, Is.Not.EqualTo(PlaybackStatus.Playing), "the abandoned open must not start playback");
@@ -169,6 +170,87 @@ public sealed class EngineBehaviourTests
         await engine.PlayAsync();
         PlaybackSnapshot ended = await WaitForAsync(engine, Finished, 5);
         Assert.That(ended.Status, Is.EqualTo(PlaybackStatus.Ended), ended.Error);
+    }
+
+    [Test]
+    public async Task Stop_WhileALiveStationStallsDuringTheFormatProbe_EndsTheStartAtOnce()
+    {
+        // The station answers and sends a little, then nothing: the decoder thread is blocked in a read the token cannot reach.
+        using AudioTestServer server = new(Fixture("fixture.mp3"), live: true) { StallAfterBytes = 40 };
+        using HttpClient client = new();
+        using var engine = NewEngine(client);
+        await engine.LoadAsync(TrackFor(server.Address, 1));
+        Task opening = engine.PlayAsync();
+        await WaitUntilAsync(() => server.Requests > 0);
+        await Task.Delay(300);
+        Assert.That(opening.IsCompleted, Is.False, "the probe is waiting for bytes");
+
+        await engine.StopAsync();
+
+        await Assert.ThatAsync(() => opening.WaitAsync(TimeSpan.FromSeconds(3)), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(engine.Snapshot.Status, Is.EqualTo(PlaybackStatus.Stopped));
+    }
+
+    [Test]
+    public async Task Dispose_WhileALiveStationStalls_EndsTheStartAtOnce()
+    {
+        using AudioTestServer server = new(Fixture("fixture.mp3"), live: true) { StallAfterBytes = 40 };
+        using HttpClient client = new();
+        var engine = NewEngine(client);
+        await engine.LoadAsync(TrackFor(server.Address, 1));
+        Task opening = engine.PlayAsync();
+        await WaitUntilAsync(() => server.Requests > 0);
+
+        engine.Dispose();
+
+        await Assert.ThatAsync(() => opening.WaitAsync(TimeSpan.FromSeconds(3)), Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    [Test]
+    public async Task Play_StationThatSendsNoAudio_FaultsAfterTheOpenDeadline()
+    {
+        TimeSpan saved = PcmPlaybackEngine.OpenTimeout;
+        PcmPlaybackEngine.OpenTimeout = TimeSpan.FromSeconds(1);
+        try
+        {
+            using AudioTestServer server = new(Fixture("fixture.mp3"), live: true) { StallAfterBytes = 40 };
+            using HttpClient client = new();
+            using var engine = NewEngine(client);
+            await engine.LoadAsync(TrackFor(server.Address, 1));
+
+            InvalidOperationException? failure = await Assert.ThrowsAsync<InvalidOperationException>(() => engine.PlayAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+
+            Assert.That(failure!.Message, Does.Contain("No playable audio arrived"));
+            Assert.That(engine.Snapshot.Status, Is.EqualTo(PlaybackStatus.Faulted));
+        }
+        finally
+        {
+            PcmPlaybackEngine.OpenTimeout = saved;
+        }
+    }
+
+    [Test]
+    public async Task Play_LiveMp3JoinedInTheMiddleOfAFrame_Plays()
+    {
+        // A live station sends from wherever the listener joined, so the first bytes are the tail of a frame.
+        byte[] file = await File.ReadAllBytesAsync(Fixture("fixture.mp3"));
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "joined-mid-frame.mp3");
+        await File.WriteAllBytesAsync(path, file[(Aibell.Audio.AudioSniffer.Id3v2Length(file) + 101)..]);
+        using AudioTestServer server = new(path, live: true);
+        using HttpClient client = new();
+        using var engine = NewEngine(client);
+        await engine.LoadAsync(TrackFor(server.Address, 1));
+
+        await engine.PlayAsync();
+
+        PlaybackSnapshot ended = await WaitForAsync(engine, Finished, 5);
+        Assert.That(ended.Status, Is.EqualTo(PlaybackStatus.Ended), ended.Error);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (int i = 0; i < 200 && !condition(); i++) await Task.Delay(25);
+        Assert.That(condition(), Is.True, "timed out waiting");
     }
 
     [Test]

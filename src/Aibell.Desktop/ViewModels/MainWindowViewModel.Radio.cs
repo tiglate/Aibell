@@ -182,10 +182,21 @@ public sealed partial class MainWindowViewModel
     public Task PlayRadioStationAsync(Guid id, CancellationToken cancellationToken = default) =>
         RunPlaybackOperation(() => PlayRadioStationCoreAsync(id, cancellationToken));
 
+    // Completes when the station start in progress has ended, however it ended.
+    private Task? radioStart;
+
     private async Task PlayRadioStationCoreAsync(Guid id, CancellationToken cancellationToken)
     {
+        // Choosing another station while one is still connecting replaces it; it is not ignored until the slow one gives up.
+        if (changingTrack && radioConnectionRequested && IsEngineStarting && radioStart is { IsCompleted: false } connecting && playingRadioStation?.Id != id)
+        {
+            CancelEngineStart();
+            await connecting;
+        }
         if (radioRepository is null || changingTrack || IsBusy) return;
         changingTrack = true; NotifyNavigationState(); CancelArtwork();
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        radioStart = started.Task;
         try
         {
             RadioStation? stored = (await radioRepository.ListStationsAsync(cancellationToken)).FirstOrDefault(item => item.Id == id);
@@ -204,7 +215,7 @@ public sealed partial class MainWindowViewModel
             await playbackEngine.LoadAsync(track, cancellationToken);
             await playbackEngine.SetVolumeAsync(Volume, cancellationToken);
             await playbackEngine.SetMutedAsync(preferredMuted, cancellationToken);
-            await playbackEngine.PlayAsync(cancellationToken);
+            await StartEngineAsync(cancellationToken);
             if (stored is not null)
             {
                 await radioRepository.RecordStationPlayedAsync(id, DateTimeOffset.UtcNow, cancellationToken);
@@ -215,7 +226,7 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         { radioConnectionRequested = false; StatusMessage = Loc.Format("Radio.Failed", exception.Message); }
-        finally { CompletePlaybackTransition(); }
+        finally { CompletePlaybackTransition(); started.TrySetResult(); }
     }
 
     private async Task RefreshRadioAsync(CancellationToken cancellationToken, Guid? select = null)

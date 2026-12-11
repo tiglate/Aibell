@@ -91,6 +91,31 @@ public sealed class Mp3Decoder : IAudioDecoder
         return rest.Length == 0 || (rest.Length < 4 ? rest[0] == 0xFF : StartsWithFrame(rest));
     }
 
+    /// <summary>
+    /// True when three MPEG audio frames follow one another somewhere in <paramref name="data"/>, as in a live stream joined in the middle of
+    /// a frame. Three rather than two, so that the bytes of another format seldom pass for MP3.
+    /// </summary>
+    public static bool ContainsFrameRun(ReadOnlySpan<byte> data)
+    {
+        const int RunLength = 3;
+        for (int i = 0; i + 4 <= data.Length; i++)
+        {
+            if (data[i] != 0xFF || !Mp3Header.TryParse(BinaryPrimitives.ReadUInt32BigEndian(data[i..]), out Mp3Header first)) continue;
+            int at = i;
+            int run = 1;
+            Mp3Header current = first;
+            while (run < RunLength)
+            {
+                at += current.FrameLength;
+                if (at + 4 > data.Length || !Mp3Header.TryParse(BinaryPrimitives.ReadUInt32BigEndian(data[at..]), out Mp3Header next) || !first.IsCompatibleWith(next)) break;
+                current = next;
+                run++;
+            }
+            if (run == RunLength) return true;
+        }
+        return false;
+    }
+
     public static Mp3Decoder Open(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);

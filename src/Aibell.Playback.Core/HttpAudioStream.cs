@@ -25,6 +25,8 @@ internal sealed class HttpAudioStream : Stream
     private long networkPosition;
     private long position;
     private bool usedFirstResponse;
+    // Closing the stream also ends a reconnect that is still waiting for the server.
+    private readonly CancellationTokenSource closing = new();
 
     private HttpAudioStream(HttpClient client, Uri uri, HttpResponseMessage first, bool rangeCapable, long length)
     {
@@ -177,7 +179,7 @@ internal sealed class HttpAudioStream : Stream
         if (response is null || target != 0 || networkPosition != 0 || usedFirstResponse)
         {
             response?.Dispose();
-            response = SendAsync(client, uri, target, CancellationToken.None).GetAwaiter().GetResult();
+            response = SendAsync(client, uri, target, closing.Token).GetAwaiter().GetResult();
             if (response.StatusCode != HttpStatusCode.PartialContent && target > 0)
             {
                 response.Dispose();
@@ -202,6 +204,7 @@ internal sealed class HttpAudioStream : Stream
     {
         if (disposing)
         {
+            closing.Cancel();
             network?.Dispose();
             response?.Dispose();
             network = null;

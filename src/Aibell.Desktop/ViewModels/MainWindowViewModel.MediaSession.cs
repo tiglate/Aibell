@@ -44,7 +44,7 @@ public sealed partial class MainWindowViewModel
                         await PlayRadioStationAsync(playingRadioStation!.Id, cancellationToken);
                 }
                 else if (snapshot.Track is null) await TogglePlaybackAsync(cancellationToken);
-                else await playbackEngine.PlayAsync(cancellationToken);
+                else await StartEngineAsync(cancellationToken);
                 break;
             case MediaSessionAction.Pause:
                 if (snapshot.Status == PlaybackStatus.Playing && state.CanPause) await playbackEngine.PauseAsync(cancellationToken);
@@ -58,7 +58,7 @@ public sealed partial class MainWindowViewModel
                     if (snapshot.Status != PlaybackStatus.Stopped || !radioConnectionRequested)
                         await PlayRadioStationAsync(playingRadioStation!.Id, cancellationToken);
                 }
-                else await playbackEngine.PlayAsync(cancellationToken);
+                else await StartEngineAsync(cancellationToken);
                 break;
             case MediaSessionAction.Stop:
                 await StopPlaybackAsync(cancellationToken);

@@ -1162,19 +1162,60 @@ public sealed partial class MainWindowWorkflowTests
     }
 
     [AvaloniaTest]
-    public async Task MainWindow_Radio_CloseDuringConnection_DrainsBeforeStorageDisposal()
+    public async Task MainWindow_Radio_CloseDuringConnection_CancelsItAndClosesWithoutWaiting()
     {
+        // A station that never answers must not keep the window open: closing cancels the connection, and the cancelled start records no play.
         directory = Path.Combine(Path.GetTempPath(), $"aibell-radio-close-ui-{Guid.NewGuid():N}"); Open(radio: true);
         await UntilAsync(() => !viewModel.IsBusy && viewModel.Playlists.Count > 0);
         RadioStation station = new(Guid.NewGuid(), "Blocked", new Uri("https://radio.example.invalid/live"));
         await viewModel.SaveRadioStationAsync(station, true); await viewModel.SelectRadioAsync();
         engine.PlayGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task play = viewModel.PlayRadioStationAsync(station.Id); await UntilAsync(() => engine.PlayWaiting);
-        window.Close(); Dispatcher.UIThread.RunJobs();
-        try { Assert.That(window.IsVisible, Is.True); Assert.That(viewModel.CanManageRadio, Is.False); }
+        try
+        {
+            window.Close();
+            await UntilAsync(() => !window.IsVisible);
+        }
         finally { engine.PlayGate.TrySetResult(); }
-        await play; await UntilAsync(() => !window.IsVisible);
-        Assert.That((await repository.ListStationsAsync()).Single().PlayCount, Is.EqualTo(1));
+        Assert.That(play.IsCompleted, Is.True);
+        Assert.That((await repository.ListStationsAsync()).Single().PlayCount, Is.Zero);
+    }
+
+    [AvaloniaTest]
+    public async Task MainWindow_Radio_StopWhileConnecting_CancelsTheConnection()
+    {
+        directory = Path.Combine(Path.GetTempPath(), $"aibell-radio-stop-connecting-ui-{Guid.NewGuid():N}"); Open(radio: true);
+        await UntilAsync(() => !viewModel.IsBusy && viewModel.Playlists.Count > 0);
+        RadioStation station = new(Guid.NewGuid(), "Silent", new Uri("https://radio.example.invalid/live"));
+        await viewModel.SaveRadioStationAsync(station, true); await viewModel.SelectRadioAsync();
+        engine.PlayGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task play = viewModel.PlayRadioStationAsync(station.Id); await UntilAsync(() => engine.PlayWaiting);
+        Assert.That(viewModel.ShowRadioStop, Is.True);
+
+        // The transport button reads "Stop radio" while connecting; pressing it must stop, not be ignored until the connection gives up.
+        await viewModel.TogglePlaybackAsync();
+
+        await UntilAsync(() => play.IsCompleted);
+        Assert.That(viewModel.ShowRadioStop, Is.False);
+        Assert.That(viewModel.IsPlaybackPlaying, Is.False);
+    }
+
+    [AvaloniaTest]
+    public async Task MainWindow_Radio_AnotherStationWhileConnecting_ReplacesTheConnection()
+    {
+        directory = Path.Combine(Path.GetTempPath(), $"aibell-radio-switch-connecting-ui-{Guid.NewGuid():N}"); Open(radio: true);
+        await UntilAsync(() => !viewModel.IsBusy && viewModel.Playlists.Count > 0);
+        RadioStation slow = new(Guid.NewGuid(), "Slow", new Uri("https://radio.example.invalid/slow"));
+        RadioStation other = new(Guid.NewGuid(), "Other", new Uri("https://radio.example.invalid/other"));
+        await viewModel.SaveRadioStationAsync(slow, true); await viewModel.SaveRadioStationAsync(other, true); await viewModel.SelectRadioAsync();
+        engine.PlayGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task first = viewModel.PlayRadioStationAsync(slow.Id); await UntilAsync(() => engine.PlayWaiting);
+        engine.PlayGate = null;
+
+        await viewModel.PlayRadioStationAsync(other.Id);
+
+        await UntilAsync(() => first.IsCompleted && viewModel.IsPlaybackPlaying);
+        Assert.That(engine.Snapshot.Track!.Id, Is.EqualTo(other.Id));
     }
 
     [AvaloniaTest]

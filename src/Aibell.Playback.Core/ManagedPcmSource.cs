@@ -95,7 +95,7 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Dff => DffDecoder.Open(stream),
                 AudioContainer.Matroska => MatroskaDecoder.Open(stream),
                 AudioContainer.Tta => TtaDecoder.Open(stream, password),
-                AudioContainer.Unknown when Mp3Decoder.StartsWithFrameAfterPadding(head[..filled]) => Mp3Decoder.Open(stream),
+                AudioContainer.Unknown when LooksLikeMp3(stream, audioStart, head[..filled]) => Mp3Decoder.Open(stream),
                 _ => null
             };
             if (decoder is null) return null;
@@ -105,6 +105,35 @@ internal sealed class ManagedPcmSource : IPcmSource
         {
             stream.Seek(start, SeekOrigin.Begin);
             return null;
+        }
+    }
+
+    // MPEG audio has no container header. A file starts with a frame (or zero padding before one); a live stream starts wherever it was
+    // joined, often mid-frame, so more is read for a run of frames. The bytes are read a little at a time and checked as they come, because
+    // a slow station may take seconds to send a few kilobytes. The stream is left at audioStart.
+    internal const int Mp3ProbeLimit = 16 * 1024;
+
+    private static bool LooksLikeMp3(Stream stream, long audioStart, ReadOnlySpan<byte> head)
+    {
+        if (Mp3Decoder.StartsWithFrameAfterPadding(head)) return true;
+        // MPEG transport streams (0x47 every 188 bytes) are AAC's to open.
+        if (head.Length > 0 && head[0] == 0x47) return false;
+        byte[] probe = new byte[Mp3ProbeLimit];
+        int filled = 0;
+        try
+        {
+            while (filled < probe.Length)
+            {
+                int read = stream.Read(probe, filled, Math.Min(2048, probe.Length - filled));
+                if (read <= 0) break;
+                filled += read;
+                if (Mp3Decoder.ContainsFrameRun(probe.AsSpan(0, filled))) return true;
+            }
+            return false;
+        }
+        finally
+        {
+            stream.Seek(audioStart, SeekOrigin.Begin);
         }
     }
 

@@ -11,6 +11,8 @@ namespace Aibell.Playback.Core;
 public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, ISpectrumSource, IDisposable
 {
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(15);
+    // Connecting and recognizing the format; a station that answers but sends no audio fails after this instead of waiting forever.
+    internal static TimeSpan OpenTimeout { get; set; } = TimeSpan.FromSeconds(30);
     private readonly object gate = new();
     private readonly object stateLock = new();
     private readonly AudioSourceFactory sources;
@@ -26,6 +28,8 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
     private DecodePipeline? pipeline;
     private volatile DecodePipeline? rendering;
     private TimeSpan pendingStart;
+    // Cancels the start in progress (connecting, probing the format, filling the first buffer) when Stop, Load or Dispose replaces it.
+    private CancellationTokenSource? starting;
     private long generation;
     private int endHandled;
     private float targetGain = 0.8f;
@@ -84,6 +88,8 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
         Track track;
         TimeSpan start;
         long mine;
+        using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken token = stop.Token;
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
@@ -95,6 +101,9 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
                 Publish(current => current with { Status = PlaybackStatus.Playing, Error = null, ErrorDetails = null });
                 return;
             }
+            // A second Play while one is still starting replaces it.
+            starting?.Cancel();
+            starting = stop;
             mine = ++generation;
             start = pendingStart;
             pendingStart = TimeSpan.Zero;
@@ -110,19 +119,30 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
                 deviceRate = EnsureOutput().SampleRate;
                 speed = playbackRate;
             }
-            IPcmSource source = await sources.OpenAsync(track.Location, deviceRate, cancellationToken).ConfigureAwait(false);
+            IPcmSource source;
+            using (CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                deadline.CancelAfter(OpenTimeout);
+                source = await sources.OpenAsync(track.Location, deviceRate, deadline.Token).ConfigureAwait(false);
+            }
             opened = new DecodePipeline(source, deviceRate, DecodePipeline.FrameAt(start, deviceRate), speed);
-            await Task.Run(() => opened.WaitUntilReady(StartTimeout, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => opened.WaitUntilReady(StartTimeout, token), token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (token.IsCancellationRequested)
+        {
+            // A read aborted by the cancellation fails with whatever the stream throws; it is still a cancellation.
+            opened?.Dispose();
+            EndStart(stop);
+            throw exception as OperationCanceledException ?? new OperationCanceledException("Playback was stopped before it started.", exception, token);
+        }
+        catch (Exception failure)
         {
             opened?.Dispose();
-            throw;
-        }
-        catch (Exception exception)
-        {
-            opened?.Dispose();
-            string message = exception is NotSupportedException or InvalidOperationException ? exception.Message
+            EndStart(stop);
+            // Not stopped by anyone, so a cancellation here is the open deadline passing.
+            Exception exception = failure is OperationCanceledException
+                ? new TimeoutException($"No playable audio arrived within {OpenTimeout.TotalSeconds:0} seconds.", failure) : failure;
+            string message = exception is NotSupportedException or InvalidOperationException or TimeoutException ? exception.Message
                 : $"The built-in player could not play this track: {exception.Message}";
             lock (gate)
             {
@@ -133,6 +153,7 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
 
         lock (gate)
         {
+            if (ReferenceEquals(starting, stop)) starting = null;
             if (disposed || mine != generation)
             {
                 opened.Dispose();
@@ -314,8 +335,19 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
         started.Start();
     }
 
+    // The start is over: it no longer needs cancelling (its source is disposed with the method's using).
+    private void EndStart(CancellationTokenSource stop)
+    {
+        lock (gate)
+        {
+            if (ReferenceEquals(starting, stop)) starting = null;
+        }
+    }
+
     private void ReleasePipeline()
     {
+        starting?.Cancel();
+        starting = null;
         generation++;
         positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
         output?.Stop();

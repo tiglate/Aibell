@@ -12,7 +12,42 @@ public sealed partial class MainWindowViewModel
     private bool playbackShutdown;
     private long playbackStopGeneration;
 
-    public void BeginPlaybackShutdown() => playbackShutdown = true;
+    // The engine start in progress: connecting to a station or a remote file, recognizing the format, filling the first buffer. It can wait
+    // on a slow server for a long time, so Stop, another start and closing the window cancel it instead of waiting for it.
+    private CancellationTokenSource? engineStart;
+
+    public void BeginPlaybackShutdown()
+    {
+        playbackShutdown = true;
+        CancelEngineStart();
+    }
+
+    private bool IsEngineStarting => engineStart is not null;
+
+    private async Task StartEngineAsync(CancellationToken cancellationToken)
+    {
+        CancelEngineStart();
+        CancellationTokenSource start = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        engineStart = start;
+        OnPropertyChanged(nameof(CanStop));
+        try
+        {
+            await playbackEngine.PlayAsync(start.Token);
+        }
+        finally
+        {
+            if (ReferenceEquals(engineStart, start)) engineStart = null;
+            start.Dispose();
+            OnPropertyChanged(nameof(CanStop));
+        }
+    }
+
+    private void CancelEngineStart()
+    {
+        CancellationTokenSource? start = engineStart;
+        engineStart = null;
+        start?.Cancel();
+    }
 
     private Task RunPlaybackOperation(Func<Task> operation)
     {

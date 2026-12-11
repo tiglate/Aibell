@@ -80,6 +80,17 @@ public sealed class Mp3Decoder : IAudioDecoder
         => head.Length >= 4 && head[0] == 0xFF
             && (Mp3Header.TryParse(BinaryPrimitives.ReadUInt32BigEndian(head), out _) || Mp3Header.MeasureFreeFormat(head, dataEnds: true) > 0);
 
+    /// <summary>
+    /// Like <see cref="StartsWithFrame"/>, but also true when zero bytes come before the first frame, as some encoders and taggers write them.
+    /// Padding that runs past <paramref name="head"/> is left to <see cref="Open"/>, which looks further for two frames in a row.
+    /// </summary>
+    public static bool StartsWithFrameAfterPadding(ReadOnlySpan<byte> head)
+    {
+        ReadOnlySpan<byte> rest = head.TrimStart((byte)0);
+        if (rest.Length == head.Length) return StartsWithFrame(head);
+        return rest.Length == 0 || (rest.Length < 4 ? rest[0] == 0xFF : StartsWithFrame(rest));
+    }
+
     public static Mp3Decoder Open(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);

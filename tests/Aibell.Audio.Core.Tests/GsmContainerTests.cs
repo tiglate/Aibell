@@ -8,6 +8,19 @@ namespace Aibell.Audio.Core.Tests;
 /// </summary>
 public class GsmContainerTests
 {
+    private TimeSpan scanWait;
+
+    // A loaded machine must not make a seek miss the background scan of the seek points.
+    [OneTimeSetUp]
+    public void WaitForScans()
+    {
+        scanWait = Gsm610SeekPoints.ScanWait;
+        Gsm610SeekPoints.ScanWait = TimeSpan.FromSeconds(60);
+    }
+
+    [OneTimeTearDown]
+    public void RestoreScanWait() => Gsm610SeekPoints.ScanWait = scanWait;
+
     private static string FixturePath(string name) => Path.Combine(TestContext.CurrentContext.TestDirectory, "fixtures", "gsm", name);
 
     private static short[] Reference(string wave)
@@ -110,8 +123,23 @@ public class GsmContainerTests
         using IAudioDecoder fresh = GsmDecoders.OpenRaw(new MemoryStream(tone));
         Assert.That(Window(fresh, Middle, 4000), Is.EqualTo(reference.AsSpan((int)Middle, 4000).ToArray()));
 
-        // Further on, only the cold pre-roll is left, and the tone stays some 30 dB off.
-        using IAudioDecoder cold = GsmDecoders.OpenRaw(new MemoryStream(tone));
+        // A file (or a stream in memory) is scanned from the start in the background, so even the first seek, far past three minutes, is exact.
+        using (IAudioDecoder scanned = GsmDecoders.OpenRaw(new MemoryStream(tone)))
+            Assert.That(Window(scanned, Late, 4000), Is.EqualTo(reference.AsSpan((int)Late, 4000).ToArray()), "scanned in memory");
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-gsm-{Guid.NewGuid():N}.gsm");
+        File.WriteAllBytes(path, tone);
+        try
+        {
+            using IAudioDecoder file = GsmDecoders.OpenRaw(File.OpenRead(path));
+            Assert.That(Window(file, Late, 4000), Is.EqualTo(reference.AsSpan((int)Late, 4000).ToArray()), "scanned through its own file handle");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        // Another stream is not scanned: further on, only the cold pre-roll is left, and the tone stays some 30 dB off.
+        using IAudioDecoder cold = GsmDecoders.OpenRaw(new BufferedStream(new MemoryStream(tone)));
         float[] guessed = Window(cold, Late, 4000);
         double signal = 0, error = 0;
         for (int i = 0; i < guessed.Length; i++)

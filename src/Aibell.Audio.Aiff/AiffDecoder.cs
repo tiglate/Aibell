@@ -197,6 +197,7 @@ public sealed class AiffDecoder : IAudioDecoder
     public void Dispose()
     {
         disposed = true;
+        (codec as IDisposable)?.Dispose();
         stream.Dispose();
     }
 
@@ -262,7 +263,9 @@ public sealed class AiffDecoder : IAudioDecoder
             long length = ssndPayloadLength;
             if (known && numSampleFrames is > 0 and < UnknownSize) length = Math.Min(length, (long)numSampleFrames * Gsm610Frames.StandardBytes);
             if (known && StreamLength.TryGet(stream, out long remaining)) length = Math.Clamp(length, 0, remaining - dataStart);
-            return new AiffDecoder(stream, sampleRate, 1, Gsm610Frames.StandardBytes, default, dataStart, length, known, new Gsm610BlockCodec());
+            Gsm610BlockCodec gsm = new();
+            gsm.ScanLater(stream, dataStart, known ? length : -1);
+            return new AiffDecoder(stream, sampleRate, 1, Gsm610Frames.StandardBytes, default, dataStart, length, known, gsm);
         }
         int bytes = (bits + 7) / 8;
         SampleKind kind;

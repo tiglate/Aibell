@@ -141,6 +141,7 @@ public sealed class PacketTrackDecoder : IAudioDecoder
     {
         if (disposed) return;
         disposed = true;
+        (codec as IDisposable)?.Dispose();
         stream.Dispose();
     }
 

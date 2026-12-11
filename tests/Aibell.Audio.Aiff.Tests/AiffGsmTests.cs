@@ -8,6 +8,19 @@ namespace Aibell.Audio.Aiff.Tests;
 /// </summary>
 public class AiffGsmTests
 {
+    private TimeSpan scanWait;
+
+    // A loaded machine must not make a seek miss the background scan of the seek points.
+    [OneTimeSetUp]
+    public void WaitForScans()
+    {
+        scanWait = Gsm610SeekPoints.ScanWait;
+        Gsm610SeekPoints.ScanWait = TimeSpan.FromSeconds(60);
+    }
+
+    [OneTimeTearDown]
+    public void RestoreScanWait() => Gsm610SeekPoints.ScanWait = scanWait;
+
     private static string FixturePath(string name) => Path.Combine(TestContext.CurrentContext.TestDirectory, "fixtures", "gsm", name);
 
     private static short[] Reference()
@@ -70,10 +83,11 @@ public class AiffGsmTests
     }
 
     [Test]
-    public void Gsm_SteadyTone_SeeksExactlyOncePlayed()
+    public void Gsm_SteadyTone_SeeksExactly()
     {
-        // Four minutes of a pure tone (sine_8k.gsm's steady part repeated), which a cold pre-roll never plays right: once played, the states
-        // saved on the way make seeks exact, also past the three minutes a seek decodes on to its target from the start.
+        // Four minutes of a pure tone (sine_8k.gsm's steady part repeated), which a cold pre-roll never plays right. The background scan saves
+        // states ahead of playback, so even a first seek past three minutes is exact; without it (another kind of stream), the states saved while
+        // playing do the same once played.
         byte[] sine = File.ReadAllBytes(FixturePath("sine_8k.gsm"));
         byte[] steady = sine.AsSpan(50 * 33, 100 * 33).ToArray();
         byte[] file = Wrap([.. sine.AsSpan(0, 50 * 33), .. Enumerable.Repeat(steady, 120).SelectMany(f => f)]);
@@ -81,10 +95,18 @@ public class AiffGsmTests
         float[] reference = new float[whole.TotalFrames];
         Assert.That(whole.Read(reference, reference.Length), Is.EqualTo(reference.Length));
 
-        using AiffDecoder decoder = AiffDecoder.Open(new MemoryStream(file));
         float[] buffer = new float[8000];
         float[] window = new float[4000];
         long late = 230 * 8000L;
+        using (AiffDecoder scanned = AiffDecoder.Open(new MemoryStream(file)))
+        {
+            Assert.That(scanned.Seek(late), Is.True);
+            Assert.That(scanned.Read(window, 4000), Is.EqualTo(4000));
+            Assert.That(window, Is.EqualTo(reference.AsSpan((int)late, 4000).ToArray()), "scanned in the background, the first seek is exact");
+        }
+
+        // A stream that is neither a file nor in memory is not scanned.
+        using AiffDecoder decoder = AiffDecoder.Open(new BufferedStream(new MemoryStream(file)));
         Assert.That(decoder.Seek(late), Is.True);
         decoder.Read(window, 4000);
         Assert.That(window, Is.Not.EqualTo(reference.AsSpan((int)late, 4000).ToArray()), "a cold pre-roll");

@@ -4,7 +4,7 @@ namespace Aibell.Audio.Wav;
 /// WAVE_FORMAT_GSM610 (0x0031): Microsoft's packing of GSM 06.10 frames, two frames (320 samples) in a 65-byte block (see
 /// <see cref="Gsm610Frames.UnpackMicrosoft"/>).
 /// </summary>
-internal sealed class Gsm610WavCodec : BlockCodec
+internal sealed class Gsm610WavCodec : BlockCodec, IDisposable
 {
     public const int BlockBytes = Gsm610Frames.MicrosoftBytes;
 
@@ -29,6 +29,23 @@ internal sealed class Gsm610WavCodec : BlockCodec
     protected override long StartBlock(long targetBlock) => points.Resume(targetBlock) is long from and >= 0 ? from : targetBlock - PreRollBlocks;
 
     protected override void BeforeBlock(long block) => points.Before(block);
+
+    /// <summary>The background scan of the seek points (tests), once started.</summary>
+    public Task? Scan => points.Scan;
+
+    /// <summary>Lets <see cref="Gsm610SeekPoints"/> scan the blocks of the data at <paramref name="dataStart"/>.</summary>
+    public void ScanLater(Stream stream, long dataStart, long dataLength) =>
+        points.ScanLater(stream, dataStart, dataLength, BlockBytes, static (decoder, unit, parameters, pcm) =>
+        {
+            for (int frame = 0; frame < 2; frame++)
+            {
+                Gsm610Frames.UnpackMicrosoft(unit, frame, parameters);
+                decoder.Decode(parameters, pcm[..Gsm610Decoder.FrameSamples]);
+            }
+            return true;
+        });
+
+    public void Dispose() => points.Dispose();
 
     public override int FramesIn(int bytes) => bytes >= BlockBytes ? FramesPerBlock : 0;
 

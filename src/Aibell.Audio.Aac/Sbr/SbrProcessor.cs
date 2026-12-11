@@ -48,6 +48,7 @@ internal sealed class SbrProcessor
 
     // Independently switched coupling channels (plan D9): each has its own analysis, HF and synthesis, created on first use.
     private readonly CouplingPath?[] couplingPaths = new CouplingPath?[ElementSlots - FirstCouplingSlot];
+    private readonly float[] silence = new float[Slots * Slots];
 
     /// <summary>The element slot of the first coupling channel element.</summary>
     public const int FirstCouplingSlot = 8;
@@ -313,6 +314,13 @@ internal sealed class SbrProcessor
     public void ProcessCoupling(int coupling, float[] core, ref SbrHfReport report)
     {
         CouplingPath path = couplingPaths[coupling] ??= new CouplingPath(Format.OutputFrameLength, Downsampled);
+        path.Used = true;
+        path.TargetCount = 0;
+        RunCoupling(coupling, path, core, ref report);
+    }
+
+    private void RunCoupling(int coupling, CouplingPath path, float[] core, ref SbrHfReport report)
+    {
         int history = SbrConstants.HfGenerationOffset * AnalysisBands;
         float[] re = path.LowRe, im = path.LowIm;
         Array.Copy(re, Slots * AnalysisBands, re, 0, history);
@@ -352,12 +360,57 @@ internal sealed class SbrProcessor
     /// </summary>
     public void AddCoupling(int coupling, int coreChannel, float factor)
     {
-        float[] contribution = couplingPaths[coupling]!.Output;
+        CouplingPath path = couplingPaths[coupling]!;
+        if (path.TargetCount < path.Targets.Length) path.Targets[path.TargetCount++] = (coreChannel, factor);
+        Mix(path, coreChannel, factor);
+    }
+
+    private void Mix(CouplingPath path, int coreChannel, float factor)
+    {
+        float[] contribution = path.Output;
         for (int oc = 0; oc < outputChannels; oc++)
         {
             if (sourceOf[oc] != coreChannel) continue;
             float[] destination = outputs[oc];
             for (int n = 0; n < destination.Length; n++) destination[n] += factor * contribution[n];
+        }
+    }
+
+    /// <summary>Starts a block's coupling channels: none has run yet.</summary>
+    public void BeginCouplings()
+    {
+        foreach (CouplingPath? path in couplingPaths)
+        {
+            if (path is not null) path.Used = false;
+        }
+    }
+
+    /// <summary>
+    /// Ends a block's coupling channels: a path whose coupling channel was not in the block starts cold when one comes back (its tail is
+    /// dropped, as the core drops a missing coupling channel's filterbank tail).
+    /// </summary>
+    public void EndCouplings()
+    {
+        foreach (CouplingPath? path in couplingPaths)
+        {
+            if (path is null || path.Used) continue;
+            path.Reset();
+            path.TargetCount = 0;
+        }
+    }
+
+    /// <summary>
+    /// A concealed frame: each coupling channel of the last block runs silence through its path (the fallback path, as its element has no data)
+    /// and adds it to the same targets with the same gains, so its QMF tails drain and stay aligned with its targets' (P4).
+    /// </summary>
+    public void DrainCouplings(ref SbrHfReport report)
+    {
+        for (int k = 0; k < couplingPaths.Length; k++)
+        {
+            CouplingPath? path = couplingPaths[k];
+            if (path is null || path.TargetCount == 0) continue;
+            RunCoupling(k, path, silence, ref report);
+            for (int t = 0; t < path.TargetCount; t++) Mix(path, path.Targets[t].Channel, path.Targets[t].Factor);
         }
     }
 
@@ -461,6 +514,11 @@ internal sealed class SbrProcessor
         public readonly QmfSynthesis64? Synthesis64;
         public readonly QmfSynthesis32? Synthesis32;
         public readonly float[] Output;
+
+        // The targets of the last block (core channel, gain), for a concealed frame; at most 8 targets of 2 channels each.
+        public readonly (int Channel, float Factor)[] Targets = new (int, float)[16];
+        public int TargetCount;
+        public bool Used;
 
         public CouplingPath(int frameLength, bool downsampled)
         {

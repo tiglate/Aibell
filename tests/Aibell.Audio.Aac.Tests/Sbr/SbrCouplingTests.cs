@@ -167,6 +167,64 @@ public sealed class SbrCouplingTests
         }
     }
 
+    // A concealed (lost) frame drains the coupling channel's own QMF banks into its target like the target's own, so the stream around it is
+    // still the SCE stream plus the CCE played as an SCE, each with the same frame concealed.
+    [Test]
+    public void IndependentCce_AcrossAConcealedFrame_DrainsLikeAChannel()
+    {
+        SbrFrequencyTables tables = SbrStreamWriter.Tables(GridRate, Header);
+        SbrInjector.Element sceFill = Fill(tables, 44, 6);
+        SbrInjector.Element cceFill = Fill(tables, 30, 12);
+        const int lost = 4;
+
+        (float[][] mixed, _) = Decode(1, frame =>
+        {
+            SyntheticStream block = new();
+            block.SingleChannel(0, 150, 30, SyntheticStream.Spectrum(10 + frame));
+            Put(block, sceFill);
+            block.Coupling(0, independent: true, [new(false, 0)], domain: 0, signedGains: false, scale: 0, globalGain: 146, maxSfb: 24,
+                coefficients: SyntheticStream.Spectrum(40 + frame, 24), gains: []);
+            Put(block, cceFill);
+            return block;
+        }, lost);
+        (float[][] sce, _) = Decode(1, frame => Single(10 + frame, 150, 30, 40, sceFill), lost);
+        (float[][] cce, _) = Decode(1, frame => Single(40 + frame, 146, 24, 24, cceFill), lost);
+
+        float[] concealedFrame = cce[0].AsSpan(lost * 2048, 2048).ToArray();
+        Assert.That(concealedFrame.Max(Math.Abs), Is.GreaterThan(1e-4f), "the QMF tail plays in the lost frame");
+        Assert.That(MaxDifference(mixed[0], Sum(sce[0], cce[0], 1f)), Is.LessThan(1e-5f));
+    }
+
+    // AAC LTP predicts from the core output, which includes an independent CCE mixed in at the core rate. Mixed in after SBR instead, the CCE
+    // must still be in the history, as when SBR is not decoded.
+    [Test]
+    public void IndependentCce_IsInTheLtpHistory_WithSbr()
+    {
+        SbrFrequencyTables tables = SbrStreamWriter.Tables(GridRate, Header);
+        SbrInjector.Element sceFill = Fill(tables, 44, 6);
+        SbrInjector.Element cceFill = Fill(tables, 30, 12);
+        SyntheticStream.Ltp ltp = new(Lag: 700, Coefficient: 5, Used: band => band < 20);
+        AacDecoder decoded = new() { SbrHandling = SbrHandling.Decode };
+        AacDecoder core = new() { SbrHandling = SbrHandling.CoreOnly };
+        for (int frame = 0; frame < Frames; frame++)
+        {
+            SyntheticStream block = new();
+            block.Add(0, 3); block.Add(0, 4);
+            block.IndividualChannelStream(150, 30, SyntheticStream.Spectrum(10 + frame), ltp: frame > 1 ? ltp : null, ltpStream: true);
+            Put(block, sceFill);
+            block.Coupling(0, independent: true, [new(false, 0)], domain: 0, signedGains: false, scale: 0, globalGain: 146, maxSfb: 24,
+                coefficients: SyntheticStream.Spectrum(40 + frame, 24), gains: []);
+            Put(block, cceFill);
+            block.End();
+            byte[] payload = block.ToBytes();
+            decoded.Decode(4, SyntheticStream.SamplingIndex, 1, payload);
+            core.Decode(4, SyntheticStream.SamplingIndex, 1, payload);
+            Assert.That(decoded.OutputFrameLength, Is.EqualTo(2048), "SBR runs");
+            Assert.That(decoded.LongTermHistory(0).ToArray(), Is.EqualTo(core.LongTermHistory(0).ToArray()), $"frame {frame}");
+        }
+        Assert.That(decoded.Statistics.SbrCceElements, Is.EqualTo(Frames));
+    }
+
     private static SbrInjector.Element Fill(SbrFrequencyTables tables, int envelope, int noise) =>
         SbrStreamWriter.Fill(Header, SbrStreamWriter.Data(tables, Header.AmpRes, SbrStreamWriter.Flat(tables, envelope, noise)));
 
@@ -184,7 +242,7 @@ public sealed class SbrCouplingTests
     }
 
     // Raw blocks at 44,100 Hz with the given channel configuration; SBR activates implicitly on the first fill.
-    private static (float[][] Channels, AacStatistics Statistics) Decode(int channelConfiguration, Func<int, SyntheticStream> build)
+    private static (float[][] Channels, AacStatistics Statistics) Decode(int channelConfiguration, Func<int, SyntheticStream> build, int concealed = -1)
     {
         AacDecoder decoder = new();
         List<float>[]? channels = null;
@@ -192,7 +250,8 @@ public sealed class SbrCouplingTests
         {
             SyntheticStream block = build(frame);
             block.End();
-            decoder.Decode(2, SyntheticStream.SamplingIndex, channelConfiguration, block.ToBytes());
+            if (frame == concealed) decoder.Conceal(channelConfiguration);
+            else decoder.Decode(2, SyntheticStream.SamplingIndex, channelConfiguration, block.ToBytes());
             channels ??= [.. Enumerable.Range(0, decoder.OutputChannels).Select(_ => new List<float>())];
             Assert.That(decoder.OutputFrameLength, Is.EqualTo(2048), "SBR runs");
             for (int c = 0; c < channels.Length; c++) channels[c].AddRange(decoder.GetChannel(c).ToArray());

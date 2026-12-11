@@ -10,6 +10,19 @@ namespace Aibell.Audio.Wav.Tests;
 /// </summary>
 public class WavGsmTests
 {
+    private TimeSpan scanWait;
+
+    // A loaded machine must not make a seek miss the background scan of the seek points.
+    [OneTimeSetUp]
+    public void WaitForScans()
+    {
+        scanWait = Gsm610SeekPoints.ScanWait;
+        Gsm610SeekPoints.ScanWait = TimeSpan.FromSeconds(60);
+    }
+
+    [OneTimeTearDown]
+    public void RestoreScanWait() => Gsm610SeekPoints.ScanWait = scanWait;
+
     private static string FixturePath(string name) => Path.Combine(TestContext.CurrentContext.TestDirectory, "fixtures", "gsm", name);
 
     private static short[] Reference(string file)
@@ -88,11 +101,12 @@ public class WavGsmTests
     }
 
     [Test]
-    public void Seek_InALongFile_IsExactOncePlayed()
+    public void Seek_InALongFile_IsExact()
     {
         // Four minutes of a pure tone: sine_8k.gsm's first second, then its steady last two seconds over and over, repacked two frames to a
-        // 65-byte block. The encoder carries the tone in the long-term predictor, so a cold pre-roll never plays it right; past three minutes from
-        // the start a seek has no saved state to decode on from, but once the file has played the states saved on the way make every seek exact.
+        // 65-byte block. The encoder carries the tone in the long-term predictor, so a cold pre-roll never plays it right. The background scan
+        // saves states ahead of playback, so even a first seek past three minutes is exact; a stream it cannot scan relies on the states saved
+        // while playing, which make every seek exact once the file has played.
         byte[] template = File.ReadAllBytes(FixturePath("loud_8k.wav"));
         int data = template.AsSpan().IndexOf("data"u8);
         byte[] sine = File.ReadAllBytes(FixturePath("sine_8k.gsm"));
@@ -107,9 +121,17 @@ public class WavGsmTests
         using WavDecoder whole = WavDecoder.Open(new MemoryStream(file));
         float[] reference = new float[whole.TotalFrames];
         Assert.That(whole.Read(reference, reference.Length), Is.EqualTo(reference.Length));
-        using WavDecoder decoder = WavDecoder.Open(new MemoryStream(file));
         float[] buffer = new float[8000];
         float[] window = new float[4000];
+        using (WavDecoder scanned = WavDecoder.Open(new MemoryStream(file)))
+        {
+            Assert.That(scanned.Seek(230 * 8000L), Is.True);
+            Assert.That(scanned.Read(window, 4000), Is.EqualTo(4000));
+            Assert.That(window, Is.EqualTo(reference.AsSpan(230 * 8000, 4000).ToArray()), "scanned in the background, the first seek is exact");
+        }
+
+        // A stream that is neither a file nor in memory is not scanned.
+        using WavDecoder decoder = WavDecoder.Open(new BufferedStream(new MemoryStream(file)));
         Assert.That(decoder.Seek(230 * 8000L), Is.True);
         decoder.Read(window, 4000);
         Assert.That(window, Is.Not.EqualTo(reference.AsSpan(230 * 8000, 4000).ToArray()), "a cold pre-roll");

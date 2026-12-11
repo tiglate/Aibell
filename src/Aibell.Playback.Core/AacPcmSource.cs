@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Aibell.Audio.Aac;
 
 namespace Aibell.Playback.Core;
@@ -128,15 +129,41 @@ internal sealed class AacPcmSource : IPcmSource
     }
 
     // An ADTS stream of channel configuration 0 may carry its PCE only some frames in: the decoder takes its layout from the start. A file fills the
-    // reader's buffer (a few dozen frames); a network stream is not waited for, only what its first read brought is searched.
+    // reader's buffer (a few dozen frames). A network stream is read on only while its first frame says configuration 0 and no PCE has come
+    // yet, up to the same buffer and NetworkLookAhead: a stream of a fixed configuration starts as soon as its first read is in.
     private void LookAhead()
     {
-        do
+        long started = Stopwatch.GetTimestamp();
+        while (true)
         {
             FeedMore();
+            if (inputEnded || adts.GetWriteBuffer().Length == 0) break;
+            if (stream.CanSeek) continue;
+            if (!StartsWithConfigurationZero(adts.Pending) || Stopwatch.GetElapsedTime(started) > NetworkLookAhead) break;
+            if (decoder.AdoptProgramAhead(adts.Pending)) return;
         }
-        while (stream.CanSeek && !inputEnded && adts.GetWriteBuffer().Length > 0);
         decoder.AdoptProgramAhead(adts.Pending);
+    }
+
+    /// <summary>How long opening a network ADTS stream of channel configuration 0 waits for a PCE to come.</summary>
+    internal static readonly TimeSpan NetworkLookAhead = TimeSpan.FromMilliseconds(500);
+
+    // Whether the first ADTS header in data (after any ID3 tags) is of channel configuration 0. No header yet counts as no: nothing to wait for.
+    private static bool StartsWithConfigurationZero(ReadOnlySpan<byte> data)
+    {
+        int at = 0;
+        while (at < data.Length)
+        {
+            int tag = Id3.TagLength(data[at..]);
+            if (tag > 0)
+            {
+                at += tag;
+                continue;
+            }
+            if (AdtsHeader.TryParse(data[at..], out AdtsHeader header)) return header.ChannelConfiguration == 0;
+            at++;
+        }
+        return false;
     }
 
     public int Read(Span<float> destination, int frames)

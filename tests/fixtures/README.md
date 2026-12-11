@@ -6,6 +6,9 @@ Fixtures in this directory are synthetic and safe to redistribute. Do not commit
 - `generated/variants/` holds tag and format variants (Unicode ID3v2.4, ID3v2.3 + ID3v1, lyrics, MP4 chapters, two FLAC pictures, repeated Vorbis fields, 8/24-bit and float WAV, 24-bit FLAC). Refresh with `generate-variants.sh`; `MetadataVariantTests` characterizes how each is read.
 - `rar/` holds RAR 3/4 and RAR 5 archives of small synthetic files (`rar/source`) and two `.rsn` sets of synthetic SPC files, made with the RAR command-line tool by
   `generate-rar.sh` (writing the 3/4 format needs RAR 6.x or older; set `RAR`). They test `Aibell.Archive.Rar` and the RSN track handling.
+  `r5_volumes*.partN.rar` are RAR 5 volume sets (RAR 7 writes no RAR 3/4 volumes; those tests cut single archives in two themselves, and
+  `songs4_volumes.rsn` with `songs4_volumes.r00` is `songs4.rsn` cut the same way by `generate-rar.sh`, which UnRAR extracts), and
+  `r4_encrypted`, `r5_encrypted` and `r5_encrypted_headers` check that encryption is refused.
 - `fixture.m3u` and `podcast.xml` exercise playlist and podcast parsing.
 - `corrupt.mp3` is intentionally invalid and must produce a per-item import error.
 - `artwork/` contains original geometric PNG covers. Regenerate them with
@@ -102,7 +105,7 @@ match these sample for sample. No written description of the 65-byte packing was
 `busy_8k.gsm` (raw), `tone_8k.aifc` (AIFF-C `GSM `, wrapped by the script since FFmpeg cannot write it) and `tone_8k.mov` (QuickTime `agsm`)
 hold the same encodes in the plain 33-byte packing, so they decode to the references of their WAVE twins; the script checks that FFmpeg decodes
 them so too. `sine_8k.gsm` is a pure 440 Hz tone, which a seek that starts from a cold decoder never plays right (about 30 dB off at any
-pre-roll); the seek tests repeat its steady frames into four-minute files and check that seeks after playing are exact. `busy_8k` (ten seconds of loud, limited music) is the seek regression file: the decoder needs 40 blocks of pre-roll before every seek
+pre-roll); the seek tests repeat its steady frames into four-minute files and check that seeks are exact: at once when the background scan can read the file, after playing otherwise. `busy_8k` (ten seconds of loud, limited music) is the seek regression file: the decoder needs 40 blocks of pre-roll before every seek
 target in it is sample-exact.
 
 ## WMA fixtures

@@ -39,15 +39,23 @@ public sealed class RarEntry
 
     internal bool IsEncrypted { get; set; }
 
+    /// <summary>True while the file's data goes on in a volume that has not been read (a missing volume).</summary>
     internal bool IsSplit { get; set; }
+
+    /// <summary>The bytes <see cref="DataOffset"/> points into: the file's volume, or the parts of a split file joined.</summary>
+    internal byte[] Data { get; set; } = [];
+
+    // The parts of a file split over volumes, while its later parts are read.
+    internal List<byte[]>? Parts { get; set; }
 
     internal long DictionarySize { get; set; }
 }
 
 /// <summary>
 /// Reads RAR archives (the 1.5-4.x format and RAR 5.0) in memory: stored files and files compressed with the RAR 3.x/4.x and 5.0 algorithms,
-/// including solid archives. An instance is not thread-safe (it keeps the decoder state of the solid chain). Encrypted entries, multi-volume sets and the old RAR 1.x/2.x compression are refused with
-/// <see cref="NotSupportedException"/>; damaged data raises <see cref="InvalidDataException"/>.
+/// including solid archives and multi-volume sets (a file split over volumes is joined back; see <see cref="VolumeName"/>). An instance is not
+/// thread-safe (it keeps the decoder state of the solid chain). Encrypted entries and headers and the old RAR 1.x/2.x compression are refused with
+/// <see cref="NotSupportedException"/>: no approved source describes RAR encryption. Damaged data raises <see cref="InvalidDataException"/>.
 /// </summary>
 public sealed class RarArchive
 {
@@ -60,9 +68,13 @@ public sealed class RarArchive
     private static readonly byte[] Signature5 = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00];
     private const int MaxSfxScan = 1 << 20;
     private const int MaxWindow = 1 << 28;
+    private const int MaxVolumes = 10000;
 
-    private readonly byte[] data;
+    // The volume whose headers are being read; entries keep their own (RarEntry.Data).
+    private byte[] data;
     private readonly List<RarEntry> entries = [];
+    private RarEntry? pending;
+    private int volume;
     private Rar3Decoder? decoder3;
     private Rar5Decoder? decoder5;
     private int decoderNext = -1;
@@ -75,35 +87,97 @@ public sealed class RarArchive
     /// <summary>True when the stream starts a RAR archive (after an optional self-extractor stub).</summary>
     public static bool Sniff(ReadOnlySpan<byte> head) => head.StartsWith(Signature4) || head.StartsWith(Signature5);
 
-    public static RarArchive Open(Stream stream)
+    /// <summary>
+    /// Reads an archive. The later volumes of a set are opened next to a local file (a <see cref="FileStream"/>) by <see cref="VolumeName"/>;
+    /// from another stream only the first volume is read.
+    /// </summary>
+    public static RarArchive Open(Stream stream) =>
+        Open(stream, stream is FileStream { Name: { } name } && Path.IsPathRooted(name) ? index => OpenVolumeFile(name, index) : null);
+
+    /// <summary>
+    /// Reads an archive whose later volumes <paramref name="openVolume"/> opens by index (1 for the second volume), returning null for a volume
+    /// that is not there: the files that go on in it are listed but cannot be extracted. The streams it returns are disposed here.
+    /// </summary>
+    public static RarArchive Open(Stream stream, Func<int, Stream?>? openVolume)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[64 * 1024];
-        int read;
-        while ((read = stream.Read(chunk)) > 0)
+        long total = 0;
+        var archive = new RarArchive(ReadAll(stream, ref total));
+        archive.ReadHeaders(index =>
         {
-            if (buffer.Length + read > MaxArchiveBytes) throw new InvalidDataException("The RAR archive is too large.");
-            buffer.Write(chunk, 0, read);
-        }
-        return Parse(buffer.ToArray());
+            using Stream? next = openVolume?.Invoke(index);
+            return next is null ? null : ReadAll(next, ref total);
+        });
+        return archive;
     }
 
     public static RarArchive Parse(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         var archive = new RarArchive(bytes);
-        archive.ReadHeaders();
+        archive.ReadHeaders(_ => null);
         return archive;
+    }
+
+    /// <summary>
+    /// The file name of volume <paramref name="index"/> (0 for the first) of the set that <paramref name="firstVolume"/> starts: the RAR 3.0 and
+    /// later naming, <c>name.part1.rar</c>, <c>name.part2.rar</c> (as many digits as the first has), or else the older one, <c>name.rar</c>,
+    /// <c>name.r00</c> to <c>name.r99</c>, then <c>name.s00</c> on. The extension needs not be <c>.rar</c> (RSN sets are <c>.rsn</c>).
+    /// </summary>
+    public static string VolumeName(string firstVolume, int index)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(firstVolume);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        if (index == 0) return firstVolume;
+        string extension = Path.GetExtension(firstVolume);
+        string stem = firstVolume[..^extension.Length];
+        int dot = stem.LastIndexOf('.');
+        if (dot >= 0 && dot > stem.LastIndexOfAny(['/', '\\']) && stem.Length - dot > 5 && stem.AsSpan(dot + 1, 4).Equals("part", StringComparison.OrdinalIgnoreCase)
+            && stem.AsSpan(dot + 5).IndexOfAnyExceptInRange('0', '9') < 0 && int.TryParse(stem.AsSpan(dot + 5), out int first))
+        {
+            int digits = stem.Length - dot - 5;
+            return stem[..(dot + 5)] + (first + index).ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture) + extension;
+        }
+        int number = index - 1;
+        bool upper = extension.Length > 1 && char.IsUpper(extension[1]);
+        char letter = (char)((upper ? 'R' : 'r') + number / 100);
+        return stem + "." + letter + (number % 100).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static FileStream? OpenVolumeFile(string first, int index)
+    {
+        string path = VolumeName(first, index);
+        return File.Exists(path) ? File.OpenRead(path) : null;
+    }
+
+    private static byte[] ReadAll(Stream stream, ref long total)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[64 * 1024];
+        int read;
+        while ((read = stream.Read(chunk)) > 0)
+        {
+            total += read;
+            if (total > MaxArchiveBytes) throw new InvalidDataException("The RAR archive is too large.");
+            buffer.Write(chunk, 0, read);
+        }
+        return buffer.ToArray();
     }
 
     // --- Headers --------------------------------------------------------------------------------------------------------------
 
-    private void ReadHeaders()
+    private void ReadHeaders(Func<int, byte[]?> nextVolume)
     {
-        int start = FindSignature(out bool rar5);
-        if (rar5) ReadRar5(start + Signature5.Length);
-        else ReadRar4(start + Signature4.Length);
+        bool firstRar5 = false;
+        for (volume = 0; ; volume++)
+        {
+            int start = FindSignature(out bool rar5);
+            if (volume == 0) firstRar5 = rar5;
+            else if (rar5 != firstRar5) throw new InvalidDataException("A volume of the RAR set has another format.");
+            bool more = rar5 ? ReadRar5(start + Signature5.Length) : ReadRar4(start + Signature4.Length);
+            if (!more || volume >= MaxVolumes || nextVolume(volume + 1) is not { } next) break;
+            data = next;
+        }
 
         long total = 0;
         foreach (RarEntry entry in entries)
@@ -141,9 +215,10 @@ public sealed class RarArchive
 
     private uint U32(int offset) => BitConverter.ToUInt32(data, offset);
 
-    private void ReadRar4(int position)
+    // Reads the headers of one volume; true when the archive goes on in another.
+    private bool ReadRar4(int position)
     {
-        bool sawMain = false;
+        bool sawMain = false, volumeSet = false;
         while (position + 7 <= data.Length)
         {
             int crc = U16(position);
@@ -165,20 +240,24 @@ public sealed class RarArchive
                 case 0x73:
                     if ((flags & 0x80) != 0) throw new NotSupportedException("RAR archives with encrypted headers are not supported.");
                     sawMain = true;
+                    volumeSet = (flags & 0x01) != 0;
                     break;
                 case 0x74:
                     if (!sawMain) throw new InvalidDataException("A RAR file header precedes the archive header.");
-                    ReadFileHeader4(position, flags, headerSize);
-                    break;
+                    position += headerSize + (int)Math.Min(ReadFileHeader4(position, flags, headerSize), int.MaxValue / 2);
+                    continue;
                 case 0x7B:
-                    return;
+                    // The end of the volume: flag 1 says another volume follows.
+                    return (flags & 0x01) != 0;
             }
-            if (type == 0x74) position += headerSize + (int)Math.Min(entries[^1].PackedSize, int.MaxValue / 2);
-            else position += headerSize + (int)Math.Min(addSize, int.MaxValue / 2);
+            position += headerSize + (int)Math.Min(addSize, int.MaxValue / 2);
         }
+        // An old volume without an end header goes on while its last file does.
+        return volumeSet && pending is not null;
     }
 
-    private void ReadFileHeader4(int position, int flags, int headerSize)
+    // Reads a file header; the size of the data after it.
+    private long ReadFileHeader4(int position, int flags, int headerSize)
     {
         int p = position + 7;
         if (headerSize < 32) throw new InvalidDataException("A RAR file header is too short.");
@@ -216,10 +295,57 @@ public sealed class RarArchive
             ContinuesSolid = (flags & 0x10) != 0,
             UnpackVersion = version,
             IsEncrypted = (flags & 0x04) != 0,
-            IsSplit = (flags & 0x03) != 0,
             DictionarySize = (flags & 0xE0) == 0xE0 ? 0 : 0x10000L << (flags >> 5 & 7)
         };
         if (packSize < 0 || unpSize < 0 || entry.DataOffset + packSize > data.Length) throw new InvalidDataException("A RAR file is truncated.");
+        AddPart(entry, (flags & 0x01) != 0, (flags & 0x02) != 0);
+        return packSize;
+    }
+
+    // Adds a file header to the entries: a whole file, the first part of a split file, or a later part, whose data is joined to the earlier
+    // parts. Every part's header repeats the file's sizes; the CRC of a part that is not the last covers that part's packed data only, so the
+    // file's CRC is the last part's.
+    private void AddPart(RarEntry entry, bool splitBefore, bool splitAfter)
+    {
+        byte[] part = splitBefore || splitAfter ? data.AsSpan(entry.DataOffset, (int)entry.PackedSize).ToArray() : [];
+        if (splitBefore)
+        {
+            if (pending is null)
+            {
+                if (volume == 0) throw new InvalidDataException("This is not the first volume of the RAR set.");
+                throw new InvalidDataException($"The RAR volumes are out of order: '{entry.Name}' goes on from a volume before.");
+            }
+            if (!pending.Name.Equals(entry.Name, StringComparison.Ordinal))
+                throw new InvalidDataException($"The RAR volumes are out of order: '{pending.Name}' goes on with '{entry.Name}'.");
+            pending.Parts!.Add(part);
+            if (splitAfter) return;
+            pending.Crc32 = entry.Crc32;
+            pending.IsEncrypted |= entry.IsEncrypted;
+            byte[] joined = new byte[pending.Parts.Sum(p => (long)p.Length) is var length and <= int.MaxValue ? (int)length
+                : throw new NotSupportedException("The RAR file is too large to unpack in memory.")];
+            int offset = 0;
+            foreach (byte[] piece in pending.Parts)
+            {
+                piece.CopyTo(joined, offset);
+                offset += piece.Length;
+            }
+            pending.Data = joined;
+            pending.DataOffset = 0;
+            pending.PackedSize = joined.Length;
+            pending.Parts = null;
+            pending.IsSplit = false;
+            pending = null;
+            return;
+        }
+        if (pending is not null) throw new InvalidDataException($"The RAR volumes are out of order: '{pending.Name}' does not go on.");
+        entry.Data = data;
+        if (splitAfter)
+        {
+            entry.Parts = [part];
+            entry.IsSplit = true;
+            entry.Crc32 = null;
+            pending = entry;
+        }
         entries.Add(entry);
     }
 
@@ -328,7 +454,8 @@ public sealed class RarArchive
         throw new InvalidDataException("A RAR number is too long.");
     }
 
-    private void ReadRar5(int position)
+    // Reads the headers of one volume; true when the archive goes on in another.
+    private bool ReadRar5(int position)
     {
         while (position + 7 <= data.Length)
         {
@@ -351,7 +478,8 @@ public sealed class RarArchive
                 case 4:
                     throw new NotSupportedException("RAR archives with encrypted headers are not supported.");
                 case 5:
-                    return;
+                    // The end of the volume: flag 1 says another volume follows.
+                    return (ReadVint(ref p, end) & 0x01) != 0;
                 case 2:
                     ReadFileHeader5(p, end - extraSize, flags, dataSize, end);
                     break;
@@ -360,6 +488,7 @@ public sealed class RarArchive
             if (next > data.Length) throw new InvalidDataException("A RAR file is truncated.");
             position = (int)next;
         }
+        return false;
     }
 
     private void ReadFileHeader5(int p, int end, int headerFlags, long dataSize, int dataStart)
@@ -405,12 +534,27 @@ public sealed class RarArchive
             ContinuesSolid = (info & 0x40) != 0,
             IsRar5 = true,
             UnpackVersion = version,
-            IsSplit = (headerFlags & 0x18) != 0,
             DictionarySize = directory ? 0 : 0x20000L << dictionaryShift
         };
         if ((fileFlags & 0x08) != 0) throw new NotSupportedException("RAR files of unknown size are not supported.");
         if (dataSize < 0 || (long)dataStart + dataSize > data.Length) throw new InvalidDataException("A RAR file is truncated.");
-        entries.Add(entry);
+        entry.IsEncrypted = HasRecord5(end, dataStart, 0x01);
+        AddPart(entry, (headerFlags & 0x08) != 0, (headerFlags & 0x10) != 0);
+    }
+
+    // Whether the extra area of a RAR 5 header (from extraStart to end) holds a record of the type (1: the file is encrypted).
+    private bool HasRecord5(int extraStart, int end, int wanted)
+    {
+        int p = extraStart;
+        while (p < end)
+        {
+            int size = ReadVint(ref p, end);
+            int recordEnd = p + size;
+            if (size < 1 || recordEnd > end) return false;
+            if (ReadVint(ref p, recordEnd) == wanted) return true;
+            p = recordEnd;
+        }
+        return false;
     }
 
     // --- Extraction -----------------------------------------------------------------------------------------------------------
@@ -422,14 +566,14 @@ public sealed class RarArchive
         if (entry.Index >= entries.Count || !ReferenceEquals(entries[entry.Index], entry)) throw new ArgumentException("The entry belongs to another archive.", nameof(entry));
         if (entry.IsDirectory) return [];
         if (entry.IsEncrypted) throw new NotSupportedException("Encrypted RAR entries are not supported.");
-        if (entry.IsSplit) throw new NotSupportedException("RAR files split over several volumes are not supported.");
+        if (entry.IsSplit) throw new InvalidDataException($"The rest of '{entry.Name}' is in a volume of the RAR set that is missing.");
         if (entry.Size > MaxEntryBytes) throw new NotSupportedException("The RAR file is too large to unpack in memory.");
 
         byte[] result;
         if (entry.IsStored)
         {
             if (entry.PackedSize != entry.Size) throw new InvalidDataException("A stored RAR file has two different sizes.");
-            result = data.AsSpan(entry.DataOffset, (int)entry.Size).ToArray();
+            result = entry.Data.AsSpan(entry.DataOffset, (int)entry.Size).ToArray();
         }
         else result = Unpack(entry);
 
@@ -499,12 +643,12 @@ public sealed class RarArchive
         if (entry.IsRar5)
         {
             decoder5 ??= new Rar5Decoder(windowSize);
-            result = decoder5.Unpack(data, entry.DataOffset, (int)entry.PackedSize, entry.Size, solid);
+            result = decoder5.Unpack(entry.Data, entry.DataOffset, (int)entry.PackedSize, entry.Size, solid);
         }
         else
         {
             decoder3 ??= new Rar3Decoder(Math.Min(windowSize, 1 << 22));
-            result = decoder3.Unpack(data, entry.DataOffset, (int)entry.PackedSize, entry.Size, solid);
+            result = decoder3.Unpack(entry.Data, entry.DataOffset, (int)entry.PackedSize, entry.Size, solid);
         }
         decoderNext = NextCompressed(entry.Index);
         return result;

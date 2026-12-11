@@ -12,9 +12,38 @@ namespace Aibell.Audio;
 /// <c>framesPerUnit</c> GSM frames. The table grows by doubling. It starts with room for more than five minutes, so short files never grow it
 /// while playing.
 /// </para>
+/// <para>
+/// A file whose frames lie back to back (<see cref="ScanLater"/>: a local file, which the scan reads through a handle of its own, or a stream in
+/// memory) is also decoded from the start on a background task once playing or seeking begins, which saves the states ahead of playback. A seek
+/// past every saved state waits up to <see cref="ScanWait"/> for the scan to reach it before it falls back to the cold pre-roll.
+/// </para>
 /// </summary>
-public sealed class Gsm610SeekPoints
+public sealed class Gsm610SeekPoints : IDisposable
 {
+    /// <summary>
+    /// Decodes one unit of the container on <paramref name="decoder"/> as playback does (parameters and pcm are scratch); false for a damaged
+    /// unit, which ends the scan (seeks past it fall back to the states saved while playing and the pre-roll).
+    /// </summary>
+    public delegate bool UnitDecoder(Gsm610Decoder decoder, ReadOnlySpan<byte> unit, Span<short> parameters, Span<short> pcm);
+
+    /// <summary>
+    /// How long a seek waits for the background scan: about 18,000 frames (6 minutes of audio) at some 16 µs a frame. Tests raise it, so that
+    /// a busy machine cannot make a seek miss the scan.
+    /// </summary>
+    public static TimeSpan ScanWait { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    // A stream in memory is copied for the scan up to this size (5.6 hours of GSM); a file is read through its own handle at any size.
+    private const long MaxCopiedBytes = 32 << 20;
+
+    private readonly object gate = new();
+    private Func<Stream>? scanSource;
+    private long scanUnits;
+    private int scanUnitBytes;
+    private UnitDecoder? scanDecode;
+    private Task? scan;
+    private CancellationTokenSource? scanCancel;
+    private long scanReached = -1;
+    private bool scanRunning;
     /// <summary>GSM frames between saved states: 5 s, about 280 bytes each.</summary>
     public const int IntervalFrames = 250;
 
@@ -43,20 +72,148 @@ public sealed class Gsm610SeekPoints
     }
 
     /// <summary>States saved so far (tests).</summary>
-    public int Saved => saved.Count(taken => taken);
+    public int Saved
+    {
+        get
+        {
+            lock (gate) return saved.Count(taken => taken);
+        }
+    }
+
+    /// <summary>The background scan, once started (tests); null before.</summary>
+    public Task? Scan => scan;
+
+    /// <summary>
+    /// Arranges the background scan of a file whose <paramref name="dataLength"/> bytes from <paramref name="dataStart"/> are the container's
+    /// units back to back, <paramref name="unitBytes"/> each (a trailing partial unit is left out). Only a local file (a <see cref="FileStream"/>)
+    /// or a <see cref="MemoryStream"/> qualifies; the scan starts with the first decode or seek, so opening a file for its tags costs nothing.
+    /// </summary>
+    public void ScanLater(Stream stream, long dataStart, long dataLength, int unitBytes, UnitDecoder decode)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(decode);
+        if (!stream.CanSeek) return;
+        long length = Math.Min(dataLength < 0 ? long.MaxValue : dataLength, stream.Length - dataStart);
+        long units = length / unitBytes;
+        if (units <= interval) return;
+        if (stream is FileStream { Name: { } name } && File.Exists(name))
+        {
+            scanSource = () =>
+            {
+                FileStream file = new(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+                file.Seek(dataStart, SeekOrigin.Begin);
+                return file;
+            };
+        }
+        else if (stream is MemoryStream && units * unitBytes <= MaxCopiedBytes)
+        {
+            byte[] copy = new byte[units * unitBytes];
+            long position = stream.Position;
+            stream.Seek(dataStart, SeekOrigin.Begin);
+            stream.ReadExactly(copy);
+            stream.Seek(position, SeekOrigin.Begin);
+            scanSource = () => new MemoryStream(copy, writable: false);
+        }
+        else return;
+        scanUnits = units;
+        scanUnitBytes = unitBytes;
+        scanDecode = decode;
+    }
 
     /// <summary>Call before decoding unit <paramref name="unit"/>: saves the decoder's state there when it is due and the decoding is exact.</summary>
     public void Before(long unit)
     {
+        if (scan is null && scanSource is not null) StartScan();
         if (unit != expected) exact = false;
         expected = unit + 1;
         if (!exact || unit % interval != 0) return;
         long slot = unit / interval;
         if (slot > int.MaxValue / Gsm610Decoder.StateLength / 2) return;
-        if (slot >= saved.Length) Grow((int)slot + 1);
-        if (saved[slot]) return;
-        decoder.SaveState(states.AsSpan((int)slot * Gsm610Decoder.StateLength, Gsm610Decoder.StateLength));
-        saved[slot] = true;
+        lock (gate)
+        {
+            if (slot >= saved.Length) Grow((int)slot + 1);
+            if (saved[slot]) return;
+            decoder.SaveState(states.AsSpan((int)slot * Gsm610Decoder.StateLength, Gsm610Decoder.StateLength));
+            saved[slot] = true;
+        }
+    }
+
+    /// <summary>Stops the background scan.</summary>
+    public void Dispose()
+    {
+        scanCancel?.Cancel();
+        scanSource = null;
+    }
+
+    private void StartScan()
+    {
+        scanCancel = new CancellationTokenSource();
+        CancellationToken token = scanCancel.Token;
+        Func<Stream> source = scanSource!;
+        scanRunning = true;
+        scan = Task.Run(() =>
+        {
+            try
+            {
+                RunScan(source, token);
+            }
+            finally
+            {
+                lock (gate)
+                {
+                    scanRunning = false;
+                    Monitor.PulseAll(gate);
+                }
+            }
+        });
+    }
+
+    // Decodes the units from the start on a decoder of its own and saves its state where playback would (a damaged file simply ends the scan).
+    private void RunScan(Func<Stream> source, CancellationToken token)
+    {
+        try
+        {
+            using Stream input = source();
+            Gsm610Decoder own = new();
+            short[] state = new short[Gsm610Decoder.StateLength];
+            short[] parameters = new short[Gsm610Decoder.Parameters];
+            short[] pcm = new short[Gsm610Decoder.FrameSamples * 2];
+            int batch = Math.Max(1, (64 << 10) / scanUnitBytes);
+            byte[] buffer = new byte[batch * scanUnitBytes];
+            for (long unit = 0; unit < scanUnits && !token.IsCancellationRequested;)
+            {
+                int count = (int)Math.Min(batch, scanUnits - unit);
+                input.ReadExactly(buffer, 0, count * scanUnitBytes);
+                for (int i = 0; i < count; i++, unit++)
+                {
+                    if (unit % interval == 0) Store(unit / interval, own, state);
+                    if (!scanDecode!(own, buffer.AsSpan(i * scanUnitBytes, scanUnitBytes), parameters, pcm)) return;
+                }
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private void Store(long slot, Gsm610Decoder own, short[] state)
+    {
+        if (slot > int.MaxValue / Gsm610Decoder.StateLength / 2) return;
+        own.SaveState(state);
+        lock (gate)
+        {
+            if (slot >= saved.Length) Grow((int)slot + 1);
+            if (!saved[slot])
+            {
+                state.CopyTo(states.AsSpan((int)slot * Gsm610Decoder.StateLength, Gsm610Decoder.StateLength));
+                saved[slot] = true;
+            }
+            scanReached = slot;
+            Monitor.PulseAll(gate);
+        }
     }
 
     /// <summary>
@@ -66,20 +223,44 @@ public sealed class Gsm610SeekPoints
     /// </summary>
     public long Resume(long target)
     {
-        long slot = Math.Min(Math.Max(0, target) / interval, saved.Length - 1);
-        while (slot > 0 && !saved[slot]) slot--;
-        long from = slot * interval;
-        if ((target - from) * framesPerUnit > CatchUpFrames)
+        if (scan is null && scanSource is not null) StartScan();
+        target = Math.Max(0, target);
+        lock (gate)
         {
-            exact = false;
-            expected = -1;
-            return -1;
+            // The earliest slot a seek can decode on from within CatchUpFrames; a running scan is given ScanWait to get there.
+            long needed = Math.Max(0, (target * framesPerUnit - CatchUpFrames + interval * framesPerUnit - 1) / (interval * framesPerUnit));
+            long deadline = Environment.TickCount64 + (long)ScanWait.TotalMilliseconds;
+            while (needed > 0 && scanRunning && scanReached < needed && !HasSlot(needed, target / interval))
+            {
+                long left = deadline - Environment.TickCount64;
+                if (left <= 0) break;
+                Monitor.Wait(gate, (int)left);
+            }
+            long slot = Math.Min(target / interval, saved.Length - 1);
+            while (slot > 0 && !saved[slot]) slot--;
+            long from = slot * interval;
+            if ((target - from) * framesPerUnit > CatchUpFrames)
+            {
+                exact = false;
+                expected = -1;
+                return -1;
+            }
+            if (slot > 0) decoder.RestoreState(states.AsSpan((int)slot * Gsm610Decoder.StateLength, Gsm610Decoder.StateLength));
+            else decoder.Reset();
+            exact = true;
+            expected = from;
+            return from;
         }
-        if (slot > 0) decoder.RestoreState(states.AsSpan((int)slot * Gsm610Decoder.StateLength, Gsm610Decoder.StateLength));
-        else decoder.Reset();
-        exact = true;
-        expected = from;
-        return from;
+    }
+
+    // Whether some state between slots from and to (inclusive) is saved already.
+    private bool HasSlot(long from, long to)
+    {
+        for (long slot = Math.Min(to, saved.Length - 1); slot >= from; slot--)
+        {
+            if (saved[slot]) return true;
+        }
+        return false;
     }
 
     private void Grow(int slots)

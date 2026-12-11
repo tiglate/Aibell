@@ -7,7 +7,7 @@ namespace Aibell.Audio;
 /// and QuickTime 'agsm' samples. 8 kHz mono. A packet that is not whole GSM frames (a missing signature) is damaged, and plays as silence. Seeks are
 /// exact (<see cref="Gsm610SeekPoints"/>).
 /// </summary>
-public sealed class Gsm610PacketCodec : IResumablePacketCodec
+public sealed class Gsm610PacketCodec : IResumablePacketCodec, IDisposable
 {
     /// <summary>
     /// Frames to decode before a seek target: 128 GSM frames (2.56 s), after which the decoder's state has caught up with the encoder's on the signals
@@ -31,6 +31,27 @@ public sealed class Gsm610PacketCodec : IResumablePacketCodec
 
     /// <summary>States saved for seeking (tests).</summary>
     public int SavedStates => points.Saved;
+
+    /// <summary>The background scan of the seek points (tests), once started.</summary>
+    public Task? Scan => points.Scan;
+
+    /// <summary>Lets <see cref="Gsm610SeekPoints"/> scan packets of <paramref name="packetBytes"/> lying back to back from <paramref name="dataStart"/>.</summary>
+    public void ScanLater(Stream stream, long dataStart, long dataLength, int packetBytes) =>
+        points.ScanLater(stream, dataStart, dataLength, packetBytes, static (decoder, unit, parameters, pcm) => DecodeFrames(decoder, unit, parameters, pcm) >= 0);
+
+    public void Dispose() => points.Dispose();
+
+    // The plain frames of a packet in order, up to the first without the signature (the packet is then damaged); the frames decoded.
+    private static int DecodeFrames(Gsm610Decoder decoder, ReadOnlySpan<byte> packet, Span<short> parameters, Span<short> pcm)
+    {
+        int frames = packet.Length / Gsm610Frames.StandardBytes;
+        for (int f = 0; f < frames; f++)
+        {
+            if (!Gsm610Frames.UnpackStandard(packet.Slice(f * Gsm610Frames.StandardBytes, Gsm610Frames.StandardBytes), parameters)) return -1;
+            decoder.Decode(parameters, pcm[..Gsm610Decoder.FrameSamples]);
+        }
+        return frames;
+    }
 
     public int SampleRate => 8000;
 
@@ -67,7 +88,7 @@ public sealed class Gsm610PacketCodec : IResumablePacketCodec
 /// GSM 06.10 frames in the plain 33-byte packing as the blocks of an AIFF-C file ('GSM '): one frame (160 samples) per block. A block without the
 /// signature plays as silence. Seeks are exact (<see cref="Gsm610SeekPoints"/>).
 /// </summary>
-public sealed class Gsm610BlockCodec : BlockCodec
+public sealed class Gsm610BlockCodec : BlockCodec, IDisposable
 {
     private readonly Gsm610Decoder decoder = new();
     private readonly short[] parameters = new short[Gsm610Decoder.Parameters];
@@ -89,6 +110,20 @@ public sealed class Gsm610BlockCodec : BlockCodec
     protected override long StartBlock(long targetBlock) => points.Resume(targetBlock) is long from and >= 0 ? from : targetBlock - PreRollBlocks;
 
     protected override void BeforeBlock(long block) => points.Before(block);
+
+    /// <summary>The background scan of the seek points (tests), once started.</summary>
+    public Task? Scan => points.Scan;
+
+    /// <summary>Lets <see cref="Gsm610SeekPoints"/> scan the blocks of the data at <paramref name="dataStart"/>.</summary>
+    public void ScanLater(Stream stream, long dataStart, long dataLength) =>
+        points.ScanLater(stream, dataStart, dataLength, Gsm610Frames.StandardBytes, static (decoder, unit, parameters, pcm) =>
+        {
+            if (!Gsm610Frames.UnpackStandard(unit, parameters)) return false;
+            decoder.Decode(parameters, pcm[..Gsm610Decoder.FrameSamples]);
+            return true;
+        });
+
+    public void Dispose() => points.Dispose();
 
     protected override int Decode(ReadOnlySpan<byte> block, Span<short> output)
     {
@@ -134,7 +169,9 @@ public static class GsmDecoders
             sizes[i] = count * Gsm610Frames.StandardBytes;
             starts[i + 1] = starts[i] + count * Gsm610Decoder.FrameSamples;
         }
-        return new PacketTrackDecoder(stream, new Gsm610PacketCodec(RawPacketFrames * Gsm610Frames.StandardBytes, RawPacketFrames * Gsm610Frames.StandardBytes), offsets, sizes, starts, 0, starts[^1]);
+        Gsm610PacketCodec codec = new(RawPacketFrames * Gsm610Frames.StandardBytes, RawPacketFrames * Gsm610Frames.StandardBytes);
+        codec.ScanLater(stream, start, frames * Gsm610Frames.StandardBytes, RawPacketFrames * Gsm610Frames.StandardBytes);
+        return new PacketTrackDecoder(stream, codec, offsets, sizes, starts, 0, starts[^1]);
     }
 
     /// <summary>

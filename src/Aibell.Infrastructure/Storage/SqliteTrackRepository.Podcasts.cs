@@ -78,10 +78,10 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
             SqliteParameter episode = command.Parameters.Add("$episode", SqliteType.Text);
             if (episodeIds is null) changed = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             else foreach (string id in episodeIds)
-                {
-                    episode.Value = id;
-                    changed += await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                }
+            {
+                episode.Value = id;
+                changed += await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return changed;

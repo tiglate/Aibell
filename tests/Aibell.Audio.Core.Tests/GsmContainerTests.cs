@@ -157,6 +157,56 @@ public class GsmContainerTests
             Assert.That(Window(cold, frame, 4000), Is.EqualTo(reference.AsSpan((int)frame, 4000).ToArray()), $"frame {frame}");
     }
 
+    // tone_8k.mov (one 33-byte frame per sample, all in one chunk) with LongTone's frames as its media data and no edit list.
+    private static byte[] LongToneMov()
+    {
+        byte[] mov = File.ReadAllBytes(FixturePath("tone_8k.mov"));
+        byte[] tone = LongTone();
+        int mdat = mov.AsSpan().IndexOf("mdat"u8) - 4;
+        int oldSize = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(mov.AsSpan(mdat));
+        byte[] moov = mov[(mdat + oldSize)..];
+        uint samples = (uint)(tone.Length / 33);
+        void Set(string box, int offset, uint value) =>
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(moov.AsSpan(moov.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(box)) + 4 + offset), value);
+        Set("stts", 8, samples);
+        Set("stsc", 12, samples);
+        Set("stsz", 8, samples);
+        "free"u8.CopyTo(moov.AsSpan(moov.AsSpan().IndexOf("edts"u8)));
+        byte[] header = mov[..(mdat + 8)];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(mdat), (uint)(8 + tone.Length));
+        return [.. header, .. tone, .. moov];
+    }
+
+    [Test]
+    public void Mp4_SteadyTone_FirstSeekIsExact()
+    {
+        byte[] file = LongToneMov();
+        using IAudioDecoder whole = GsmDecoders.OpenMp4(new MemoryStream(file));
+        float[] reference = DecodeAll(whole);
+        const long Late = 230 * 8000L;
+        Assert.That(reference, Has.Length.EqualTo(LongTone().Length / 33 * 160));
+        float[] expected = reference.AsSpan((int)Late, 4000).ToArray();
+
+        // The track's samples are scanned in the background (from memory, or through a handle of its own on a file), so the first seek is exact.
+        using (IAudioDecoder scanned = GsmDecoders.OpenMp4(new MemoryStream(file)))
+            Assert.That(Window(scanned, Late, 4000), Is.EqualTo(expected), "scanned in memory");
+        string path = Path.Combine(Path.GetTempPath(), $"aibell-gsm-{Guid.NewGuid():N}.mov");
+        File.WriteAllBytes(path, file);
+        try
+        {
+            using IAudioDecoder local = GsmDecoders.OpenMp4(File.OpenRead(path));
+            Assert.That(Window(local, Late, 4000), Is.EqualTo(expected), "scanned through its own file handle");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        // Another stream is not scanned, and the cold pre-roll is off.
+        using IAudioDecoder cold = GsmDecoders.OpenMp4(new BufferedStream(new MemoryStream(file)));
+        Assert.That(Window(cold, Late, 4000), Is.Not.EqualTo(expected), "a cold pre-roll");
+    }
+
     [Test]
     public void Raw_DamagedFrame_PlaysItsPacketAsSilence()
     {

@@ -39,6 +39,10 @@ public sealed class Gsm610PacketCodec : IResumablePacketCodec, IDisposable
     public void ScanLater(Stream stream, long dataStart, long dataLength, int packetBytes) =>
         points.ScanLater(stream, dataStart, dataLength, packetBytes, static (decoder, unit, parameters, pcm) => DecodeFrames(decoder, unit, parameters, pcm) >= 0);
 
+    /// <summary>Lets <see cref="Gsm610SeekPoints"/> scan the packets of a packet table (an MP4 track's samples).</summary>
+    public void ScanPacketsLater(Stream stream, long[] offsets, int[] sizes) =>
+        points.ScanPacketsLater(stream, offsets, sizes, static (decoder, unit, parameters, pcm) => DecodeFrames(decoder, unit, parameters, pcm) >= 0);
+
     public void Dispose() => points.Dispose();
 
     // The plain frames of a packet in order, up to the first without the signature (the packet is then damaged); the frames decoded.
@@ -198,6 +202,8 @@ public static class GsmDecoders
             if (media[0].SegmentDuration > 0) length = Math.Min(length - start, media[0].SegmentDuration * 8000 / track.MovieTimescale);
             else length -= start;
         }
-        return new PacketTrackDecoder(stream, new Gsm610PacketCodec(track.Sizes.Max(), track.Sizes[0]), track.Offsets, track.Sizes, starts, start, length);
+        Gsm610PacketCodec codec = new(track.Sizes.Max(), track.Sizes[0]);
+        codec.ScanPacketsLater(stream, track.Offsets, track.Sizes);
+        return new PacketTrackDecoder(stream, codec, track.Offsets, track.Sizes, starts, start, length);
     }
 }

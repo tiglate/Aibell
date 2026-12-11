@@ -44,6 +44,7 @@
     <None Include="../fixtures/adpcm/ima_stereo_22k.wav" Link="fixtures/adpcm/ima_stereo_22k.wav" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/adpcm/ms_stereo_22k.wav" Link="fixtures/adpcm/ms_stereo_22k.wav" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/gsm/tone_8k.wav" Link="fixtures/gsm/tone_8k.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/gsm/sine_8k.gsm" Link="fixtures/gsm/sine_8k.gsm" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/generated/variants/pcm-*.wav" Link="fixtures/generated/variants/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/xiph-containers/*" Link="fixtures/xiph-containers/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/artwork/*" Link="fixtures/artwork/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

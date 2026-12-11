@@ -13,9 +13,10 @@ namespace Aibell.Audio;
 /// while playing.
 /// </para>
 /// <para>
-/// A file whose frames lie back to back (<see cref="ScanLater"/>: a local file, which the scan reads through a handle of its own, or a stream in
-/// memory) is also decoded from the start on a background task once playing or seeking begins, which saves the states ahead of playback. A seek
-/// past every saved state waits up to <see cref="ScanWait"/> for the scan to reach it before it falls back to the cold pre-roll.
+/// A file whose units the scan can read apart from playback (<see cref="ScanLater"/> for units back to back, <see cref="ScanPacketsLater"/> for a
+/// packet table: a local file, which the scan reads through a handle of its own, an <see cref="IReopenable"/>, or a stream in memory) is
+/// also decoded from the start on a background task once playing or seeking begins, which saves the states ahead of playback. A seek past every
+/// saved state waits up to <see cref="ScanWait"/> for the scan to reach it before it falls back to the cold pre-roll.
 /// </para>
 /// </summary>
 public sealed class Gsm610SeekPoints : IDisposable
@@ -37,8 +38,14 @@ public sealed class Gsm610SeekPoints : IDisposable
 
     private readonly object gate = new();
     private Func<Stream>? scanSource;
+    // Where the scan source's first byte is in the stream (a copy of part of a stream in memory starts later).
+    private long scanOrigin;
     private long scanUnits;
+    // Units back to back from scanStart, scanUnitBytes each, or else the packet table.
+    private long scanStart;
     private int scanUnitBytes;
+    private long[]? scanOffsets;
+    private int[]? scanSizes;
     private UnitDecoder? scanDecode;
     private Task? scan;
     private CancellationTokenSource? scanCancel;
@@ -85,39 +92,61 @@ public sealed class Gsm610SeekPoints : IDisposable
 
     /// <summary>
     /// Arranges the background scan of a file whose <paramref name="dataLength"/> bytes from <paramref name="dataStart"/> are the container's
-    /// units back to back, <paramref name="unitBytes"/> each (a trailing partial unit is left out). Only a local file (a <see cref="FileStream"/>)
-    /// or a <see cref="MemoryStream"/> qualifies; the scan starts with the first decode or seek, so opening a file for its tags costs nothing.
+    /// units back to back, <paramref name="unitBytes"/> each (a trailing partial unit is left out). Only a stream the scan can read apart from
+    /// playback qualifies: a local file (a <see cref="FileStream"/>), an <see cref="IReopenable"/> or a <see cref="MemoryStream"/>. The scan
+    /// starts with the first decode or seek, so opening a file for its tags costs nothing.
     /// </summary>
     public void ScanLater(Stream stream, long dataStart, long dataLength, int unitBytes, UnitDecoder decode)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(decode);
+        ArgumentOutOfRangeException.ThrowIfLessThan(unitBytes, 1);
         if (!stream.CanSeek) return;
         long length = Math.Min(dataLength < 0 ? long.MaxValue : dataLength, stream.Length - dataStart);
         long units = length / unitBytes;
-        if (units <= interval) return;
-        if (stream is FileStream { Name: { } name } && File.Exists(name))
-        {
-            scanSource = () =>
-            {
-                FileStream file = new(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
-                file.Seek(dataStart, SeekOrigin.Begin);
-                return file;
-            };
-        }
-        else if (stream is MemoryStream && units * unitBytes <= MaxCopiedBytes)
-        {
-            byte[] copy = new byte[units * unitBytes];
-            long position = stream.Position;
-            stream.Seek(dataStart, SeekOrigin.Begin);
-            stream.ReadExactly(copy);
-            stream.Seek(position, SeekOrigin.Begin);
-            scanSource = () => new MemoryStream(copy, writable: false);
-        }
-        else return;
+        if (units <= interval || Reader(stream, dataStart, units * unitBytes, out scanOrigin) is not { } source) return;
+        scanSource = source;
         scanUnits = units;
+        scanStart = dataStart;
         scanUnitBytes = unitBytes;
         scanDecode = decode;
+    }
+
+    /// <summary>
+    /// As <see cref="ScanLater"/>, for units at the file offsets and of the sizes of a packet table (an MP4 track's samples), unit i being
+    /// packet i.
+    /// </summary>
+    public void ScanPacketsLater(Stream stream, long[] offsets, int[] sizes, UnitDecoder decode)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(offsets);
+        ArgumentNullException.ThrowIfNull(sizes);
+        ArgumentNullException.ThrowIfNull(decode);
+        if (!stream.CanSeek || offsets.Length != sizes.Length || offsets.Length <= interval) return;
+        long first = offsets.Min(), end = offsets.Zip(sizes, (offset, size) => offset + size).Max();
+        if (first < 0 || sizes.Any(size => size < 1) || Reader(stream, first, end - first, out scanOrigin) is not { } source) return;
+        scanSource = source;
+        scanUnits = offsets.Length;
+        scanOffsets = offsets;
+        scanSizes = sizes;
+        scanDecode = decode;
+    }
+
+    // Opens the stream's bytes apart from playback for the scan, and says where the reader's first byte is in the stream; null when it cannot.
+    private static Func<Stream>? Reader(Stream stream, long start, long length, out long origin)
+    {
+        origin = 0;
+        if (stream is FileStream { Name: { } name } && File.Exists(name))
+            return () => new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+        if (stream is IReopenable reopenable) return () => reopenable.Reopen() ?? throw new IOException("The stream cannot be read again.");
+        if (stream is not MemoryStream || length > MaxCopiedBytes) return null;
+        byte[] copy = new byte[length];
+        long position = stream.Position;
+        stream.Seek(start, SeekOrigin.Begin);
+        stream.ReadExactly(copy);
+        stream.Seek(position, SeekOrigin.Begin);
+        origin = start;
+        return () => new MemoryStream(copy, writable: false);
     }
 
     /// <summary>Call before decoding unit <paramref name="unit"/>: saves the decoder's state there when it is due and the decoding is exact.</summary>
@@ -178,23 +207,18 @@ public sealed class Gsm610SeekPoints : IDisposable
             short[] state = new short[Gsm610Decoder.StateLength];
             short[] parameters = new short[Gsm610Decoder.Parameters];
             short[] pcm = new short[Gsm610Decoder.FrameSamples * 2];
-            int batch = Math.Max(1, (64 << 10) / scanUnitBytes);
-            byte[] buffer = new byte[batch * scanUnitBytes];
-            for (long unit = 0; unit < scanUnits && !token.IsCancellationRequested;)
+            byte[] buffer = new byte[scanSizes?.Max() ?? scanUnitBytes];
+            for (long unit = 0; unit < scanUnits && !token.IsCancellationRequested; unit++)
             {
-                int count = (int)Math.Min(batch, scanUnits - unit);
-                input.ReadExactly(buffer, 0, count * scanUnitBytes);
-                for (int i = 0; i < count; i++, unit++)
-                {
-                    if (unit % interval == 0) Store(unit / interval, own, state);
-                    if (!scanDecode!(own, buffer.AsSpan(i * scanUnitBytes, scanUnitBytes), parameters, pcm)) return;
-                }
+                long at = (scanOffsets is null ? scanStart + unit * scanUnitBytes : scanOffsets[unit]) - scanOrigin;
+                int size = scanSizes is null ? scanUnitBytes : scanSizes[unit];
+                if (input.Position != at) input.Seek(at, SeekOrigin.Begin);
+                input.ReadExactly(buffer, 0, size);
+                if (unit % interval == 0) Store(unit / interval, own, state);
+                if (!scanDecode!(own, buffer.AsSpan(0, size), parameters, pcm)) return;
             }
         }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
         }
     }

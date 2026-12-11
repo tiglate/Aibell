@@ -5,7 +5,7 @@ namespace Aibell.Audio.Matroska;
 /// stream's "fLaC" and metadata blocks), then every frame with the bytes header stripping removed put back in front. A decoder written for the
 /// elementary stream (FLAC, MPEG audio) reads it unchanged. Disposing it disposes the file.
 /// </summary>
-internal sealed class MatroskaFrameStream : Stream
+internal sealed class MatroskaFrameStream : Stream, IReopenable
 {
     private readonly Stream file;
     private readonly byte[] head;
@@ -26,6 +26,22 @@ internal sealed class MatroskaFrameStream : Stream
         starts = new long[offsets.Length + 1];
         starts[0] = head.Length;
         for (int i = 0; i < sizes.Length; i++) starts[i + 1] = starts[i] + prefix.Length + sizes[i];
+    }
+
+    /// <summary>
+    /// Another view of the same frames for a background reader: over a new handle to a local file, or over a copy of a file in memory (up to
+    /// 32 MB); null otherwise.
+    /// </summary>
+    public Stream? Reopen()
+    {
+        Stream? copy = file switch
+        {
+            FileStream { Name: { } name } when File.Exists(name) =>
+                new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan),
+            MemoryStream memory when memory.Length <= 32 << 20 => new MemoryStream(memory.ToArray(), writable: false),
+            _ => null
+        };
+        return copy is null ? null : new MatroskaFrameStream(copy, head, prefix, offsets, sizes);
     }
 
     public override bool CanRead => true;

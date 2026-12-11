@@ -122,11 +122,56 @@ make r5_best    -ma5 -m5
 make r5_solid   -ma5 -m3 -s
 make r5_e8      -ma5 -m5 -mce+
 make r5_delta   -ma5 -m3 -mc2d+
+# Volume sets of 8 KB volumes (name.part1.rar on); the RAR 3/4 sets are cut from single archives by the tests themselves.
+make r5_volumes       -ma5 -m3 -v8k
+make r5_volumes_solid -ma5 -m3 -s -v8k
 
 make r4_encrypted -ma4 -m3 -ptest
+make r5_encrypted -ma5 -m3 -ptest
 make r5_encrypted_headers -ma5 -m3 -hptest
 
 cd "$work/spc"
 "$rar" a -idq -ep1 -ma4 -m5 -s -ts- "$out/songs4.rsn" song_01.spc song_02.spc song_03.spc > /dev/null
 "$rar" a -idq -ep1 -ma5 -m3 -s -ts- "$out/songs5.rsn" song_01.spc song_02.spc song_03.spc > /dev/null
+
+# songs4.rsn as two RAR 4 volumes with the old naming (name.rsn, name.r00), as RAR 7 cannot write them: the largest file's packed data is cut in
+# two, its header repeated with the split flags, and each volume ends with an end header saying whether another follows.
+python3 -I - "$out/songs4.rsn" "$out/songs4_volumes.rsn" "$out/songs4_volumes.r00" <<'PY'
+import struct, sys, zlib
+a = open(sys.argv[1], "rb").read()
+headers, p = [], 7
+while p + 7 <= len(a):
+    kind, flags, size = a[p + 2], struct.unpack_from("<H", a, p + 3)[0], struct.unpack_from("<H", a, p + 5)[0]
+    if kind == 0x7B:
+        break
+    added = struct.unpack_from("<I", a, p + 7)[0] if flags & 0x8000 or kind == 0x74 else 0
+    headers.append((p, kind, size, added))
+    p += size + added
+
+def header(h, flags, packed=None, crc=None):
+    b = bytearray(a[h[0]:h[0] + h[2]])
+    struct.pack_into("<H", b, 3, struct.unpack_from("<H", b, 3)[0] | flags)
+    if packed is not None:
+        struct.pack_into("<I", b, 7, packed)
+    if crc is not None:
+        struct.pack_into("<I", b, 16, crc)
+    struct.pack_into("<H", b, 0, zlib.crc32(bytes(b[2:])) & 0xFFFF)
+    return bytes(b)
+
+def end(flags):
+    b = bytearray([0, 0, 0x7B, flags, 0, 7, 0])
+    struct.pack_into("<H", b, 0, zlib.crc32(bytes(b[2:])) & 0xFFFF)
+    return bytes(b)
+
+main = next(i for i, h in enumerate(headers) if h[1] == 0x73)
+split = max((i for i, h in enumerate(headers) if h[1] == 0x74), key=lambda i: headers[i][3])
+offset, _, size, packed = headers[split]
+cut, data = packed // 2, a[offset + size:offset + size + packed]
+first = a[:7] + header(headers[main], 0x0101) + b"".join(a[h[0]:h[0] + h[2] + h[3]] for i, h in enumerate(headers[:split]) if i != main)
+first += header(headers[split], 0x02, cut, zlib.crc32(data[:cut])) + data[:cut] + end(1)
+second = a[:7] + header(headers[main], 0x0001) + header(headers[split], 0x01, packed - cut) + data[cut:]
+second += b"".join(a[h[0]:h[0] + h[2] + h[3]] for h in headers[split + 1:]) + end(0)
+open(sys.argv[2], "wb").write(first)
+open(sys.argv[3], "wb").write(second)
+PY
 ls -l "$out"

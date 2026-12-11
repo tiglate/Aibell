@@ -75,6 +75,67 @@ public sealed class StereoResamplerTests
         });
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Adts_Configuration0_OverTheNetwork_WaitsForAPceSomeFramesIn(bool slow)
+    {
+        // The same stream, unseekable and handed over 300 bytes a read: the first read holds no PCE, so the opening reads on until one comes.
+        byte[] file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac-pce", "quad_side.aac"));
+        List<int> starts = [];
+        for (int offset = 0; offset < file.Length && AdtsHeader.TryParse(file.AsSpan(offset), out AdtsHeader header); offset += header.FrameLength) starts.Add(offset);
+        byte[] stream = [.. file.AsSpan(starts[1], starts[6] - starts[1]), .. file];
+        using AacPcmSource source = AacPcmSource.TryOpen(new TrickleStream(stream, 300, slow ? 5 : 0), 48000, knownContainer: AacContainer.Adts)!;
+        float[] buffer = new float[2 * 48000];
+        while (source.Read(buffer, 48000) > 0) { }
+        Assert.Multiple(() =>
+        {
+            Assert.That(source.Statistics.PceAdoptedAhead, Is.EqualTo(1));
+            Assert.That(source.Statistics.PceLayoutChanges, Is.Zero);
+            Assert.That(source.Statistics.Reconfigurations, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void Adts_FixedConfiguration_OverTheNetwork_DoesNotWait()
+    {
+        // A stream of channel configuration 2 is not read on for a PCE: opening reads only what its first frames need.
+        byte[] file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "aac", "ms_22k_stereo.aac"));
+        TrickleStream stream = new(file, 1024, 0);
+        using AacPcmSource source = AacPcmSource.TryOpen(stream, 48000, knownContainer: AacContainer.Adts)!;
+        Assert.That(stream.Reads, Is.LessThan(4), "only what the first frames need, not the 32 reads that fill the look-ahead buffer");
+    }
+
+    // An unseekable stream that hands over at most chunk bytes a read, after delay milliseconds.
+    private sealed class TrickleStream(byte[] data, int chunk, int delay) : Stream
+    {
+        private int position;
+
+        public int Reads { get; private set; }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            Reads++;
+            if (delay > 0) Thread.Sleep(delay);
+            int take = Math.Min(Math.Min(chunk, buffer.Length), data.Length - position);
+            data.AsSpan(position, take).CopyTo(buffer);
+            position += take;
+            return take;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     [Test]
     public void Convert_DownsamplingRemovesFrequenciesAboveTheNewNyquist()
     {

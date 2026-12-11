@@ -23,6 +23,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <None Include="$(LibAibellRoot)tests/fixtures/**" Link="fixtures/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../fixtures/**" Link="fixtures/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="IncludePluginAssemblies" BeforeTargets="AssignTargetPaths">
@@ -34,8 +35,8 @@
     </ItemGroup>
   </Target>
   <ItemGroup>
-    <Compile Include="../Aibell.Audio.Spc.Tests/SpcBuilder.cs" Link="SpcBuilder.cs" />
-    <None Include="../fixtures/rar/songs*.rsn" Link="fixtures/rar/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(LibAibellRoot)tests/Aibell.Audio.Spc.Tests/SpcBuilder.cs" Link="SpcBuilder.cs" />
+    <None Include="$(LibAibellRoot)tests/fixtures/rar/songs*.rsn" Link="fixtures/rar/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
 
   </ItemGroup>
 </Project>

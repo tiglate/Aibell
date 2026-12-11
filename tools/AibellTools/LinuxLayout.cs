@@ -53,11 +53,11 @@ internal static class LinuxLayout
         payload[$"usr/share/icons/hicolor/scalable/apps/{AppId}.svg"] = new(File.ReadAllBytes(Path.Combine(icons, "aibell.svg")), false, null);
 
         payload["usr/share/doc/aibell/LICENSE"] = new(File.ReadAllBytes(Path.Combine(repository, "LICENSE")), false, null);
-        string opusNotice = Path.Combine(repository, "src", "Aibell.Audio.Opus", "COPYING.Opus");
+        string opusNotice = Path.Combine(repository, "external", "libaibell", "src", "Aibell.Audio.Opus", "COPYING.Opus");
         if (File.Exists(opusNotice)) payload["usr/share/doc/aibell/COPYING.Opus"] = new(File.ReadAllBytes(opusNotice), false, null);
-        string rarNotice = Path.Combine(repository, "src", "Aibell.Archive.Rar", "COPYING.Rar");
+        string rarNotice = Path.Combine(repository, "external", "libaibell", "src", "Aibell.Archive.Rar", "COPYING.Rar");
         if (File.Exists(rarNotice)) payload["usr/share/doc/aibell/COPYING.Rar"] = new(File.ReadAllBytes(rarNotice), false, null);
-        string alacDirectory = Path.Combine(repository, "src", "Aibell.Audio.Alac");
+        string alacDirectory = Path.Combine(repository, "external", "libaibell", "src", "Aibell.Audio.Alac");
         if (File.Exists(Path.Combine(alacDirectory, "LICENSE.Alac"))) payload["usr/share/doc/aibell/LICENSE.Alac"] = new(File.ReadAllBytes(Path.Combine(alacDirectory, "LICENSE.Alac")), false, null);
         if (File.Exists(Path.Combine(alacDirectory, "NOTICE"))) payload["usr/share/doc/aibell/NOTICE.Alac"] = new(File.ReadAllBytes(Path.Combine(alacDirectory, "NOTICE")), false, null);
 

@@ -2,8 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="../Aibell.Application/Aibell.Application.csproj" />
     <ProjectReference Include="../Aibell.Domain/Aibell.Domain.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Spc/Aibell.Audio.Spc.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Matroska/Aibell.Audio.Matroska.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Spc/Aibell.Audio.Spc.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Matroska/Aibell.Audio.Matroska.csproj" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Radio/curated-stations.json" LogicalName="Aibell.Infrastructure.Radio.curated-stations.json" />

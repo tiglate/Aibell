@@ -7,6 +7,8 @@
       </Include>
       <Exclude>
         <ModulePath>.*[\\/]Aibell\.[^\\/]*Tests\.dll$</ModulePath>
+        <!-- The decoders come from the libaibell submodule, whose own tests cover them. -->
+        <ModulePath>.*[\\/]Aibell\.(Audio|Archive)\.[^\\/]+\.dll$</ModulePath>
       </Exclude>
     </ModulePaths>
     <Sources>

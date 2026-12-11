@@ -21,11 +21,11 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <None Include="../fixtures/generated/fixture.flac" Link="fixtures/fixture.flac" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../fixtures/generated/fixture.mp3" Link="fixtures/fixture.mp3" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../fixtures/generated/fixture.m4a" Link="fixtures/fixture.m4a" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../fixtures/generated/fixture.wav" Link="fixtures/fixture.wav" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../fixtures/artwork/cover.png" Link="fixtures/cover.png" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../fixtures/artwork/back.png" Link="fixtures/back.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/generated/fixture.flac" Link="fixtures/fixture.flac" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/generated/fixture.mp3" Link="fixtures/fixture.mp3" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/generated/fixture.m4a" Link="fixtures/fixture.m4a" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/generated/fixture.wav" Link="fixtures/fixture.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/artwork/cover.png" Link="fixtures/cover.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/artwork/back.png" Link="fixtures/back.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

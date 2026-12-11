@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Aibell.Infrastructure.Tests.Metadata;
 
-/// <summary>Opus and Vorbis outside Ogg (tests/fixtures/xiph-containers) can be imported: their metadata reads without throwing, and Matroska tags fill the library fields.</summary>
+/// <summary>Opus and Vorbis outside Ogg (external/libaibell/tests/fixtures/xiph-containers) can be imported: their metadata reads without throwing, and Matroska tags fill the library fields.</summary>
 [TestFixture]
 public sealed class XiphContainerMetadataTests
 {

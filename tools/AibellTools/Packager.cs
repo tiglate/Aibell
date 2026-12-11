@@ -192,11 +192,11 @@ internal static partial class Packager
                 SetMode(destination, Executable(path));
             }
             File.Copy(licensePath, Path.Combine(stage, "LICENSE"));
-            string opusNotice = Path.Combine(Path.GetDirectoryName(licensePath)!, "src", "Aibell.Audio.Opus", "COPYING.Opus");
+            string opusNotice = Path.Combine(Path.GetDirectoryName(licensePath)!, "external", "libaibell", "src", "Aibell.Audio.Opus", "COPYING.Opus");
             if (File.Exists(opusNotice)) File.Copy(opusNotice, Path.Combine(stage, "COPYING.Opus"));
-            string rarNotice = Path.Combine(Path.GetDirectoryName(licensePath)!, "src", "Aibell.Archive.Rar", "COPYING.Rar");
+            string rarNotice = Path.Combine(Path.GetDirectoryName(licensePath)!, "external", "libaibell", "src", "Aibell.Archive.Rar", "COPYING.Rar");
             if (File.Exists(rarNotice)) File.Copy(rarNotice, Path.Combine(stage, "COPYING.Rar"));
-            string alacDirectory = Path.Combine(Path.GetDirectoryName(licensePath)!, "src", "Aibell.Audio.Alac");
+            string alacDirectory = Path.Combine(Path.GetDirectoryName(licensePath)!, "external", "libaibell", "src", "Aibell.Audio.Alac");
             if (File.Exists(Path.Combine(alacDirectory, "LICENSE.Alac"))) File.Copy(Path.Combine(alacDirectory, "LICENSE.Alac"), Path.Combine(stage, "LICENSE.Alac"));
             if (File.Exists(Path.Combine(alacDirectory, "NOTICE"))) File.Copy(Path.Combine(alacDirectory, "NOTICE"), Path.Combine(stage, "NOTICE.Alac"));
             File.WriteAllText(Path.Combine(stage, "CANDIDATE.txt"),

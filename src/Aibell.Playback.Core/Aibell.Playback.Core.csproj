@@ -14,21 +14,21 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Aibell.Application/Aibell.Application.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Aac/Aibell.Audio.Aac.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Aiff/Aibell.Audio.Aiff.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Tta/Aibell.Audio.Tta.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Dsd/Aibell.Audio.Dsd.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Matroska/Aibell.Audio.Matroska.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Wma/Aibell.Audio.Wma.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Alac/Aibell.Audio.Alac.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Cdda/Aibell.Audio.Cdda.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Core/Aibell.Audio.Core.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Midi/Aibell.Audio.Midi.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Spc/Aibell.Audio.Spc.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Flac/Aibell.Audio.Flac.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Vorbis/Aibell.Audio.Vorbis.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Mp3/Aibell.Audio.Mp3.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Opus/Aibell.Audio.Opus.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Wav/Aibell.Audio.Wav.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Aac/Aibell.Audio.Aac.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Aiff/Aibell.Audio.Aiff.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Tta/Aibell.Audio.Tta.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Dsd/Aibell.Audio.Dsd.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Matroska/Aibell.Audio.Matroska.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Wma/Aibell.Audio.Wma.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Alac/Aibell.Audio.Alac.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Cdda/Aibell.Audio.Cdda.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Core/Aibell.Audio.Core.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Midi/Aibell.Audio.Midi.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Spc/Aibell.Audio.Spc.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Flac/Aibell.Audio.Flac.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Vorbis/Aibell.Audio.Vorbis.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Mp3/Aibell.Audio.Mp3.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Opus/Aibell.Audio.Opus.csproj" />
+    <ProjectReference Include="$(LibAibellRoot)src/Aibell.Audio.Wav/Aibell.Audio.Wav.csproj" />
   </ItemGroup>
 </Project>

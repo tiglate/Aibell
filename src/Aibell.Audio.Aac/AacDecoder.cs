@@ -588,7 +588,9 @@ public sealed class AacDecoder
         for (int i = 0; i < stagedCount; i++) ReadSbrPayload(payload, staged[i]);
         Statistics.SbrHistoryClears += sbr.EndFrame();
         RecordSbr(sbr.Process(output));
+        sbr.BeginCouplings();
         if (independentDeferred) MixIndependentThroughSbr();
+        sbr.EndCouplings();
         if (!headerFlagSeen) Statistics.SbrFramesBeforeFirstHeader++;
     }
 
@@ -854,6 +856,8 @@ public sealed class AacDecoder
             Array.Clear(output[c]);
             filterbanks[c].Reset();
         }
+        // The coupling channels' core filterbanks lose their tails like the channels' (their SBR paths drain below).
+        foreach (CouplingElement cce in couplings) cce.Bank?.Reset();
         // The lost frame's reconstructed values are gone, so AAC Main predictors cannot follow the encoder's.
         ResetPredictors();
         ResetLongTermPrediction();
@@ -874,6 +878,9 @@ public sealed class AacDecoder
             // No element has data in a concealed frame: every channel takes the fallback path (D11 b), so HF state freezes.
             sbr.BeginFrame();
             RecordSbr(sbr.Process(output));
+            SbrHfReport couplingReport = default;
+            sbr.DrainCouplings(ref couplingReport);
+            Statistics.SbrNanGuardFlushes += couplingReport.NanFlushes;
         }
         if (samplingIndex >= 0) PublishFormat();
     }
@@ -1095,13 +1102,19 @@ public sealed class AacDecoder
     }
 
     // The decoder's output of each channel becomes the LTP history of the blocks that follow.
-    private void RememberLongTermOutput(int channel)
+    // The channel's reconstructed core output, as the next frames' LTP history. A coupling channel mixed after SBR (plan D9) is still part of
+    // the core-rate output the encoder predicted from, so it is added to the history as the core-rate mix would have added it.
+    private void RememberLongTermOutput(int channel, Span<(int Channel, int List)> targets)
     {
         if (objectType != 4 || channel >= MaxChannels) return;
         float[] history = ltpHistory[channel] ??= new float[2 * FrameLength];
         Array.Copy(history, FrameLength, history, 0, FrameLength);
         output[channel].AsSpan(0, FrameLength).CopyTo(history.AsSpan(FrameLength));
+        if (independentDeferred) MixIndependent(channel, history.AsSpan(FrameLength, FrameLength), targets);
     }
+
+    /// <summary>The AAC LTP history of a channel (the last two frames of its core output), for tests.</summary>
+    internal ReadOnlySpan<float> LongTermHistory(int channel) => ltpHistory[channel];
 
     private void ResetLongTermPrediction()
     {
@@ -1225,12 +1238,14 @@ public sealed class AacDecoder
             }
             filterbanks[channel].Process(stream.Spectrum, stream.Info.Sequence, stream.Info.WindowShape, output[channel]);
             if (!independentDeferred) MixIndependent(channel, targets);
-            RememberLongTermOutput(channel);
+            RememberLongTermOutput(channel, targets);
         }
     }
 
     // Adds each independently switched coupling channel's core time signal to channel, with the gain of the list that targets it.
-    private void MixIndependent(int channel, Span<(int Channel, int List)> targets)
+    private void MixIndependent(int channel, Span<(int Channel, int List)> targets) => MixIndependent(channel, output[channel], targets);
+
+    private void MixIndependent(int channel, Span<float> destination, Span<(int Channel, int List)> targets)
     {
         for (int k = 0; k < couplingCount; k++)
         {
@@ -1241,7 +1256,7 @@ public sealed class AacDecoder
             {
                 if (targets[t].Channel != channel) continue;
                 float factor = IndependentFactor(cce, targets[t].List);
-                for (int n = 0; n < FrameLength; n++) output[channel][n] += factor * cce.Time[n];
+                for (int n = 0; n < FrameLength; n++) destination[n] += factor * cce.Time[n];
             }
         }
     }

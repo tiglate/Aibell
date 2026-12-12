@@ -12,7 +12,7 @@ namespace Aibell.Infrastructure.Tests.Metadata;
 /// <summary>
 /// Characterizes how the readers treat tag and format variants beyond the basic one-tone corpus: Unicode text, two tag versions in one
 /// file, lyrics, chapters, several pictures, repeated fields and unusual WAV/FLAC/Vorbis stream parameters. The files in
-/// <c>fixtures/generated/variants</c> are synthetic and refreshed with <c>tests/fixtures/generate-variants.sh</c>.
+/// <c>fixtures/generated/variants</c> are synthetic and refreshed with <c>external/libaibell/tests/fixtures/generate-variants.sh</c>.
 /// </summary>
 [TestFixture]
 public sealed class MetadataVariantTests

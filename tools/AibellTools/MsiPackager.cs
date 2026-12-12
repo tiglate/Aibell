@@ -124,9 +124,9 @@ internal static partial class MsiPackager
             if (File.Exists(path)) payload["licenses/" + name] = path;
         }
         Add("LICENSE", Path.Combine(repository, "LICENSE"));
-        Add("COPYING.Opus", Path.Combine(repository, "src", "Aibell.Audio.Opus", "COPYING.Opus"));
-        Add("COPYING.Rar", Path.Combine(repository, "src", "Aibell.Archive.Rar", "COPYING.Rar"));
-        string alac = Path.Combine(repository, "src", "Aibell.Audio.Alac");
+        Add("COPYING.Opus", Path.Combine(repository, "external", "libaibell", "src", "Aibell.Audio.Opus", "COPYING.Opus"));
+        Add("COPYING.Rar", Path.Combine(repository, "external", "libaibell", "src", "Aibell.Archive.Rar", "COPYING.Rar"));
+        string alac = Path.Combine(repository, "external", "libaibell", "src", "Aibell.Audio.Alac");
         Add("LICENSE.Alac", Path.Combine(alac, "LICENSE.Alac"));
         Add("NOTICE.Alac", Path.Combine(alac, "NOTICE"));
 

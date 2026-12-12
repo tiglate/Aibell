@@ -26,7 +26,7 @@ public sealed class AlsaPlaybackTests
         }
         string? root = directory?.FullName;
         if (root is null) return null;
-        string path = Path.Combine(root, "tests", "fixtures", "flac", "s16_stereo_44k.flac");
+        string path = Path.Combine(root, "external", "libaibell", "tests", "fixtures", "flac", "s16_stereo_44k.flac");
         return File.Exists(path) ? path : null;
     }
 

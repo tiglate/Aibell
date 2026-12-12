@@ -86,7 +86,7 @@ public sealed class RadioCheckTests
     // Repeated so the stream is longer than the check's minimum of audio bytes; the fixtures are tiny.
     private static byte[] Fixture(string name)
     {
-        byte[] once = File.ReadAllBytes(Path.Combine(RepositoryRoot.Find(), "tests", "fixtures", "aac", name));
+        byte[] once = File.ReadAllBytes(Path.Combine(RepositoryRoot.Find(), "external", "libaibell", "tests", "fixtures", "aac", name));
         return [.. once, .. once, .. once];
     }
 

@@ -16,6 +16,8 @@
     <Authors>Tiglate Pileser III</Authors>
     <Copyright>Copyright (c) 2026 Tiglate Pileser III.</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- The managed decoders live in the libaibell submodule at external/libaibell. -->
+    <LibAibellRoot>$(MSBuildThisFileDirectory)external/libaibell/</LibAibellRoot>
   </PropertyGroup>
   <!--
     z440.atl.core depends on Ude.NetStandard (charset detection), whose license terms cannot be verified from the package.

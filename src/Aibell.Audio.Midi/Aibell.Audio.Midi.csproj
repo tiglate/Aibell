@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <InternalsVisibleTo Include="Aibell.Audio.Midi.Tests" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="../Aibell.Audio.Core/Aibell.Audio.Core.csproj" />
-    <ProjectReference Include="../Aibell.Audio.Vorbis/Aibell.Audio.Vorbis.csproj" />
-  </ItemGroup>
-</Project>

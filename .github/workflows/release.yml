@@ -27,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          submodules: true
           ref: ${{ env.TAG }}
       - name: Compare
         run: |
@@ -49,6 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          submodules: true
           ref: ${{ env.TAG }}
       - uses: actions/setup-dotnet@v4
         with:
@@ -100,6 +102,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          submodules: true
           ref: ${{ env.TAG }}
       - uses: actions/setup-dotnet@v4
         with:

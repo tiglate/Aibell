@@ -44,7 +44,6 @@ public sealed class PodcastWorkflowAcceptanceTests
     public async Task TearDown()
     {
         await repository.DisposeAsync();
-        SqliteConnection.ClearAllPools();
         Directory.Delete(directory, true);
     }
 

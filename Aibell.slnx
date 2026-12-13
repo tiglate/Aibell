@@ -36,6 +36,7 @@
   <Project Path="tests/Aibell.Domain.Tests/Aibell.Domain.Tests.csproj" />
   <Project Path="tests/Aibell.Desktop.Tests/Aibell.Desktop.Tests.csproj" />
   <Project Path="tests/Aibell.Desktop.UiTests/Aibell.Desktop.UiTests.csproj" />
+  <Project Path="tests/Aibell.Desktop.WorkflowUiTests/Aibell.Desktop.WorkflowUiTests.csproj" />
   <Project Path="tests/Aibell.Mpd.Tests/Aibell.Mpd.Tests.csproj" />
   <Project Path="tests/Aibell.Skins.Classic.Tests/Aibell.Skins.Classic.Tests.csproj" />
   <Project Path="tests/Aibell.Playback.Core.Tests/Aibell.Playback.Core.Tests.csproj" />

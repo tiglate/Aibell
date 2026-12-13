@@ -195,16 +195,7 @@ public sealed class NativePodcastPositionWorkflowTests
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        while (true)
-        {
-            Dispatcher.UIThread.RunJobs();
-            if (condition()) return;
-            await Task.Delay(10, timeout.Token);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.UntilAsync(condition);
 
     private sealed class Profile : IAsyncDisposable
     {

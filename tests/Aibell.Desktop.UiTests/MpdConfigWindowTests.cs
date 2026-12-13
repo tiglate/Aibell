@@ -61,16 +61,7 @@ public sealed class MpdConfigWindowTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline) Assert.Fail("Timed out.");
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(15);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.WaitWhileNotAsync(condition);
 
     [AvaloniaTest]
     public async Task Open_ShowsTheFileAndItsValues()

@@ -24,8 +24,7 @@ public sealed partial class SqliteTrackRepository
         definition.Validate();
         string json = JsonSerializer.Serialize(definition);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "UPDATE smart_playlist_rules SET definition_json=$definition WHERE playlist_id=$playlist;";
         command.Parameters.AddWithValue("$definition", json);

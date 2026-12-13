@@ -216,15 +216,7 @@ public sealed class PodcastsWindowTests
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
-    private static async Task WaitAsync(Func<bool> condition)
-    {
-        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline) Assert.Fail("Timed out waiting for the Podcasts window.");
-            Dispatcher.UIThread.RunJobs(); await Task.Delay(20);
-        }
-    }
+    private static Task WaitAsync(Func<bool> condition) => UiTestWait.WaitWhileNotAsync(condition);
 
     private sealed class RecordingHandoff : IPodcastPlaybackHandoff
     {

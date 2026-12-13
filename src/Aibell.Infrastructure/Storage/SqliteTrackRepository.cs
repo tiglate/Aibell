@@ -17,17 +17,20 @@ public sealed partial class SqliteTrackRepository :
     IAsyncDisposable
 {
     private const int CurrentSchemaVersion = 19;
+    internal static bool DefaultDurableWrites { get; set; } = true;
     private readonly string connectionString;
+    private readonly bool durableWrites;
     private readonly SemaphoreSlim initializationLock = new(1, 1);
     private bool initialized;
     private bool disposed;
 
-    public SqliteTrackRepository(string databasePath)
+    public SqliteTrackRepository(string databasePath, bool? durableWrites = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
 
         string fullPath = Path.GetFullPath(databasePath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        this.durableWrites = durableWrites ?? DefaultDurableWrites;
         connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = fullPath,
@@ -35,6 +38,19 @@ public sealed partial class SqliteTrackRepository :
             Cache = SqliteCacheMode.Shared,
             ForeignKeys = true
         }.ToString();
+    }
+
+    private async Task<SqliteConnection> OpenConnectionAsync(CancellationToken cancellationToken)
+    {
+        SqliteConnection connection = new(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        if (!durableWrites)
+        {
+            await using SqliteCommand pragma = connection.CreateCommand();
+            pragma.CommandText = "PRAGMA synchronous = OFF; PRAGMA temp_store = MEMORY;";
+            await pragma.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        return connection;
     }
 
     public async Task<IReadOnlyList<Track>> ListAsync(
@@ -59,8 +75,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = query is null
             ? """
@@ -168,8 +183,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT genre, COUNT(*)
@@ -195,8 +209,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT artist, COUNT(*)
@@ -225,8 +238,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT artist, album, COUNT(*)
@@ -273,8 +285,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, location, title, artist, album, duration_ticks, genre,
@@ -315,8 +326,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT playlists.id, playlists.name, playlist_entries.track_id, smart_playlist_rules.definition_json
@@ -366,8 +376,7 @@ public sealed partial class SqliteTrackRepository :
     {
         ArgumentNullException.ThrowIfNull(query);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         SmartPlaylistDefinition? definition = await GetSmartDefinitionAsync(connection, playlistId, cancellationToken)
             .ConfigureAwait(false);
         if (definition is not null)
@@ -436,8 +445,7 @@ public sealed partial class SqliteTrackRepository :
         Guid id = Guid.NewGuid();
 
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -487,8 +495,7 @@ public sealed partial class SqliteTrackRepository :
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         string normalizedName = name.Trim();
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             UPDATE playlists
@@ -514,8 +521,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "DELETE FROM playlists WHERE id = $id;";
         command.Parameters.AddWithValue("$id", playlistId.ToString("D"));
@@ -528,8 +534,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await EnsureManualPlaylistAsync(connection, playlistId, cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
@@ -556,8 +561,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await EnsureManualPlaylistAsync(connection, playlistId, cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
@@ -581,8 +585,7 @@ public sealed partial class SqliteTrackRepository :
         }
 
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -642,8 +645,7 @@ public sealed partial class SqliteTrackRepository :
         }
 
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -708,8 +710,7 @@ public sealed partial class SqliteTrackRepository :
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string sourceRoot = Path.GetFullPath(path);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "INSERT OR IGNORE INTO library_sources (path) VALUES ($path);";
         command.Parameters.AddWithValue("$path", sourceRoot);
@@ -720,8 +721,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT path FROM library_sources ORDER BY path COLLATE NOCASE;";
 
@@ -744,8 +744,7 @@ public sealed partial class SqliteTrackRepository :
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string sourceRoot = Path.GetFullPath(path);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -787,8 +786,7 @@ public sealed partial class SqliteTrackRepository :
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
         sourceRoot = Path.GetFullPath(sourceRoot);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -882,8 +880,7 @@ public sealed partial class SqliteTrackRepository :
         }
 
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "UPDATE tracks SET rating = $rating WHERE id = $id;";
         command.Parameters.AddWithValue("$rating", rating);
@@ -925,8 +922,7 @@ public sealed partial class SqliteTrackRepository :
         CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = $"""
             UPDATE tracks
@@ -952,8 +948,7 @@ public sealed partial class SqliteTrackRepository :
             .ToHashSet(StringComparer.Ordinal);
 
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -1097,8 +1092,7 @@ public sealed partial class SqliteTrackRepository :
                 return;
             }
 
-            await using SqliteConnection connection = new(connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using SqliteTransaction transaction = (SqliteTransaction)await connection
                 .BeginTransactionAsync(cancellationToken)
                 .ConfigureAwait(false);

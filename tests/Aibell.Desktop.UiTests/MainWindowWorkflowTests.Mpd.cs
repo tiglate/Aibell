@@ -227,16 +227,7 @@ public sealed partial class MainWindowWorkflowTests
 
     private Aibell.Desktop.Services.ApplicationErrorReporter? reporter;
 
-    private static async Task UntilAsync(Func<bool> condition, int seconds)
-    {
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(seconds));
-        while (true)
-        {
-            Dispatcher.UIThread.RunJobs();
-            if (condition()) return;
-            await Task.Delay(10, deadline.Token);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition, int seconds) => UiTestWait.UntilAsync(condition, seconds);
 
     /// <summary>
     /// The whole path on the real server (needs <c>AIBELL_MPD_REAL_TESTS=1</c>): select MPD, connect, see the library in the Music view,

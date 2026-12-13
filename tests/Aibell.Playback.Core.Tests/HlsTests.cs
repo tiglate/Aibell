@@ -433,7 +433,7 @@ public sealed class HlsAudioStreamTests
     {
         server.Map("/slow/index.m3u8", _ =>
         {
-            Thread.Sleep(1500);
+            server.Stopping.WaitHandle.WaitOne(1500);
             return HlsReply.Playlist(Playlist(0, [0], end: true));
         });
         HlsOptions quick = Fast with { RequestTimeout = TimeSpan.FromMilliseconds(200) };

@@ -31,6 +31,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Aibell.Desktop.Tests" />
     <InternalsVisibleTo Include="Aibell.Desktop.UiTests" />
+    <InternalsVisibleTo Include="Aibell.Desktop.WorkflowUiTests" />
     <AvaloniaResource Include="Assets/**" />
   </ItemGroup>
   <Target Name="IncludePluginAssemblies" BeforeTargets="AssignTargetPaths">

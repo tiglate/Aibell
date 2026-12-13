@@ -21,9 +21,9 @@ public sealed class LyricsStoreTests
     }
 
     [TearDown]
-    public void TearDown()
+    public async Task TearDown()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (File.Exists(database)) await new SqliteTrackRepository(database).DisposeAsync();
         if (Directory.Exists(directory)) Directory.Delete(directory, true);
     }
 

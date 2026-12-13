@@ -115,11 +115,14 @@ public sealed class MpdSupportTests
     public async Task IdleWatcher_ReportsChangesUntilCancelled()
     {
         int sent = 0;
+        TaskCompletionSource secondIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await using FakeMpdServer server = new(line =>
         {
             if (line.StartsWith("idle", StringComparison.Ordinal))
             {
-                return Interlocked.Increment(ref sent) == 1 ? FakeMpdServer.Text("changed: player\nOK\n") : Array.Empty<byte>();
+                if (Interlocked.Increment(ref sent) == 1) return FakeMpdServer.Text("changed: player\nOK\n");
+                secondIdle.TrySetResult();
+                return Array.Empty<byte>();
             }
             return line == "noidle" ? FakeMpdServer.Text("OK\n") : FakeMpdServer.Text("OK\n");
         });
@@ -128,6 +131,7 @@ public sealed class MpdSupportTests
         using CancellationTokenSource cancel = new();
         Task run = watcher.WatchAsync(changed => { got.TrySetResult(changed); return Task.CompletedTask; }, cancel.Token);
         Assert.That(await got.Task.WaitAsync(TimeSpan.FromSeconds(5)), Is.EqualTo(new[] { "player" }));
+        await secondIdle.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await cancel.CancelAsync();
         await run.WaitAsync(TimeSpan.FromSeconds(5));
         await Assert.ThatAsync(() => watcher.WatchAsync(null!, CancellationToken.None), Throws.TypeOf<ArgumentNullException>());

@@ -90,10 +90,5 @@ public sealed class PlaylistImportDialogTests
     }
     private TextBox Name() => dialog.GetVisualDescendants().OfType<TextBox>().Single(input => input.Name == "ImportedPlaylistName");
     private Button Accept() => dialog.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ConfirmPlaylistImport");
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
-        while (!condition()) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10, deadline.Token); }
-        Dispatcher.UIThread.RunJobs();
-    }
+    private static async Task UntilAsync(Func<bool> condition) { await UiTestWait.UntilAsync(condition, 5); Dispatcher.UIThread.RunJobs(); }
 }

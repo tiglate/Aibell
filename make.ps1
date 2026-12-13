@@ -20,7 +20,7 @@ $desktopProject = Join-Path $repoRoot 'src/Aibell.Desktop/Aibell.Desktop.csproj'
 $configuration = if ($env:CONFIGURATION) { $env:CONFIGURATION } else { 'Debug' }
 
 function Show-Usage {
-    Write-Host 'Usage: ./make.ps1 {build|run|test|coverage|secrets|radio-check|format|clean|publish|deb|appimage|flatpak|snap|msi} [arguments]'
+    Write-Host 'Usage: ./make.ps1 {build|run|test|test-unit|coverage|secrets|radio-check|format|clean|publish|deb|appimage|flatpak|snap|msi} [arguments]'
     Write-Host 'Set CONFIGURATION=Release to override the default Debug configuration.'
     Write-Host 'Set RID (for example win-x64) to override publish runtime detection.'
     Write-Host 'deb, appimage, flatpak and snap build Linux x64 packages into artifacts/packages (extra arguments go to the packaging tool command).'
@@ -60,14 +60,17 @@ function Invoke-Native {
 
 switch ($Action) {
     'build' {
-        Invoke-Native dotnet (@('build', $solution, '--configuration', $configuration, '--maxcpucount:1') + $Arguments)
+        Invoke-Native dotnet (@('build', $solution, '--configuration', $configuration) + $Arguments)
     }
     'run' {
-        Invoke-Native dotnet @('build', $desktopProject, '--configuration', $configuration, '--maxcpucount:1')
+        Invoke-Native dotnet @('build', $desktopProject, '--configuration', $configuration)
         Invoke-Native dotnet (@('run', '--project', $desktopProject, '--configuration', $configuration, '--no-build', '--') + $Arguments)
     }
     'test' {
-        Invoke-Native dotnet (@('test', $solution, '--configuration', $configuration, '--maxcpucount:1') + $Arguments)
+        Invoke-Native dotnet (@('test', $solution, '--configuration', $configuration) + $Arguments)
+    }
+    'test-unit' {
+        Invoke-Native dotnet (@('test', $solution, '--configuration', $configuration, '--filter', 'TestCategory!=Ui&TestCategory!=Hardware') + $Arguments)
     }
     'coverage' {
         if ((Get-RuntimeId) -ne 'linux-x64' -or $configuration -ne 'Debug') {
@@ -76,7 +79,7 @@ switch ($Action) {
         }
         Set-Location $repoRoot
         Invoke-Native dotnet @('tool', 'restore')
-        Invoke-Native dotnet (@('build', $solution, '--configuration', 'Debug', '--maxcpucount:1') + $Arguments)
+        Invoke-Native dotnet (@('build', $solution, '--configuration', 'Debug') + $Arguments)
         $env:DOTNET_COVERAGE_TELEMETRY_OPTOUT = '1'
         $env:AIBELL_NATIVE_PLAYBACK_TESTS = '1'
         $env:AIBELL_METADATA_WRITE_TESTS = '1'
@@ -98,7 +101,7 @@ switch ($Action) {
         Invoke-Native dotnet (@('format', 'whitespace', $solution) + $Arguments)
     }
     'clean' {
-        Invoke-Native dotnet (@('clean', $solution, '--configuration', $configuration, '--maxcpucount:1') + $Arguments)
+        Invoke-Native dotnet (@('clean', $solution, '--configuration', $configuration) + $Arguments)
         $artifactsDir = Join-Path $repoRoot 'artifacts'
         if ($artifactsDir -ne (Join-Path $repoRoot 'artifacts')) {
             [Console]::Error.WriteLine("Refusing to clean unexpected path: $artifactsDir")
@@ -113,7 +116,6 @@ switch ($Action) {
                 '--runtime', $runtimeId,
                 '--self-contained', 'true',
                 "-p:NuGetLockFilePath=packages.$runtimeId.lock.json",
-                '--maxcpucount:1',
                 '--output', (Join-Path $repoRoot "artifacts/$runtimeId")) + $Arguments)
     }
     { $_ -in 'deb', 'appimage', 'flatpak', 'snap' } {
@@ -131,7 +133,6 @@ switch ($Action) {
             '-p:DebugType=none',
             '-p:DebugSymbols=false',
             '-p:NuGetLockFilePath=packages.linux-x64.lock.json',
-            '--maxcpucount:1',
             '--output', $publishDir)
         Set-Location $repoRoot
         Invoke-Native dotnet (@('run', '--project', 'tools/AibellTools', '--', $Action, '--publish-dir', $publishDir) + $Arguments)
@@ -151,7 +152,6 @@ switch ($Action) {
             '-p:DebugType=none',
             '-p:DebugSymbols=false',
             '-p:NuGetLockFilePath=packages.win-x64.lock.json',
-            '--maxcpucount:1',
             '--output', $publishDir)
         Set-Location $repoRoot
         Invoke-Native dotnet @('tool', 'restore')

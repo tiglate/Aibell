@@ -8,6 +8,7 @@ namespace Aibell.Playback.PipeWire.Tests;
 /// player, so it must be right on a machine without a daemon and on one with it.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class PipeWireRuntimeTests
 {
     [Test]

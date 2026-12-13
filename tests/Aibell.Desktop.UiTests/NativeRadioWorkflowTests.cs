@@ -104,9 +104,5 @@ public sealed class NativeRadioWorkflowTests
         finally { Directory.Delete(directory, true); }
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        while (true) { Dispatcher.UIThread.RunJobs(); if (condition()) return; await Task.Delay(10, timeout.Token); }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.UntilAsync(condition);
 }

@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Aibell.Application.Library;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -17,10 +18,20 @@ public sealed class LibrarySynchronizedEventArgs(
 public sealed class LibraryMonitoringService(
     ILibrarySourceRepository sourceRepository,
     LibraryImportService importService,
-    ILogger<LibraryMonitoringService> logger) : BackgroundService
+    ILogger<LibraryMonitoringService> logger,
+    TimeSpan debounceDelay) : BackgroundService
 {
-    private static readonly TimeSpan DebounceDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan DefaultDebounceDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ReconciliationInterval = TimeSpan.FromMinutes(5);
+
+    [ActivatorUtilitiesConstructor]
+    public LibraryMonitoringService(
+        ILibrarySourceRepository sourceRepository,
+        LibraryImportService importService,
+        ILogger<LibraryMonitoringService> logger)
+        : this(sourceRepository, importService, logger, DefaultDebounceDelay)
+    {
+    }
     private static readonly Action<ILogger, string, Exception?> LogSynchronizationFailure =
         LoggerMessage.Define<string>(
             LogLevel.Error,
@@ -113,7 +124,7 @@ public sealed class LibraryMonitoringService(
             .ReadAllAsync(cancellationToken)
             .ConfigureAwait(false))
         {
-            await Task.Delay(DebounceDelay, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(debounceDelay, cancellationToken).ConfigureAwait(false);
             HashSet<string> batch = new(StringComparer.Ordinal) { firstSource };
             while (pendingSources.Reader.TryRead(out string? source))
             {

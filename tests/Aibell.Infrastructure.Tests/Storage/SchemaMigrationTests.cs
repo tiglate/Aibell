@@ -122,6 +122,54 @@ public sealed partial class SchemaMigrationTests
         Assert.That(await ScalarAsync("PRAGMA foreign_key_check;"), Is.Null);
     }
 
+    [Test]
+    public async Task InitializeAsync_FreshDatabase_MatchesMigratedSchemaAndSupportsDurableWrites()
+    {
+        await CreatePreBaselineAsync(0);
+        await using (SqliteTrackRepository migrated = new(databasePath))
+        {
+            await migrated.ListAsync();
+        }
+        List<string> migratedCatalog = await ReadCatalogObjectsAsync(databasePath);
+
+        string freshPath = Path.Combine(directory, "fresh.db");
+        await using (SqliteTrackRepository fresh = new(freshPath, durableWrites: true))
+        {
+            Assert.That(await fresh.ListAsync(), Is.Empty);
+        }
+        List<string> freshCatalog = await ReadCatalogObjectsAsync(freshPath);
+
+        Assert.That(freshCatalog, Is.EqualTo(migratedCatalog));
+    }
+
+    private static async Task<List<string>> ReadCatalogObjectsAsync(string path)
+    {
+        await using SqliteConnection connection = new($"Data Source={path};Pooling=False");
+        await connection.OpenAsync();
+        List<string> items = [];
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name;";
+        await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                items.Add($"{reader.GetString(0)}:{reader.GetString(1)}");
+            }
+        }
+        foreach (string table in items.Where(item => item.StartsWith("table:", StringComparison.Ordinal)).Select(item => item[6..]).ToArray())
+        {
+            await using SqliteCommand columns = connection.CreateCommand();
+            columns.CommandText = $"SELECT name, type, \"notnull\", dflt_value, pk FROM pragma_table_info('{table}') ORDER BY name;";
+            await using SqliteDataReader colReader = await columns.ExecuteReaderAsync();
+            while (await colReader.ReadAsync())
+            {
+                string def = colReader.IsDBNull(3) ? "null" : colReader.GetString(3);
+                items.Add($"col:{table}.{colReader.GetString(0)}:{colReader.GetString(1)}:{colReader.GetInt32(2)}:{def}:{colReader.GetInt32(4)}");
+            }
+        }
+        return items;
+    }
+
     private async Task CreatePreBaselineAsync(int version)
     {
         await using SqliteConnection connection = new($"Data Source={databasePath};Pooling=False");

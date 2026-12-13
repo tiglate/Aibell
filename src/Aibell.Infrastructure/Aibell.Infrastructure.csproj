@@ -10,6 +10,9 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Aibell.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="Aibell.Desktop.Tests" />
+    <InternalsVisibleTo Include="Aibell.Desktop.UiTests" />
+    <InternalsVisibleTo Include="Aibell.Desktop.WorkflowUiTests" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="z440.atl.core" />
   </ItemGroup>

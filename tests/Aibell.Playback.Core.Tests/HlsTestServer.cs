@@ -38,6 +38,8 @@ internal sealed class HlsTestServer : IDisposable
 
     public Uri Root { get; }
 
+    public CancellationToken Stopping => stop.Token;
+
     public Uri Address(string path) => new(Root, path);
 
     public HlsTestServer Map(string path, byte[] body)

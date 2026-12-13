@@ -12,8 +12,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRatingRepository, IP
         cancellationToken.ThrowIfCancellationRequested();
         if (!file.IsAbsoluteUri || !file.IsFile) return null;
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         // A .NET ordinal collation covers Unicode Windows paths as well as ASCII drive letters.
         connection.CreateCollation("PODCAST_PATH", (left, right) =>
             (OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).Compare(left, right));
@@ -42,8 +41,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRatingRepository, IP
     public async Task<bool> ClearOwnedDownloadAsync(StoredPodcastEpisode episode, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             UPDATE podcast_episodes SET local_path=NULL, downloaded_bytes=NULL, downloaded_utc=NULL
@@ -63,8 +61,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRatingRepository, IP
     {
         if (rating is < 0 or > 5) throw new ArgumentOutOfRangeException(nameof(rating));
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "UPDATE podcast_episodes SET rating=$rating WHERE subscription_id=$sub AND episode_id=$episode;";
         command.Parameters.AddWithValue("$rating", rating);
@@ -79,8 +76,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRatingRepository, IP
         ArgumentNullException.ThrowIfNull(episode); ArgumentNullException.ThrowIfNull(progress); progress.Validate();
         if (episode.LocalPath is null || episode.DownloadedAt is null || episode.DownloadedBytes is null) return false;
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO podcast_playback_positions(subscription_id,episode_id,local_path,position_ticks,duration_ticks,saved_utc)

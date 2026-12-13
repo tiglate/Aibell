@@ -26,8 +26,7 @@ public sealed partial class SqliteTrackRepository : ILyricsStore
     public async Task<StoredLyrics?> GetAsync(Guid trackId, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT kind, origin, source, instrumental, content, stored_utc FROM track_lyrics WHERE track_id=$id;";
         command.Parameters.AddWithValue("$id", trackId.ToString("D"));
@@ -58,8 +57,7 @@ public sealed partial class SqliteTrackRepository : ILyricsStore
     public async Task RemoveAsync(Guid trackId, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "DELETE FROM track_lyrics WHERE track_id=$id;";
         command.Parameters.AddWithValue("$id", trackId.ToString("D"));
@@ -70,8 +68,7 @@ public sealed partial class SqliteTrackRepository : ILyricsStore
         CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         // The WHERE of the conflict clause is what keeps an automatic result from overwriting the user's entry.
         string guard = replaceUserEntry ? "1=1"

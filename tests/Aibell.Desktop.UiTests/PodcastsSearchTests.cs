@@ -150,11 +150,7 @@ public sealed class PodcastsSearchTests
         Assert.That(realized, Is.GreaterThan(0).And.LessThan(Episodes / 4), "Only the visible rows are realized.");
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        while (!condition()) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10, timeout.Token); }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.WaitWhileNotAsync(condition);
 
     private sealed class BlockingHandoff : IPodcastPlaybackHandoff
     {

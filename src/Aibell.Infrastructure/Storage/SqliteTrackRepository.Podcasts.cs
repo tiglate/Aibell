@@ -32,8 +32,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
     public async Task<IReadOnlyList<PodcastSubscription>> ListSubscriptionsAsync(CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, feed_url, title, description, entity_tag, last_modified_utc, subscribed_utc, last_refreshed_utc
@@ -50,8 +49,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
     public async Task<IReadOnlyDictionary<Guid, int>> CountNewEpisodesAsync(CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT subscription_id, COUNT(*) FROM podcast_episodes WHERE is_new=1 GROUP BY subscription_id;";
         Dictionary<Guid, int> counts = [];
@@ -64,8 +62,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
     {
         if (episodeIds is { Count: 0 }) return 0;
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = connection.BeginTransaction();
         int changed = 0;
         await using (SqliteCommand command = connection.CreateCommand())
@@ -93,8 +90,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
     public async Task<IReadOnlyList<StoredPodcastEpisode>> ListEpisodesAsync(Guid subscriptionId, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT e.episode_id, e.title, e.enclosure_url, e.media_type, e.length_bytes, e.published_utc, e.duration_seconds, e.description,
@@ -123,8 +119,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
         ArgumentNullException.ThrowIfNull(subscription); ArgumentNullException.ThrowIfNull(episodes);
         subscription.Validate(); StoredPodcastEpisode.ValidateBatch(subscription.Id, episodes);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = connection.BeginTransaction();
         await using (SqliteCommand command = connection.CreateCommand())
         {
@@ -149,8 +144,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
         ArgumentNullException.ThrowIfNull(subscription); subscription.Validate();
         if (episodes is not null) StoredPodcastEpisode.ValidateBatch(subscription.Id, episodes);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = connection.BeginTransaction();
         await using (SqliteCommand command = connection.CreateCommand())
         {
@@ -214,8 +208,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
     public async Task<bool> RemoveSubscriptionAsync(Guid subscriptionId, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "DELETE FROM podcast_subscriptions WHERE id=$id;";
         command.Parameters.AddWithValue("$id", subscriptionId.ToString("D"));
@@ -227,8 +220,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(localPath); ArgumentOutOfRangeException.ThrowIfNegative(bytes);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "UPDATE podcast_episodes SET local_path=$path, downloaded_bytes=$bytes, downloaded_utc=$at WHERE subscription_id=$sub AND episode_id=$episode;";
         command.Parameters.AddWithValue("$sub", subscriptionId.ToString("D")); command.Parameters.AddWithValue("$episode", episodeId);
@@ -240,8 +232,7 @@ public sealed partial class SqliteTrackRepository : IPodcastRepository
     public async Task<bool> ClearDownloadAsync(Guid subscriptionId, string episodeId, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "UPDATE podcast_episodes SET local_path=NULL, downloaded_bytes=NULL, downloaded_utc=NULL WHERE subscription_id=$sub AND episode_id=$episode;";
         command.Parameters.AddWithValue("$sub", subscriptionId.ToString("D")); command.Parameters.AddWithValue("$episode", episodeId);

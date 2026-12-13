@@ -16,8 +16,7 @@ public sealed partial class SqliteTrackRepository : IPlaylistImportDestination
         if (snapshot.Any(track => track is null || track.Id == Guid.Empty || !track.Location.IsAbsoluteUri || !track.Location.IsFile || track.Location.IsUnc))
             throw new ArgumentException("Every imported track must have a local file location and identity.", nameof(tracks));
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         Guid id = Guid.NewGuid(); string normalized = name.Trim();
         await using (SqliteCommand create = connection.CreateCommand())

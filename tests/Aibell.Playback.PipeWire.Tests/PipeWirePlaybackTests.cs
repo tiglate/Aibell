@@ -11,6 +11,8 @@ namespace Aibell.Playback.PipeWire.Tests;
 /// daemon and play audio frames through it.
 /// </summary>
 [TestFixture]
+[Category("Hardware")]
+[NonParallelizable]
 public sealed class PipeWirePlaybackTests
 {
     private static string? FixturePath => FindFixture();

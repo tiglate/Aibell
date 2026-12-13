@@ -551,27 +551,9 @@ public sealed class TransportKeyboardTests
     private static AutomationPeer AutomationPeerFor(Control control) =>
         ControlAutomationPeer.CreatePeerForElement(control)!;
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
-        while (true)
-        {
-            Dispatcher.UIThread.RunJobs();
-            if (condition()) return;
-            await Task.Delay(10, timeout.Token);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.UntilAsync(condition, 5);
 
-    private static async Task PumpAsync()
-    {
-        for (int index = 0; index < 10; index++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-    }
+    private static Task PumpAsync() => UiTestWait.PumpAsync();
 
     private sealed class TransportTestPlaybackEngine : IPlaybackEngine
     {

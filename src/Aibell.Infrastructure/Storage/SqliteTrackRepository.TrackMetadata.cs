@@ -15,8 +15,7 @@ public sealed partial class SqliteTrackRepository
         metadata.Validate();
         if (fileState?.Size < 0) throw new ArgumentOutOfRangeException(nameof(fileState));
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             UPDATE tracks SET title=$title, artist=$artist, album=$album, album_artist=$albumArtist,

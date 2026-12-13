@@ -10,8 +10,7 @@ public sealed partial class SqliteTrackRepository : IRadioStationRepository
     public async Task<IReadOnlyList<RadioStation>> ListStationsAsync(CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT id, name, stream, genre, creator, description, rating, play_count, last_played_utc, country, country_code, logo_url, catalog_id FROM radio_stations ORDER BY name COLLATE NOCASE, id;";
         List<RadioStation> stations = [];
@@ -43,8 +42,7 @@ public sealed partial class SqliteTrackRepository : IRadioStationRepository
             station.Validate();
         }
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteTransaction transaction = connection.BeginTransaction();
         int imported = 0;
         foreach (RadioStation station in stations)
@@ -69,8 +67,7 @@ public sealed partial class SqliteTrackRepository : IRadioStationRepository
     {
         ArgumentNullException.ThrowIfNull(station); station.Validate();
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = add
             ? "INSERT INTO radio_stations (id, name, stream, genre, creator, description, rating, country, country_code, logo_url, catalog_id) VALUES ($id, $name, $stream, $genre, $creator, $description, $rating, $country, $countryCode, $logo, $catalogId);"
@@ -101,8 +98,7 @@ public sealed partial class SqliteTrackRepository : IRadioStationRepository
     public async Task RemoveStationAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "DELETE FROM radio_stations WHERE id=$id;";
         command.Parameters.AddWithValue("$id", id.ToString("D"));
@@ -112,8 +108,7 @@ public sealed partial class SqliteTrackRepository : IRadioStationRepository
     public async Task RecordStationPlayedAsync(Guid id, DateTimeOffset occurredAt, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "UPDATE radio_stations SET play_count=play_count+1, last_played_utc=$played WHERE id=$id;";
         command.Parameters.AddWithValue("$id", id.ToString("D")); command.Parameters.AddWithValue("$played", occurredAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));

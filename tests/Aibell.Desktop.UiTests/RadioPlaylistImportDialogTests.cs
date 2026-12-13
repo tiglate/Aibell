@@ -122,10 +122,5 @@ public sealed class RadioPlaylistImportDialogTests
     }
     private Button Accept() => dialog.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ConfirmRadioImport");
     private string Status(string name) => dialog.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == name).Text ?? "";
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
-        while (!condition()) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10, deadline.Token); }
-        Dispatcher.UIThread.RunJobs();
-    }
+    private static async Task UntilAsync(Func<bool> condition) { await UiTestWait.UntilAsync(condition, 5); Dispatcher.UIThread.RunJobs(); }
 }

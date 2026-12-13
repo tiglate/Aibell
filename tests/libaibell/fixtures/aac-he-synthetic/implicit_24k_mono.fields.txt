@@ -1,0 +1,9 @@
+# 24 kHz mono LC core; every block: SCE, FIL(EXT_SBR_DATA, bs_header_flag 0, 1 byte), END. Intended: implicit SBR from block 0, 48000/2/2048.
+# source tests/fixtures/aac/rate_24000_mono.aac; per AU: elements (id@startBit-endBit), inserted fills
+AU 0: 6@0-135 0@135-3648 7@3648-3651 | before END: 15 bits
+AU 1: 0@0-2992 7@2992-2995 | before END: 15 bits
+AU 2: 0@0-2401 7@2401-2404 | before END: 15 bits
+AU 3: 0@0-2796 7@2796-2799 | before END: 15 bits
+AU 4: 0@0-2662 7@2662-2665 | before END: 15 bits
+AU 5: 0@0-2306 7@2306-2309 | before END: 15 bits
+AU 6: 0@0-2565 7@2565-2568 | before END: 15 bits

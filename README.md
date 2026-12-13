@@ -142,13 +142,12 @@ work with every output.
 ### Build and run
 
 ```bash
-git clone --recurse-submodules https://github.com/tiglate/Aibell.git
+git clone https://github.com/tiglate/Aibell.git
 cd Aibell
 ./make.sh run
 ```
 
-The decoders come from the [libaibell](https://github.com/tiglate/libaibell) submodule in `external/libaibell`; in an existing
-clone, run `git submodule update --init` first.
+The decoders come from the [libaibell](https://www.nuget.org/packages/libaibell/) NuGet package; PipeWire output uses [ManagedPipeWire](https://www.nuget.org/packages/ManagedPipeWire/). Both restore automatically during the build.
 
 `make.sh` is the one wrapper for building, testing and publishing:
 
@@ -225,7 +224,7 @@ The results are written to `artifacts/packages`. The AppImage, the Flatpak and t
 ## For developers
 
 The solution is `Aibell.slnx`, split into layers that only depend inward: `Aibell.Domain` and `Aibell.Application` (rules and
-ports), `Aibell.Infrastructure` (storage, metadata, plugins), `Aibell.Audio.*` (the managed decoders, from the libaibell submodule in `external/libaibell`, which has their tests), `Aibell.Playback.*`
+ports), `Aibell.Infrastructure` (storage, metadata, plugins), `Aibell.Audio.*` (the managed decoders, from the libaibell NuGet package), `Aibell.Playback.*`
 (the shared engine and the PipeWire, ALSA and WASAPI outputs), `Aibell.Mpd`, `Aibell.Platform.*` and `Aibell.Desktop` (the Avalonia UI).
 Tests live in `tests/Aibell.*.Tests`. The interface text is in `src/Aibell.Desktop/Resources/Strings*.resx`; to add a
 language, copy `Strings.pt-BR.resx`, translate it, add the plural forms the language needs, list the culture in
@@ -245,9 +244,9 @@ language, copy `Strings.pt-BR.resx`, translate it, add the plural forms the lang
 ## License and credits
 
 Aibell is released under the **MIT License**; the full text is in the `LICENSE` file. The one exception is `Aibell.Audio.Alac`, the Apple Lossless
-decoder, which is a port of Apple's code and stays under the **Apache License 2.0** (`external/libaibell/src/Aibell.Audio.Alac/LICENSE.Alac` and `NOTICE`).
-`Aibell.Archive.Rar` is MIT too but derives from libarchive's BSD-licensed RAR readers; its notice is in `external/libaibell/src/Aibell.Archive.Rar/COPYING.Rar`.
-The managed Opus decoder includes material from RFC 6716; its notice is in `external/libaibell/src/Aibell.Audio.Opus/COPYING.Opus`.
+decoder, which is a port of Apple's code and stays under the **Apache License 2.0** (`licenses/libaibell/LICENSE.Alac` and `NOTICE`).
+`Aibell.Archive.Rar` is MIT too but derives from libarchive's BSD-licensed RAR readers; its notice is in `licenses/libaibell/COPYING.Rar`.
+The managed Opus decoder includes material from RFC 6716; its notice is in `licenses/libaibell/COPYING.Opus`.
 
 Copyright (c) 2026 Tiglate Pileser III.
 

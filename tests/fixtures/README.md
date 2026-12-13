@@ -1,8 +1,8 @@
 # Test fixtures
 
-Most test media (the generated one-second tones, tag variants, artwork, codec streams and RAR sets) lives in the libaibell submodule,
-under `external/libaibell/tests/fixtures`, together with the scripts that regenerate it. Test projects link those files through
-`$(LibAibellRoot)tests/fixtures/...`.
+Shared codec test media and regeneration scripts live in `tests/libaibell/fixtures`.
+Test builders in `tests/libaibell/Aibell.Audio.*.Tests` were copied from libaibell at
+commit `8fea624e32d2553386cdb439d0bb03c82ba872d8` (MIT). No decoder source is built here.
 
 This directory keeps only the fixtures that the player itself uses:
 

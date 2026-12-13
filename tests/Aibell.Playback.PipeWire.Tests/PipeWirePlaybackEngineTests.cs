@@ -172,22 +172,4 @@ public sealed class PipeWirePlaybackEngineTests
         Assert.DoesNotThrow(engine.Dispose);
     }
 
-    [Test]
-    public void FormatPod_And_ReadFormats_RoundTrip_The_Negotiated_Audio_Format()
-    {
-        AudioFormat expected = new(48000, 2, SpaAudioFormat.F32Le);
-        SpaPod formatObj = PipeWireStream.FormatPod(expected, SpaParams.EnumFormat);
-        byte[] encoded = formatObj.Write();
-        SpaPod decoded = SpaPod.Read(encoded);
-
-        Assert.That(decoded.ObjectType, Is.EqualTo(SpaObjectType.Format));
-        Assert.That(decoded.ObjectId, Is.EqualTo(SpaParams.EnumFormat));
-
-        SpaPod wrapper = SpaPod.Struct(decoded);
-        List<AudioFormat> formats = PipeWireStream.ReadFormats(wrapper);
-        Assert.That(formats, Has.Count.EqualTo(1));
-        Assert.That(formats[0].SampleRate, Is.EqualTo(48000u));
-        Assert.That(formats[0].Channels, Is.EqualTo(2u));
-        Assert.That(formats[0].FramesPerSecond, Is.EqualTo(48000));
-    }
 }

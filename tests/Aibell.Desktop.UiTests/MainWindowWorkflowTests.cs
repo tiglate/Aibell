@@ -44,6 +44,7 @@ public sealed partial class MainWindowWorkflowTests
     private LibraryMonitoringService monitoring = null!;
     private MainWindowViewModel viewModel = null!;
     private MainWindow window = null!;
+    private bool windowClosed;
     private TestPlaybackEngine engine = null!;
 
     [AvaloniaTest]
@@ -1775,14 +1776,17 @@ public sealed partial class MainWindowWorkflowTests
             curatedCatalog: curatedCatalog, radioLogos: radioLogos,
             lyricsService: lyrics ? new Aibell.Application.Lyrics.LyricsService(repository, new AtlLyricsFileReader(), [], () => viewModel!.LyricsEnabled) : null);
         window = new(viewModel, mediaSession, filePicker, podcastViewModelFactory, audiobooksViewModelFactory, artworkWindowFactory: artworkWindowFactory, mpdViewModelFactory: mpdViewModelFactory);
+        windowClosed = false;
+        window.Closed += (_, _) => windowClosed = true;
         window.Show();
     }
 
     private async Task CloseAsync()
     {
+        if (windowClosed) return;
         foreach (Window owned in window.OwnedWindows.ToArray()) owned.Close();
         window.Close();
-        await UntilAsync(() => !window.IsVisible);
+        await UntilAsync(() => windowClosed);
     }
 
     private async Task ReleaseServicesAsync()

@@ -287,6 +287,10 @@ public sealed partial class MainWindowWorkflowTests
                 Assert.That(viewModel.ClassicPlayer.SeparateWindows, Is.True, "the user's choice is saved explicitly");
                 Assert.That(classic.EqualizerWindow, Is.Not.Null);
             });
+
+            await CloseAsync();
+            Assert.That(window.ClassicWindow, Is.Null);
+            Assert.That((await settings.LoadAsync()).ClassicPlayer?.SeparateWindows, Is.True);
         }
         finally
         {

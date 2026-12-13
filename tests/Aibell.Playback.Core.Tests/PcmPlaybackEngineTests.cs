@@ -252,20 +252,27 @@ public sealed class PcmPlaybackEngineTests
         Assert.That(engine.Rate, Is.EqualTo(1.5));
     }
 
-    [TestCase(2.0, 0.0, 0.9)]
-    [TestCase(0.5, 1.6, 4.0)]
-    public async Task Play_AtAChangedSpeed_TakesProportionallyLonger(double speed, double minSeconds, double maxSeconds)
+    [TestCase(2.0, 0.5)]
+    [TestCase(0.5, 2.0)]
+    public async Task Play_AtAChangedSpeed_RendersTheExpectedAudioDuration(double speed, double expectedSeconds)
     {
-        using var engine = NewEngine(realTime: true);
+        const uint sampleRate = 48_000;
+        int renderedFrames = 0;
+        using var engine = new PcmPlaybackEngine(render => new NullAudioOutput(buffer =>
+        {
+            render(buffer);
+            // The fixture is a continuous tone. Exclude silence padding from underruns and the last buffer.
+            int lastToneSample = buffer.LastIndexOfAnyExcept(0f);
+            renderedFrames += (lastToneSample + AudioChannels.Channels) / AudioChannels.Channels;
+        }, sampleRate, realTime: false));
         await engine.SetRateAsync(speed);
         await engine.LoadAsync(TrackFor("fixture.flac"));
         await engine.PlayAsync();
-        System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
         PlaybackSnapshot ended = await WaitForAsync(engine, state => state.Status is PlaybackStatus.Ended or PlaybackStatus.Faulted);
 
         Assert.That(ended.Status, Is.EqualTo(PlaybackStatus.Ended), ended.Error);
-        Assert.That(clock.Elapsed.TotalSeconds, Is.InRange(minSeconds, maxSeconds));
+        Assert.That((double)renderedFrames / sampleRate, Is.EqualTo(expectedSeconds).Within(0.05));
     }
 
     [Test]

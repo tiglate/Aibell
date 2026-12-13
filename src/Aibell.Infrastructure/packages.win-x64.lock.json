@@ -2,6 +2,12 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "libaibell": {
+        "type": "Direct",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "6V5pJaUmBaAezijvfPE8Pdvy14IlRRQSDpTQTrNEXmRVb0zJzvxgg115owqZMA5qPRtCaMhIgAY33vFkwOWidA=="
+      },
       "Microsoft.Data.Sqlite": {
         "type": "Direct",
         "requested": "[10.0.12, )",
@@ -67,90 +73,6 @@
         "type": "Project",
         "dependencies": {
           "Aibell.Domain": "[1.4.0, )"
-        }
-      },
-      "aibell.archive.rar": {
-        "type": "Project"
-      },
-      "aibell.audio.aac": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.alac": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.core": {
-        "type": "Project"
-      },
-      "aibell.audio.flac": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )",
-          "Aibell.Audio.Ogg": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.matroska": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Aac": "[1.4.0, )",
-          "Aibell.Audio.Alac": "[1.4.0, )",
-          "Aibell.Audio.Core": "[1.4.0, )",
-          "Aibell.Audio.Flac": "[1.4.0, )",
-          "Aibell.Audio.Mp3": "[1.4.0, )",
-          "Aibell.Audio.Opus": "[1.4.0, )",
-          "Aibell.Audio.Tta": "[1.4.0, )",
-          "Aibell.Audio.Vorbis": "[1.4.0, )",
-          "Aibell.Audio.Wav": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.mp3": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.ogg": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.opus": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )",
-          "Aibell.Audio.Ogg": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.spc": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Archive.Rar": "[1.4.0, )",
-          "Aibell.Audio.Core": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.tta": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.vorbis": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )",
-          "Aibell.Audio.Ogg": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.wav": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )"
         }
       },
       "aibell.domain": {

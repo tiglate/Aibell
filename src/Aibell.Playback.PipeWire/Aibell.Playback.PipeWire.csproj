@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ManagedPipeWire" />
     <InternalsVisibleTo Include="Aibell.Playback.PipeWire.Tests" />
     <InternalsVisibleTo Include="Aibell.Desktop.Tests" />
   </ItemGroup>

@@ -145,21 +145,18 @@
           "SQLitePCLRaw.core": "2.1.12"
         }
       },
-      "aibell.audio.aac": {
-        "type": "Project",
-        "dependencies": {
-          "Aibell.Audio.Core": "[1.4.0, )"
-        }
-      },
-      "aibell.audio.core": {
-        "type": "Project"
-      },
       "aibelltools": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Audio.Aac": "[1.4.0, )",
-          "Microsoft.Data.Sqlite": "[10.0.12, )"
+          "Microsoft.Data.Sqlite": "[10.0.12, )",
+          "libaibell": "[1.0.0, )"
         }
+      },
+      "libaibell": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "6V5pJaUmBaAezijvfPE8Pdvy14IlRRQSDpTQTrNEXmRVb0zJzvxgg115owqZMA5qPRtCaMhIgAY33vFkwOWidA=="
       },
       "Microsoft.Data.Sqlite": {
         "type": "CentralTransitive",

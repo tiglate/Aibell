@@ -12,6 +12,8 @@ namespace Aibell.Playback.Alsa.Tests;
 /// discarding device elsewhere.
 /// </summary>
 [TestFixture]
+[Category("Hardware")]
+[NonParallelizable]
 [Platform("Linux", Reason = "ALSA exists only on Linux.")]
 public sealed class AlsaPlaybackTests
 {

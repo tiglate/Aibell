@@ -5,7 +5,6 @@ using static Aibell.Playback.Core.Tests.EngineTestSupport;
 namespace Aibell.Playback.Core.Tests;
 
 [TestFixture]
-[NonParallelizable]
 public sealed class PcmPlaybackEngineTests
 {
     [TestCase("fixture.wav")]
@@ -142,7 +141,7 @@ public sealed class PcmPlaybackEngineTests
     [Test]
     public async Task PauseAndResume_KeepThePosition()
     {
-        using var engine = NewEngine();
+        using var engine = NewEngine(realTime: true);
         await engine.LoadAsync(TrackFor("fixture.wav", 5));
         await engine.PlayAsync();
         await Task.Delay(300);
@@ -164,7 +163,7 @@ public sealed class PcmPlaybackEngineTests
     [Test]
     public async Task Stop_ResetsToTheStart()
     {
-        using var engine = NewEngine();
+        using var engine = NewEngine(realTime: true);
         await engine.LoadAsync(TrackFor("fixture.wav", 5));
         await engine.PlayAsync();
         await Task.Delay(200);
@@ -194,7 +193,7 @@ public sealed class PcmPlaybackEngineTests
     [TestCase("fixture.ogg")]
     public async Task Seek_WhilePlaying_JumpsForward(string fixture)
     {
-        using var engine = NewEngine();
+        using var engine = NewEngine(realTime: true);
         await engine.LoadAsync(TrackFor(fixture, 1));
         await engine.PlayAsync();
 
@@ -257,7 +256,7 @@ public sealed class PcmPlaybackEngineTests
     [TestCase(0.5, 1.6, 4.0)]
     public async Task Play_AtAChangedSpeed_TakesProportionallyLonger(double speed, double minSeconds, double maxSeconds)
     {
-        using var engine = NewEngine();
+        using var engine = NewEngine(realTime: true);
         await engine.SetRateAsync(speed);
         await engine.LoadAsync(TrackFor("fixture.flac"));
         await engine.PlayAsync();
@@ -273,7 +272,7 @@ public sealed class PcmPlaybackEngineTests
     [Retry(2)] // Wall-clock timing: a loaded CI runner can stall the test thread past the end of the short fixture.
     public async Task SetRate_WhilePlaying_KeepsThePositionInSourceTime()
     {
-        using var engine = NewEngine();
+        using var engine = NewEngine(realTime: true);
         await engine.LoadAsync(TrackFor("fixture.wav"));
         await engine.SeekAsync(TimeSpan.FromSeconds(0.2));
         await engine.PlayAsync();

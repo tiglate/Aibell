@@ -7,6 +7,7 @@ using NUnit.Framework;
 namespace Aibell.Desktop.Tests;
 
 [TestFixture]
+[NonParallelizable]
 public sealed partial class LocalizationTests
 {
     private static string Root

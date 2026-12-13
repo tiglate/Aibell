@@ -76,7 +76,7 @@ public sealed class XiphContainerMetadataTests
             async Task<TrackFileDetails> Apply(MetadataEdit edit)
             {
                 await using IStagedMetadataEdit staged = await new AtlMetadataEditStager().StageAsync(new Uri(source), edit);
-                File.Copy(staged.StagedFile.LocalPath, source, overwrite: true);
+                await File.WriteAllBytesAsync(source, await File.ReadAllBytesAsync(staged.StagedFile.LocalPath));
                 return await new AtlTrackFileDetailsReader().ReadAsync(new Uri(source));
             }
 

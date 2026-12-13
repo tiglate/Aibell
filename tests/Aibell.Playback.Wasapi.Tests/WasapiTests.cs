@@ -19,6 +19,7 @@ public sealed class WasapiTests
     }
 
     [Test]
+    [Category("Hardware")]
     public void Output_PullsStereoFloatWhileRunning_AndNotAfterStop()
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("WASAPI exists only on Windows.");
@@ -46,6 +47,7 @@ public sealed class WasapiTests
     }
 
     [Test]
+    [Category("Hardware")]
     public async Task Engine_PlaysAFixtureToTheEnd()
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("WASAPI exists only on Windows.");

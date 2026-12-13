@@ -4,6 +4,115 @@ namespace Aibell.Infrastructure.Storage;
 
 public sealed partial class SqliteTrackRepository
 {
+    private const string CurrentSchemaV19Sql = $"""
+        CREATE TABLE tracks (
+            id TEXT PRIMARY KEY NOT NULL,
+            location TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL,
+            artist TEXT NOT NULL,
+            album TEXT NOT NULL,
+            genre TEXT NOT NULL DEFAULT '',
+            album_artist TEXT NOT NULL DEFAULT '',
+            track_number INTEGER NOT NULL DEFAULT 0,
+            year INTEGER NOT NULL DEFAULT 0,
+            rating INTEGER NOT NULL DEFAULT 0 CHECK (rating BETWEEN 0 AND 5),
+            duration_ticks INTEGER NOT NULL CHECK (duration_ticks >= 0),
+            bit_rate INTEGER NOT NULL DEFAULT 0,
+            bpm REAL NOT NULL DEFAULT 0,
+            channels INTEGER NOT NULL DEFAULT 0,
+            comment TEXT NOT NULL DEFAULT '',
+            composer TEXT NOT NULL DEFAULT '',
+            date_added_utc TEXT NOT NULL DEFAULT '',
+            date_modified_utc TEXT,
+            description TEXT NOT NULL DEFAULT '',
+            disc_number INTEGER NOT NULL DEFAULT 0,
+            episode_number INTEGER NOT NULL DEFAULT 0,
+            keywords TEXT NOT NULL DEFAULT '',
+            last_played_utc TEXT,
+            last_skipped_utc TEXT,
+            play_count INTEGER NOT NULL DEFAULT 0,
+            sample_rate INTEGER NOT NULL DEFAULT 0,
+            season_number INTEGER NOT NULL DEFAULT 0,
+            show_name TEXT NOT NULL DEFAULT '',
+            file_size INTEGER NOT NULL DEFAULT 0,
+            skip_count INTEGER NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT '',
+            updated_at_utc TEXT NOT NULL,
+            metadata_json TEXT
+        );
+        CREATE INDEX ix_tracks_artist_album
+            ON tracks (artist COLLATE NOCASE, album COLLATE NOCASE);
+        CREATE INDEX ix_tracks_genre_artist_album
+            ON tracks (genre COLLATE NOCASE, artist COLLATE NOCASE, album COLLATE NOCASE);
+        CREATE TABLE library_sources (
+            path TEXT PRIMARY KEY NOT NULL
+        );
+        CREATE TABLE track_sources (
+            track_id TEXT NOT NULL,
+            source_path TEXT NOT NULL,
+            PRIMARY KEY (track_id, source_path),
+            FOREIGN KEY (track_id) REFERENCES tracks (id) ON DELETE CASCADE,
+            FOREIGN KEY (source_path) REFERENCES library_sources (path) ON DELETE CASCADE
+        );
+        CREATE INDEX ix_track_sources_source
+            ON track_sources (source_path);
+        CREATE TABLE playlists (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL
+        );
+        CREATE TABLE playlist_entries (
+            playlist_id TEXT NOT NULL,
+            track_id TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            PRIMARY KEY (playlist_id, position),
+            FOREIGN KEY (playlist_id) REFERENCES playlists (id) ON DELETE CASCADE,
+            FOREIGN KEY (track_id) REFERENCES tracks (id) ON DELETE CASCADE
+        );
+        CREATE TABLE smart_playlist_rules (
+            playlist_id TEXT PRIMARY KEY NOT NULL,
+            definition_json TEXT NOT NULL,
+            FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
+        );
+        CREATE TABLE radio_stations (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 200),
+            stream TEXT NOT NULL UNIQUE,
+            genre TEXT NOT NULL DEFAULT '', creator TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '', rating INTEGER NOT NULL DEFAULT 0 CHECK (rating BETWEEN 0 AND 5),
+            play_count INTEGER NOT NULL DEFAULT 0 CHECK (play_count >= 0), last_played_utc TEXT,
+            country TEXT,
+            country_code TEXT,
+            logo_url TEXT,
+            catalog_id TEXT
+        );
+        CREATE UNIQUE INDEX ix_radio_stations_catalog_id ON radio_stations (catalog_id) WHERE catalog_id IS NOT NULL;
+        CREATE TABLE podcast_subscriptions (
+            id TEXT PRIMARY KEY NOT NULL,
+            feed_url TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 500),
+            description TEXT NOT NULL DEFAULT '',
+            entity_tag TEXT, last_modified_utc TEXT,
+            subscribed_utc TEXT NOT NULL, last_refreshed_utc TEXT
+        );
+        CREATE TABLE podcast_episodes (
+            subscription_id TEXT NOT NULL REFERENCES podcast_subscriptions(id) ON DELETE CASCADE,
+            episode_id TEXT NOT NULL CHECK (length(episode_id) BETWEEN 1 AND 4096),
+            title TEXT NOT NULL, enclosure_url TEXT NOT NULL, media_type TEXT,
+            length_bytes INTEGER CHECK (length_bytes IS NULL OR length_bytes >= 0),
+            published_utc TEXT, duration_seconds REAL CHECK (duration_seconds IS NULL OR duration_seconds >= 0), description TEXT NOT NULL DEFAULT '',
+            local_path TEXT, downloaded_bytes INTEGER CHECK (downloaded_bytes IS NULL OR downloaded_bytes >= 0), downloaded_utc TEXT,
+            rating INTEGER NOT NULL DEFAULT 0 CHECK (rating BETWEEN 0 AND 5),
+            image_url TEXT,
+            is_new INTEGER NOT NULL DEFAULT 0 CHECK (is_new IN (0, 1)),
+            PRIMARY KEY (subscription_id, episode_id)
+        );
+        CREATE INDEX ix_podcast_episodes_published ON podcast_episodes(subscription_id, published_utc DESC);
+        {AudiobookSchemaV12Sql}
+        {PodcastPositionsSchemaV13Sql}
+        {LyricsSchemaV19Sql}
+        PRAGMA user_version = 19;
+        """;
+
     // Versions 1–5 shipped with additive, shape-based initialization. Keep that
     // compatibility path as one baseline migration; all later changes have a
     // dedicated step and run only when their version has not been applied.
@@ -13,6 +122,19 @@ public sealed partial class SqliteTrackRepository
         long schemaVersion,
         CancellationToken cancellationToken)
     {
+        if (schemaVersion == 0)
+        {
+            await using SqliteCommand probe = connection.CreateCommand();
+            probe.Transaction = transaction;
+            probe.CommandText = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table');";
+            if ((long)(await probe.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L) == 0L)
+            {
+                probe.CommandText = CurrentSchemaV19Sql;
+                await probe.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+
         if (schemaVersion < 6)
         {
             await MigrateToBaselineSixAsync(connection, transaction, cancellationToken)

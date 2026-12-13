@@ -32,7 +32,11 @@ public sealed class AudiobookShelfServiceTests
     }
 
     [TearDown]
-    public void TearDown() { SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
+    public async Task TearDown()
+    {
+        if (File.Exists(database)) await new SqliteTrackRepository(database).DisposeAsync();
+        Directory.Delete(directory, true);
+    }
 
     private AudiobookShelfService Service(SqliteTrackRepository repository) => new(repository, reader, new AudiobookFiles());
 

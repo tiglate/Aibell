@@ -162,11 +162,7 @@ public sealed class PodcastPositionSelectionTests
         await UntilAsync(() => model.Subscriptions.Count == 2 && model.Episodes.Count == 3);
         model.SelectedEpisode = model.Episodes.Single(item => item.EpisodeId == "first");
     }
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        while (!condition()) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10, timeout.Token); }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.WaitWhileNotAsync(condition);
     private sealed class DelayedMetadata : IMediaMetadataReader
     {
         public CancellationToken Token { get; private set; }

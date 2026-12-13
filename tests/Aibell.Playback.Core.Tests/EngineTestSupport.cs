@@ -14,8 +14,9 @@ internal static class EngineTestSupport
 
     public static Track TrackFor(string fixture, double seconds = 1) => TrackFor(new Uri(Fixture(fixture)), seconds);
 
-    // The silent output paces the callback like a real device, so playback takes real time but needs no sound card.
-    public static PcmPlaybackEngine NewEngine(HttpClient? http = null) => PcmPlaybackEngine.CreateSilent(http);
+    // Fast silent drain by default for functional tests; pass realTime: true when asserting wall-clock pacing or pausing mid-track.
+    public static PcmPlaybackEngine NewEngine(HttpClient? http = null, bool realTime = false) =>
+        new(render => new NullAudioOutput(render, realTime: realTime), http);
 
     /// <summary>
     /// The managed decoders the way the engine opens a stream: the sniffing decoders, then the AAC reader. Tests that decode a file directly use this.

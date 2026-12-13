@@ -188,16 +188,7 @@ public sealed class PluginsPanelTests
         return owner.OwnedWindows[0];
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline) Assert.Fail("Timed out.");
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(20);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.WaitWhileNotAsync(condition);
 
     private static T[] Items<T>(params T[] items) => items;
 

@@ -5,6 +5,7 @@ using NUnit.Framework;
 namespace AibellTools.Tests;
 
 [TestFixture]
+[NonParallelizable]
 public sealed class MsiPackagerTests
 {
     private static readonly XNamespace Wix = "http://wixtoolset.org/schemas/v4/wxs";

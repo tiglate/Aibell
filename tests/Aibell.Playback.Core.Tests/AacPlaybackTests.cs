@@ -164,7 +164,7 @@ public sealed class AacPlaybackTests
     private static readonly HlsOptions Fast = new()
     {
         RequestTimeout = TimeSpan.FromSeconds(5),
-        StallTimeout = TimeSpan.FromSeconds(2),
+        StallTimeout = TimeSpan.FromMilliseconds(400),
         MinimumReload = TimeSpan.FromMilliseconds(20),
         MaximumReload = TimeSpan.FromMilliseconds(100)
     };

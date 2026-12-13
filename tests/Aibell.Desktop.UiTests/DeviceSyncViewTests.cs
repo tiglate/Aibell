@@ -202,16 +202,7 @@ public sealed class DeviceSyncViewTests
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline) Assert.Fail("Timed out.");
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(15);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.WaitWhileNotAsync(condition);
 
     private sealed class FakeVolumes(RemovableVolume[] volumes) : IRemovableVolumeService
     {

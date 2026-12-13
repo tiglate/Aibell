@@ -118,6 +118,8 @@ internal static class SnapPackager
         File.WriteAllText(Path.Combine(gui, "aibell.desktop"), desktop, new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(work, "snap", "snapcraft.yaml"), SnapcraftYaml(appVersion).ReplaceLineEndings("\n"), new UTF8Encoding(false));
 
+        if (!build) return work;
+
         // Offline schema check of the project, including the gnome extension, when snapcraft is installed.
         bool installed = true;
         try
@@ -129,7 +131,6 @@ internal static class SnapPackager
         {
             installed = false;
         }
-        if (!build) return work;
         Packager.Require(installed, "snapcraft is not installed (sudo snap install snapcraft --classic); use --stage-only to write only the project.");
 
         (int code, string log, string error) = RepositoryRoot.Run("snapcraft", ["pack"], work, timeout: TimeSpan.FromMinutes(60));

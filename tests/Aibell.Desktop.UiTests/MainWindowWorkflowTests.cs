@@ -1512,11 +1512,7 @@ public sealed partial class MainWindowWorkflowTests
         Assert.That((await repository.ListStationsAsync()).Single().PlayCount, Is.EqualTo(1));
     }
 
-    private static async Task PumpAsync()
-    {
-        for (int index = 0; index < 10; index++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(10); }
-        Dispatcher.UIThread.RunJobs();
-    }
+    private static Task PumpAsync() => UiTestWait.PumpAsync();
 
     private sealed class BlockingMetadataReader : IMediaMetadataReader
     {
@@ -1805,16 +1801,7 @@ public sealed partial class MainWindowWorkflowTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
-        while (true)
-        {
-            Dispatcher.UIThread.RunJobs();
-            if (condition()) return;
-            await Task.Delay(10, deadline.Token);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.UntilAsync(condition);
 
     private sealed class TestPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl
     {

@@ -773,16 +773,7 @@ public sealed partial class TransportRangeAutomationTests
         Assert.That(seekRange.IsReadOnly, Is.False);
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
-        while (true)
-        {
-            Dispatcher.UIThread.RunJobs();
-            if (condition()) return;
-            await Task.Delay(10, timeout.Token);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.UntilAsync(condition, 5);
 
     // Task.Wait would pump the headless dispatcher and run the posted request early.
     private static void RunOnWorkerWithoutPumping(Action action)
@@ -799,16 +790,7 @@ public sealed partial class TransportRangeAutomationTests
         Assert.That(failure, Is.Null);
     }
 
-    private static async Task PumpAsync()
-    {
-        for (int index = 0; index < 10; index++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-    }
+    private static Task PumpAsync() => UiTestWait.PumpAsync();
 
     private sealed class RangeTestPlaybackEngine : IPlaybackEngine
     {

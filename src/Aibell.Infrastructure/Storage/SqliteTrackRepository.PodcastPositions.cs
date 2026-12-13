@@ -33,8 +33,7 @@ public sealed partial class SqliteTrackRepository : IPodcastPositionRepository
         ArgumentNullException.ThrowIfNull(progress); progress.Validate();
         ArgumentException.ThrowIfNullOrWhiteSpace(localPath);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO podcast_playback_positions(subscription_id,episode_id,local_path,position_ticks,duration_ticks,saved_utc)

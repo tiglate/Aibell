@@ -9,7 +9,7 @@ configuration="${CONFIGURATION:-Debug}"
 action="${1:-}"
 
 usage() {
-    echo "Usage: ./make.sh {build|run|test|coverage|secrets|radio-check|format|clean|publish|deb|appimage|flatpak|snap|msi} [arguments]"
+    echo "Usage: ./make.sh {build|run|test|test-unit|coverage|secrets|radio-check|format|clean|publish|deb|appimage|flatpak|snap|msi} [arguments]"
     echo "Set CONFIGURATION=Release to override the default Debug configuration."
     echo "Set RID (for example linux-x64) to override publish runtime detection."
     echo "deb, appimage, flatpak and snap build Linux x64 packages into artifacts/packages (extra arguments go to the packaging tool command)."
@@ -37,16 +37,20 @@ detect_rid() {
 case "$action" in
     build)
         shift
-        dotnet build "$solution" --configuration "$configuration" --maxcpucount:1 "$@"
+        dotnet build "$solution" --configuration "$configuration" "$@"
         ;;
     run)
         shift
-        dotnet build "$desktop_project" --configuration "$configuration" --maxcpucount:1
+        dotnet build "$desktop_project" --configuration "$configuration"
         dotnet run --project "$desktop_project" --configuration "$configuration" --no-build -- "$@"
         ;;
     test)
         shift
-        dotnet test "$solution" --configuration "$configuration" --maxcpucount:1 "$@"
+        dotnet test "$solution" --configuration "$configuration" "$@"
+        ;;
+    test-unit)
+        shift
+        dotnet test "$solution" --configuration "$configuration" --filter "TestCategory!=Ui&TestCategory!=Hardware" "$@"
         ;;
     coverage)
         shift
@@ -56,7 +60,7 @@ case "$action" in
         fi
         cd "$repo_root"
         dotnet tool restore
-        dotnet build "$solution" --configuration Debug --maxcpucount:1 "$@"
+        dotnet build "$solution" --configuration Debug "$@"
         env DOTNET_COVERAGE_TELEMETRY_OPTOUT=1 AIBELL_NATIVE_PLAYBACK_TESTS=1 \
             AIBELL_METADATA_WRITE_TESTS=1 AIBELL_LINUX_INTEGRATION_TESTS=1 \
             dotnet tool run dotnet-coverage -- collect --settings tests/coverage.settings.xml \
@@ -80,7 +84,7 @@ case "$action" in
         ;;
     clean)
         shift
-        dotnet clean "$solution" --configuration "$configuration" --maxcpucount:1 "$@"
+        dotnet clean "$solution" --configuration "$configuration" "$@"
         artifacts_dir="$repo_root/artifacts"
         case "$artifacts_dir" in
             "$repo_root/artifacts") rm -rf -- "$artifacts_dir" ;;
@@ -95,7 +99,6 @@ case "$action" in
             --runtime "$runtime_id" \
             --self-contained true \
             -p:NuGetLockFilePath="packages.$runtime_id.lock.json" \
-            --maxcpucount:1 \
             --output "$repo_root/artifacts/$runtime_id" \
             "$@"
         ;;
@@ -115,7 +118,6 @@ case "$action" in
             -p:DebugType=none \
             -p:DebugSymbols=false \
             -p:NuGetLockFilePath="packages.linux-x64.lock.json" \
-            --maxcpucount:1 \
             --output "$publish_dir"
         cd "$repo_root"
         dotnet run --project tools/AibellTools -- "$action" --publish-dir "$publish_dir" "$@"
@@ -136,7 +138,6 @@ case "$action" in
             -p:DebugType=none \
             -p:DebugSymbols=false \
             -p:NuGetLockFilePath="packages.win-x64.lock.json" \
-            --maxcpucount:1 \
             --output "$publish_dir"
         cd "$repo_root"
         dotnet tool restore

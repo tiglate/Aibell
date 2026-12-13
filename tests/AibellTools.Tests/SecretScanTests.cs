@@ -4,6 +4,7 @@ using NUnit.Framework;
 namespace AibellTools.Tests;
 
 [TestFixture]
+[NonParallelizable]
 public sealed class SecretScanTests
 {
     private TempFolder folder = null!;

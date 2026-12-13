@@ -88,16 +88,7 @@ public sealed class PodcastsRatingInteractionTests
         Assert.That(((MenuFlyout)button.Flyout!).IsOpen, Is.True, "An actual row-button pointer click must open its rating choices.");
     }
 
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
-        while (true)
-        {
-            Dispatcher.UIThread.RunJobs();
-            if (condition()) return;
-            await Task.Delay(10, timeout.Token);
-        }
-    }
+    private static Task UntilAsync(Func<bool> condition) => UiTestWait.UntilAsync(condition, 5);
 
     private sealed class Offline : IPodcastFeedReader, IPodcastEpisodeDownloader
     {

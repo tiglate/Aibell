@@ -9,7 +9,7 @@
 # CONFIGURATION and RID given on the make command line or in the environment
 # are exported to make.sh. Extra arguments go through ARGS.
 
-ACTIONS := build run test coverage secrets radio-check format clean publish deb appimage flatpak snap msi
+ACTIONS := build run test test-unit coverage secrets radio-check format clean publish deb appimage flatpak snap msi
 
 .PHONY: $(ACTIONS) help
 .DEFAULT_GOAL := help

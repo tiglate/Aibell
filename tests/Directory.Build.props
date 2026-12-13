@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Aibell.Desktop.UiTests' and '$(MSBuildProjectName)' != 'Aibell.Desktop.WorkflowUiTests' and '$(MSBuildProjectName)' != 'Aibell.Playback.Alsa.Tests' and '$(MSBuildProjectName)' != 'Aibell.Playback.PipeWire.Tests' and '$(MSBuildProjectName)' != 'Aibell.Playback.Wasapi.Tests'">
+    <AssemblyAttribute Include="NUnit.Framework.ParallelizableAttribute">
+      <_Parameter1>NUnit.Framework.ParallelScope.Fixtures</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

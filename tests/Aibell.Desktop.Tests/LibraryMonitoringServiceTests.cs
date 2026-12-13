@@ -30,7 +30,7 @@ public sealed class LibraryMonitoringServiceTests
         music = Directory.CreateDirectory(Path.Combine(directory, "music")).FullName;
         repository = new(Path.Combine(directory, "library.db"));
         discovery = new();
-        service = new(repository, new LibraryImportService(discovery, new AtlMediaMetadataReader(), repository), NullLogger<LibraryMonitoringService>.Instance);
+        service = new(repository, new LibraryImportService(discovery, new AtlMediaMetadataReader(), repository), NullLogger<LibraryMonitoringService>.Instance, TimeSpan.FromMilliseconds(25));
     }
 
     [TearDown]
@@ -52,7 +52,7 @@ public sealed class LibraryMonitoringServiceTests
         while (DateTime.UtcNow < deadline)
         {
             if (await condition()) return;
-            await Task.Delay(50);
+            await Task.Delay(10);
         }
         Assert.Fail("The library did not reach the expected state in time.");
     }
@@ -135,8 +135,8 @@ public sealed class LibraryMonitoringServiceTests
 
         await service.StopWatchingAsync(music);
         File.Copy(Fixture("fixture.flac"), Path.Combine(music, "late.flac"));
-        // A change would be imported about a second after it is noticed; there is nothing to wait for when nothing should happen.
-        await Task.Delay(TimeSpan.FromSeconds(3.5));
+        // A change would be imported shortly after the 25 ms debounce window; there is nothing to wait for when nothing should happen.
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
 
         Assert.That(await TrackCount(), Is.EqualTo(1));
         Assert.That(events, Is.Zero);

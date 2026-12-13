@@ -24,7 +24,7 @@
     This product accepts no dependency with unclear or GPL-family terms, so every project that restores ATL (directly or through
     Aibell.Infrastructure) excludes the package's assets: it is never compiled against, copied or shipped.
   -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aibell.Infrastructure' or '$(MSBuildProjectName)' == 'Aibell.Desktop' or '$(MSBuildProjectName)' == 'Aibell.Infrastructure.Tests' or '$(MSBuildProjectName)' == 'Aibell.Desktop.Tests' or '$(MSBuildProjectName)' == 'Aibell.Desktop.UiTests'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aibell.Infrastructure' or '$(MSBuildProjectName)' == 'Aibell.Desktop' or '$(MSBuildProjectName)' == 'Aibell.Infrastructure.Tests' or '$(MSBuildProjectName)' == 'Aibell.Desktop.Tests' or '$(MSBuildProjectName)' == 'Aibell.Desktop.UiTests' or '$(MSBuildProjectName)' == 'Aibell.Desktop.WorkflowUiTests'">
     <PackageReference Include="Ude.NetStandard" ExcludeAssets="all" />
   </ItemGroup>
 </Project>

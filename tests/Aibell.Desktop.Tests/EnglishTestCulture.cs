@@ -13,5 +13,6 @@ public sealed class EnglishTestCulture
         CultureInfo english = CultureInfo.GetCultureInfo("en-US");
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = english;
         CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = english;
+        Aibell.Infrastructure.Storage.SqliteTrackRepository.DefaultDurableWrites = false;
     }
 }

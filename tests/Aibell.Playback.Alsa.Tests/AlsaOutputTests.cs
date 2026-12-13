@@ -49,6 +49,7 @@ public sealed class AlsaOutputTests
     }
 
     [Test]
+    [Category("Hardware")]
     public void The_Default_Device_Can_Be_Opened_Where_There_Is_Sound_Hardware()
     {
         if (!OperatingSystem.IsLinux()) Assert.Ignore("ALSA only runs on Linux.");
@@ -64,6 +65,7 @@ public sealed class AlsaOutputTests
     }
 
     [Test]
+    [Category("Hardware")]
     public void Writing_Before_Starting_Does_Nothing()
     {
         if (!OperatingSystem.IsLinux()) Assert.Ignore("ALSA only runs on Linux.");
@@ -80,6 +82,7 @@ public sealed class AlsaOutputTests
     }
 
     [Test]
+    [Category("Hardware")]
     public void A_Disposed_Device_Refuses_To_Be_Written_To()
     {
         if (!OperatingSystem.IsLinux()) Assert.Ignore("ALSA only runs on Linux.");
@@ -98,6 +101,7 @@ public sealed class AlsaOutputTests
     }
 
     [Test]
+    [Category("Hardware")]
     public void Disposing_Twice_Is_Harmless()
     {
         if (!OperatingSystem.IsLinux()) Assert.Ignore("ALSA only runs on Linux.");

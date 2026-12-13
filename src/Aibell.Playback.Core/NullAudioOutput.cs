@@ -9,16 +9,19 @@ namespace Aibell.Playback.Core;
 internal sealed class NullAudioOutput : IAudioOutput
 {
     private const int PeriodFrames = 480;
+    private const int FastPeriodFrames = 4096;
     private readonly AudioRenderCallback render;
+    private readonly bool realTime;
     private readonly object gate = new();
     private Thread? thread;
     private bool running;
     private bool disposed;
 
-    public NullAudioOutput(AudioRenderCallback render, uint sampleRate = 48000)
+    public NullAudioOutput(AudioRenderCallback render, uint sampleRate = 48000, bool realTime = true)
     {
         ArgumentNullException.ThrowIfNull(render);
         this.render = render;
+        this.realTime = realTime;
         SampleRate = sampleRate;
     }
 
@@ -58,7 +61,8 @@ internal sealed class NullAudioOutput : IAudioOutput
 
     private void Run()
     {
-        float[] buffer = new float[PeriodFrames * AudioChannels.Channels];
+        int periodFrames = realTime ? PeriodFrames : FastPeriodFrames;
+        float[] buffer = new float[periodFrames * AudioChannels.Channels];
         Stopwatch clock = Stopwatch.StartNew();
         long framesPlayed = 0;
         while (true)
@@ -75,8 +79,10 @@ internal sealed class NullAudioOutput : IAudioOutput
             {
                 // A real device would play silence for a failed period; so does this one.
             }
-            framesPlayed += PeriodFrames;
-            TimeSpan due = TimeSpan.FromSeconds((double)framesPlayed / SampleRate) - clock.Elapsed;
+            framesPlayed += periodFrames;
+            TimeSpan due = realTime
+                ? TimeSpan.FromSeconds((double)framesPlayed / SampleRate) - clock.Elapsed
+                : TimeSpan.FromMilliseconds(1);
             lock (gate)
             {
                 if (!running) return;

@@ -16,5 +16,6 @@ public sealed class EnglishTestCulture
         // The classic player's default layout follows the desktop (one window under a tiling compositor); tests expect the
         // classic separate windows wherever they run.
         Classic.ClassicPlayerWindow.SeparateWindowsByDefault = true;
+        Aibell.Infrastructure.Storage.SqliteTrackRepository.DefaultDurableWrites = false;
     }
 }

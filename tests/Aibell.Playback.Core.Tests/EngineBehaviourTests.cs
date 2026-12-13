@@ -52,7 +52,7 @@ public sealed class EngineBehaviourTests
     [Test]
     public async Task Seek_WhilePaused_ResumesFromTheNewPosition()
     {
-        using var engine = NewEngine();
+        using var engine = NewEngine(realTime: true);
         await engine.LoadAsync(TrackFor("fixture.wav", 1));
         await engine.PlayAsync();
         await WaitForAsync(engine, state => state.Position > TimeSpan.FromMilliseconds(100));

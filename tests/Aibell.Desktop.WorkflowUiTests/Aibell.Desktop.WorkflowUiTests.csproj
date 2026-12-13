@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CA1861</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Aibell.Desktop/Aibell.Desktop.csproj" />
+    <ProjectReference Include="../../src/Aibell.Mpd/Aibell.Mpd.csproj" />
+    <Compile Include="../Aibell.Desktop.Tests/ViewModels/MpdFakes.cs" Link="MpdFakes.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/TestAppBuilder.cs" Link="TestAppBuilder.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/EnglishTestCulture.cs" Link="EnglishTestCulture.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/UiTestWait.cs" Link="UiTestWait.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/DelayedFilePicker.cs" Link="DelayedFilePicker.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/LocalAudioHttpServer.cs" Link="LocalAudioHttpServer.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/BlockingPlaybackRepository.cs" Link="BlockingPlaybackRepository.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/PcmCapture.cs" Link="PcmCapture.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/AudiobooksTestWindow.cs" Link="AudiobooksTestWindow.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/ArtworkWindowTests.cs" Link="ArtworkWindowTests.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/AboutWindowTests.cs" Link="AboutWindowTests.cs" />
+    <Compile Include="../Aibell.Desktop.UiTests/MainWindowWorkflowTests*.cs" Link="%(Filename)%(Extension)" />
+    <PackageReference Include="Avalonia.Headless.NUnit" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="NUnit3TestAdapter">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(LibAibellRoot)tests/fixtures/generated/fixture.flac" Link="fixtures/fixture.flac" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/generated/fixture.mp3" Link="fixtures/fixture.mp3" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/generated/fixture.m4a" Link="fixtures/fixture.m4a" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/generated/fixture.wav" Link="fixtures/fixture.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/artwork/cover.png" Link="fixtures/cover.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(LibAibellRoot)tests/fixtures/artwork/back.png" Link="fixtures/back.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

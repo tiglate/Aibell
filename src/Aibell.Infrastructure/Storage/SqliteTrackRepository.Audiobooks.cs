@@ -24,8 +24,7 @@ public sealed partial class SqliteTrackRepository : IAudiobookShelfRepository
     public async Task<IReadOnlyList<AudiobookShelfEntry>> ListShelfAsync(CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT location, title, author, duration_ticks, position_ticks, position_saved_utc, added_utc
@@ -46,8 +45,7 @@ public sealed partial class SqliteTrackRepository : IAudiobookShelfRepository
         ArgumentNullException.ThrowIfNull(entry);
         entry.Validate();
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO audiobook_shelf (location, title, author, duration_ticks, position_ticks, position_saved_utc, added_utc)
@@ -72,8 +70,7 @@ public sealed partial class SqliteTrackRepository : IAudiobookShelfRepository
         ArgumentOutOfRangeException.ThrowIfGreaterThan(position, duration);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(duration, ResumeRules.MaximumDuration);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "UPDATE audiobook_shelf SET position_ticks=$position, duration_ticks=$duration, position_saved_utc=$at WHERE location=$location;";
         command.Parameters.AddWithValue("$location", AudiobookLocation.Key(location));
@@ -86,8 +83,7 @@ public sealed partial class SqliteTrackRepository : IAudiobookShelfRepository
     public async Task<bool> RemoveFromShelfAsync(Uri location, CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = new(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnection connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "DELETE FROM audiobook_shelf WHERE location=$location;";
         command.Parameters.AddWithValue("$location", AudiobookLocation.Key(location));

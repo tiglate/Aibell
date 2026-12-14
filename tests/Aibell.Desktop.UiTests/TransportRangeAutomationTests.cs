@@ -620,7 +620,12 @@ public sealed partial class TransportRangeAutomationTests
             return (seekRange.Minimum, seekRange.Maximum, seekRange.SmallChange, seekRange.LargeChange, seekRange.IsReadOnly);
         });
 
-        await UntilAsync(() => workerReadTask.IsCompleted && engine.CompletedSeeks == 1 && Math.Abs(engine.Snapshot.Volume - 0.45d) < 0.0001);
+        // The engine updates before asynchronous settings persistence completes. The range
+        // publishes its committed value after that work, so wait for the UI as well.
+        await UntilAsync(() => workerReadTask.IsCompleted && engine.CompletedSeeks == 1 &&
+            Math.Abs(engine.Snapshot.Volume - 0.45d) < 0.0001 &&
+            Math.Abs(seekRange.Value - 48d) < 0.001 &&
+            Math.Abs(volumeRange.Value - 0.45d) < 0.0001);
         (double min, double max, double small, double large, bool readOnly) = await workerReadTask;
         Dispatcher.UIThread.RunJobs();
 

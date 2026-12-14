@@ -1,3 +1,4 @@
+using AlsaOutput = ManagedAlsa.AlsaOutput;
 using Aibell.Application.Playback;
 using Aibell.Domain.Media;
 using Aibell.Domain.Playback;
@@ -36,29 +37,19 @@ public sealed class AlsaPlaybackTests
         new(Guid.NewGuid(), new Uri(path), "Test", "Artist", "Album", TimeSpan.FromMinutes(3));
 
     /// <summary>The device the test writes to: the real one when there is one, the discarding one otherwise.</summary>
-    private static string DeviceForTest()
-    {
-        try
-        {
-            using var output = new AlsaOutput(_ => { }, "default");
-            return "default";
-        }
-        catch (InvalidOperationException)
-        {
-            return "null";
-        }
-    }
+    private static string DeviceForTest() =>
+        ManagedAlsa.AlsaRuntime.IsAvailable(out _) ? "default" : "null";
 
     [Test]
-    public void The_Device_Takes_The_Frames_That_Are_Written_To_It()
+    public async Task The_Device_Takes_The_Frames_That_Are_Written_To_It()
     {
         string device = DeviceForTest();
-        using var output = new AlsaOutput(_ => { }, device);
+        using var output = new AlsaOutput(samples => samples.Fill(0.1f), device);
         output.Start();
 
-        float[] block = new float[960 * 2];
-        for (int i = 0; i < block.Length; i++) block[i] = 0.1f;
-        output.Write(block);
+        DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+        while (output.FramesWritten == 0 && output.Failure is null && DateTime.UtcNow < deadline)
+            await Task.Delay(10);
 
         Assert.That(output.FramesWritten, Is.GreaterThan(0), "the device took no frames at all");
         Assert.That(output.Failure, Is.Null);

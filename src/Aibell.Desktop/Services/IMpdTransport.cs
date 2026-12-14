@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 
 namespace Aibell.Desktop.Services;
 

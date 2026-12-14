@@ -1,4 +1,4 @@
-using Aibell.Mpd.Client;
+using ManagedMpd;
 
 namespace Aibell.Desktop.Services;
 

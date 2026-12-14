@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Net.Sockets;
 using Aibell.Desktop.Localization;
 using Aibell.Desktop.Services;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Aibell.Desktop.ViewModels;

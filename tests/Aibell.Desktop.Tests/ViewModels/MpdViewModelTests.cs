@@ -1,6 +1,6 @@
 using Aibell.Desktop.TestSupport;
 using Aibell.Desktop.ViewModels;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 using NUnit.Framework;
 
 namespace Aibell.Desktop.Tests.ViewModels;

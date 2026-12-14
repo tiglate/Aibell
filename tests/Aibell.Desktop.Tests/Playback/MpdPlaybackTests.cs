@@ -3,7 +3,7 @@ using Aibell.Application.Playback;
 using Aibell.Desktop.Services;
 using Aibell.Domain.Media;
 using Aibell.Domain.Playback;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 using NUnit.Framework;
 
 namespace Aibell.Desktop.Tests.Playback;

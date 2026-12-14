@@ -1,4 +1,4 @@
-using Aibell.Mpd.Client;
+using ManagedMpd;
 
 namespace Aibell.Desktop.TestSupport;
 
@@ -40,6 +40,53 @@ internal sealed class FakeMpdClient : IMpdClient
     /// <summary>Fails only the commands it names, so a test can break one call and leave the rest working.</summary>
     public Func<string, Exception?>? FailWhen { get; set; }
     public MpdPicture? Picture { get; set; }
+    public Task<MpdResponse> SendCommandAsync(string command, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<MpdResponse>> SendCommandListAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SeekRelativeAsync(TimeSpan offset, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SeekSongAsync(int songPosition, TimeSpan position, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SeekSongIdAsync(int songId, TimeSpan position, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task ChangeVolumeAsync(int delta, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SetConsumeAsync(MpdConsumeMode mode, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<MpdReplayGainMode> GetReplayGainModeAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SetReplayGainModeAsync(MpdReplayGainMode mode, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SetMixRampDbAsync(double decibels, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SetMixRampDelayAsync(TimeSpan? delay, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<MpdSong>> GetQueueAsync(MpdRange range, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task DeleteRangeAsync(MpdRange range, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task MoveRangeAsync(MpdRange range, int destination, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task MoveIdAsync(int id, int destination, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SwapAsync(int firstPosition, int secondPosition, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SwapIdAsync(int firstId, int secondId, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task ShuffleAsync(MpdRange? range = null, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SetPriorityAsync(int priority, MpdRange range, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SetPriorityIdAsync(int priority, int id, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task LoadPlaylistAsync(string name, MpdRange? range = null, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task ClearPlaylistAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<string>> ListTagAsync(string tag, MpdFilter? filter = null, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<MpdCount> CountAsync(MpdFilter filter, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<int> RescanDatabaseAsync(string path = "", CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task ToggleOutputAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<MpdPicture?> GetEmbeddedPictureAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<MpdPicture?> GetAlbumArtAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<string?> GetStickerAsync(string uri, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyDictionary<string, string>> GetStickersAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SetStickerAsync(string uri, string name, string value, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task DeleteStickerAsync(string uri, string? name = null, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<MpdSongSticker>> FindStickersAsync(string folder, string name, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<string>> GetPartitionsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task SwitchPartitionAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task NewPartitionAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task DeletePartitionAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task MoveOutputAsync(string outputName, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<string>> GetCommandsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<string>> GetNotCommandsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<string>> GetTagTypesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<string>> GetUrlHandlersAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<MpdDecoderPlugin>> GetDecodersAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+
+    public Task<IReadOnlyList<MpdSong>> SearchAsync( MpdFilter filter, string? sort = null, MpdRange? window = null, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<MpdSong>> FindAsync( MpdFilter filter, string? sort = null, MpdRange? window = null, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
+    public Task<IReadOnlyList<MpdGroupedCount>> CountGroupedAsync( MpdFilter filter, string groupTag, CancellationToken cancellationToken = default) => throw new NotSupportedException("This command is not used by Aibell tests.");
     public string ProtocolVersion => "0.23.0";
 
     private Task<T> Do<T>(string call, T value)

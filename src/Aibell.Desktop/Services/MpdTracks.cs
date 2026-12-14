@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Aibell.Domain.Media;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 
 namespace Aibell.Desktop.Services;
 

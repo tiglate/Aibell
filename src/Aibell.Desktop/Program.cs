@@ -23,7 +23,7 @@ using Aibell.Playback.Alsa;
 using Aibell.Playback.PipeWire;
 using Aibell.Infrastructure.Metadata;
 using Aibell.Infrastructure.Plugins;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 using Aibell.Infrastructure.Storage;
 using Aibell.Infrastructure.Settings;
 using Aibell.Infrastructure.Radio;

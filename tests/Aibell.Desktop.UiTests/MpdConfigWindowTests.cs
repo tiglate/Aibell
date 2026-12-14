@@ -3,7 +3,7 @@ using Avalonia.Headless.NUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Aibell.Mpd.Config;
+using ManagedMpd.Config;
 using NUnit.Framework;
 
 namespace Aibell.Desktop.UiTests;

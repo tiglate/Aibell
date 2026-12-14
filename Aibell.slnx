@@ -2,7 +2,6 @@
   <Project Path="src/Aibell.Domain/Aibell.Domain.csproj" />
   <Project Path="src/Aibell.Application/Aibell.Application.csproj" />
   <Project Path="src/Aibell.Infrastructure/Aibell.Infrastructure.csproj" />
-  <Project Path="src/Aibell.Mpd/Aibell.Mpd.csproj" />
   <Project Path="src/Aibell.Skins.Classic/Aibell.Skins.Classic.csproj" />
   <Project Path="src/Aibell.Playback.Core/Aibell.Playback.Core.csproj" />
   <Project Path="src/Aibell.Playback.Alsa/Aibell.Playback.Alsa.csproj" />
@@ -19,7 +18,6 @@
   <Project Path="tests/Aibell.Desktop.Tests/Aibell.Desktop.Tests.csproj" />
   <Project Path="tests/Aibell.Desktop.UiTests/Aibell.Desktop.UiTests.csproj" />
   <Project Path="tests/Aibell.Desktop.WorkflowUiTests/Aibell.Desktop.WorkflowUiTests.csproj" />
-  <Project Path="tests/Aibell.Mpd.Tests/Aibell.Mpd.Tests.csproj" />
   <Project Path="tests/Aibell.Skins.Classic.Tests/Aibell.Skins.Classic.Tests.csproj" />
   <Project Path="tests/Aibell.Playback.Core.Tests/Aibell.Playback.Core.Tests.csproj" />
   <Project Path="tests/Aibell.Playback.Alsa.Tests/Aibell.Playback.Alsa.Tests.csproj" />

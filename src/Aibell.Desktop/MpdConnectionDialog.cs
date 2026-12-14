@@ -1,6 +1,6 @@
 using Aibell.Desktop.Localization;
 using Aibell.Desktop.ViewModels;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;

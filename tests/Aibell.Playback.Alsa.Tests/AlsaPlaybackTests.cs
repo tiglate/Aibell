@@ -37,18 +37,8 @@ public sealed class AlsaPlaybackTests
         new(Guid.NewGuid(), new Uri(path), "Test", "Artist", "Album", TimeSpan.FromMinutes(3));
 
     /// <summary>The device the test writes to: the real one when there is one, the discarding one otherwise.</summary>
-    private static string DeviceForTest()
-    {
-        try
-        {
-            using var output = new AlsaOutput(_ => { }, "default");
-            return "default";
-        }
-        catch (InvalidOperationException)
-        {
-            return "null";
-        }
-    }
+    private static string DeviceForTest() =>
+        ManagedAlsa.AlsaRuntime.IsAvailable(out _) ? "default" : "null";
 
     [Test]
     public async Task The_Device_Takes_The_Frames_That_Are_Written_To_It()

@@ -1,13 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- ALSA is reached through the system library, so there is nothing to build here. -->
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
-  </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ManagedAlsa" />
     <InternalsVisibleTo Include="Aibell.Playback.Alsa.Tests" />
     <InternalsVisibleTo Include="Aibell.Desktop.Tests" />
   </ItemGroup>

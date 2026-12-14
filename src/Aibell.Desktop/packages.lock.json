@@ -42,6 +42,12 @@
         "resolved": "8.4.2",
         "contentHash": "WadCzGEc2U+3e20avRLng4qNtt4zoOGWrdUISqJWrHe3/FSnrYjuM5Sb4yQb09LhkBXrrI4Zt3dLKgRMbItsrg=="
       },
+      "ManagedMpd": {
+        "type": "Direct",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "x6JJQh3SDFdnmrzeXFWYsEYv8QDaWd/zzhkjQ4rNHcYCVZaF6EGOgDjOHouRItyJEZ5RuiGWmVRm59VOAlQ9Ag=="
+      },
       "Microsoft.Extensions.Hosting": {
         "type": "Direct",
         "requested": "[10.0.12, )",
@@ -536,9 +542,6 @@
           "z440.atl.core": "[7.17.0, )"
         }
       },
-      "aibell.mpd": {
-        "type": "Project"
-      },
       "aibell.platform.linux": {
         "type": "Project",
         "dependencies": {
@@ -556,7 +559,8 @@
         "type": "Project",
         "dependencies": {
           "Aibell.Application": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )"
+          "Aibell.Playback.Core": "[1.4.0, )",
+          "ManagedAlsa": "[1.0.0, )"
         }
       },
       "aibell.playback.core": {
@@ -590,6 +594,12 @@
         "requested": "[1.0.0, )",
         "resolved": "1.0.0",
         "contentHash": "6V5pJaUmBaAezijvfPE8Pdvy14IlRRQSDpTQTrNEXmRVb0zJzvxgg115owqZMA5qPRtCaMhIgAY33vFkwOWidA=="
+      },
+      "ManagedAlsa": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "/9ZfGcc3YQritjHdpkMhsMyftp/PxGJzUZ1xb1DtKye9vz48z4M5Y8FebcVi6FKUpDB4PbqHOkN/rlSUx/qPwQ=="
       },
       "ManagedPipeWire": {
         "type": "CentralTransitive",

@@ -1,7 +1,6 @@
 using Aibell.Desktop.Localization;
 using Aibell.Desktop.Services;
-using Aibell.Mpd.Config;
-using Aibell.Mpd.Config.Editing;
+using ManagedMpd.Config;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;

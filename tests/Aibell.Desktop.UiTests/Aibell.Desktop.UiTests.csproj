@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Aibell.Desktop/Aibell.Desktop.csproj" />
-    <ProjectReference Include="../../src/Aibell.Mpd/Aibell.Mpd.csproj" />
+    <PackageReference Include="ManagedMpd" />
     <Compile Remove="MainWindowWorkflowTests*.cs;ArtworkWindowTests.cs;AboutWindowTests.cs" />
     <Compile Include="../Aibell.Desktop.Tests/ViewModels/MpdFakes.cs" Link="MpdFakes.cs" />
     <PackageReference Include="Avalonia.Headless.NUnit" />

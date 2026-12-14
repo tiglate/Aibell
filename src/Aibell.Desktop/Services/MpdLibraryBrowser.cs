@@ -1,6 +1,6 @@
 using Aibell.Application.Library;
 using Aibell.Domain.Media;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 
 namespace Aibell.Desktop.Services;
 

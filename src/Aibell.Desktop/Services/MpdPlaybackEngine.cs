@@ -2,7 +2,7 @@ using System.ComponentModel;
 using Aibell.Application.Playback;
 using Aibell.Desktop.Localization;
 using Aibell.Domain.Media;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 
 namespace Aibell.Desktop.Services;
 

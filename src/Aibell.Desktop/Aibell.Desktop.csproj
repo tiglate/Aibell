@@ -12,7 +12,7 @@
     <ProjectReference Include="../Aibell.Platform.Windows/Aibell.Platform.Windows.csproj" />
     <ProjectReference Include="../Aibell.Infrastructure/Aibell.Infrastructure.csproj" />
     <ProjectReference Include="../Aibell.Skins.Classic/Aibell.Skins.Classic.csproj" />
-    <ProjectReference Include="../Aibell.Mpd/Aibell.Mpd.csproj" />
+    <PackageReference Include="ManagedMpd" />
     <ProjectReference Include="../Aibell.Playback.Core/Aibell.Playback.Core.csproj" />
     <ProjectReference Include="../Aibell.Playback.Alsa/Aibell.Playback.Alsa.csproj" />
     <ProjectReference Include="../Aibell.Playback.PipeWire/Aibell.Playback.PipeWire.csproj" />

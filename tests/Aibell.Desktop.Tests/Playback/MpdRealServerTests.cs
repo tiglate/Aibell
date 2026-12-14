@@ -1,7 +1,7 @@
 using Aibell.Application.Playback;
 using Aibell.Desktop.Services;
 using Aibell.Desktop.ViewModels;
-using Aibell.Mpd.Client;
+using ManagedMpd;
 using NUnit.Framework;
 
 namespace Aibell.Desktop.Tests.Playback;

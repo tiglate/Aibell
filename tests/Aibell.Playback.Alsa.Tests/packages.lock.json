@@ -123,7 +123,8 @@
         "type": "Project",
         "dependencies": {
           "Aibell.Application": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )"
+          "Aibell.Playback.Core": "[1.4.0, )",
+          "ManagedAlsa": "[1.0.0, )"
         }
       },
       "aibell.playback.core": {
@@ -138,6 +139,12 @@
         "requested": "[1.0.0, )",
         "resolved": "1.0.0",
         "contentHash": "6V5pJaUmBaAezijvfPE8Pdvy14IlRRQSDpTQTrNEXmRVb0zJzvxgg115owqZMA5qPRtCaMhIgAY33vFkwOWidA=="
+      },
+      "ManagedAlsa": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "/9ZfGcc3YQritjHdpkMhsMyftp/PxGJzUZ1xb1DtKye9vz48z4M5Y8FebcVi6FKUpDB4PbqHOkN/rlSUx/qPwQ=="
       }
     }
   }

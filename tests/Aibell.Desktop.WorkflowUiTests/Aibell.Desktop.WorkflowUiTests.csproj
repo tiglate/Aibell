@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Aibell.Desktop/Aibell.Desktop.csproj" />
-    <ProjectReference Include="../../src/Aibell.Mpd/Aibell.Mpd.csproj" />
+    <PackageReference Include="ManagedMpd" />
     <Compile Include="../Aibell.Desktop.Tests/ViewModels/MpdFakes.cs" Link="MpdFakes.cs" />
     <Compile Include="../Aibell.Desktop.UiTests/TestAppBuilder.cs" Link="TestAppBuilder.cs" />
     <Compile Include="../Aibell.Desktop.UiTests/EnglishTestCulture.cs" Link="EnglishTestCulture.cs" />

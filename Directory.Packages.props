@@ -8,6 +8,7 @@
     <PackageVersion Include="ManagedMpd" Version="1.0.0" />
     <PackageVersion Include="ManagedAlsa" Version="1.0.0" />
     <PackageVersion Include="ManagedPipeWire" Version="1.0.0" />
+    <PackageVersion Include="ManagedWasapi" Version="1.0.0" />
     <PackageVersion Include="Avalonia" Version="12.1.4" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.1.4" />
     <PackageVersion Include="Avalonia.Headless.NUnit" Version="12.1.4" />

@@ -5,7 +5,7 @@ using Aibell.Domain.Playback;
 namespace Aibell.Playback.Core;
 
 /// <summary>
-/// The built-in player for outputs that pull audio from a callback (WASAPI on Windows, and a silent output for tests and machines
+/// The built-in player for outputs that pull audio from a callback (including the silent output for tests and machines
 /// without sound): the managed decoders, the equalizer, balance, spectrum and the pitch-preserving playback speed, done on the decoded audio.
 /// </summary>
 public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, ISpectrumSource, IDisposable

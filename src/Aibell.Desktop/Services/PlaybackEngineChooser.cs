@@ -4,7 +4,7 @@ using Aibell.Application.Settings;
 using Aibell.Infrastructure.Settings;
 using Aibell.Playback.Alsa;
 using Aibell.Playback.PipeWire;
-using Aibell.Playback.Wasapi;
+using WasapiRuntime = ManagedWasapi.WasapiRuntime;
 
 namespace Aibell.Desktop.Services;
 

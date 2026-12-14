@@ -147,7 +147,7 @@ cd Aibell
 ./make.sh run
 ```
 
-The decoders come from the [libaibell](https://www.nuget.org/packages/libaibell/) NuGet package; PipeWire output uses [ManagedPipeWire](https://www.nuget.org/packages/ManagedPipeWire/). ALSA output uses [ManagedAlsa](https://www.nuget.org/packages/ManagedAlsa/). The MPD client and configuration editor use [ManagedMpd](https://www.nuget.org/packages/ManagedMpd/). These packages restore automatically during the build.
+The decoders come from the [libaibell](https://www.nuget.org/packages/libaibell/) NuGet package; PipeWire output uses [ManagedPipeWire](https://www.nuget.org/packages/ManagedPipeWire/). ALSA output uses [ManagedAlsa](https://www.nuget.org/packages/ManagedAlsa/). WASAPI output uses [ManagedWasapi](https://www.nuget.org/packages/ManagedWasapi/). The MPD client and configuration editor use [ManagedMpd](https://www.nuget.org/packages/ManagedMpd/). These packages restore automatically during the build.
 
 `make.sh` is the one wrapper for building, testing and publishing:
 
@@ -225,7 +225,7 @@ The results are written to `artifacts/packages`. The AppImage, the Flatpak and t
 
 The solution is `Aibell.slnx`, split into layers that only depend inward: `Aibell.Domain` and `Aibell.Application` (rules and
 ports), `Aibell.Infrastructure` (storage, metadata, plugins), `Aibell.Audio.*` (the managed decoders, from the libaibell NuGet package), `Aibell.Playback.*`
-(the shared engine and the PipeWire, ALSA and WASAPI outputs), `Aibell.Platform.*` and `Aibell.Desktop` (the Avalonia UI).
+(shared decoder integration, a silent engine, and adapters for PipeWire, ALSA and WASAPI), `Aibell.Platform.*` and `Aibell.Desktop` (the Avalonia UI).
 Tests live in `tests/Aibell.*.Tests`. The interface text is in `src/Aibell.Desktop/Resources/Strings*.resx`; to add a
 language, copy `Strings.pt-BR.resx`, translate it, add the plural forms the language needs, list the culture in
 `Aibell.Desktop.csproj` and in the `LocalizationTests`, and run the tests.

@@ -563,22 +563,22 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.4.0, )"
+          "Aibell.Domain": "[1.5.0, )"
         }
       },
       "aibell.desktop": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Domain": "[1.4.0, )",
-          "Aibell.Infrastructure": "[1.4.0, )",
-          "Aibell.Platform.Linux": "[1.4.0, )",
-          "Aibell.Platform.Windows": "[1.4.0, )",
-          "Aibell.Playback.Alsa": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )",
-          "Aibell.Playback.PipeWire": "[1.4.0, )",
-          "Aibell.Playback.Wasapi": "[1.4.0, )",
-          "Aibell.Skins.Classic": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Domain": "[1.5.0, )",
+          "Aibell.Infrastructure": "[1.5.0, )",
+          "Aibell.Platform.Linux": "[1.5.0, )",
+          "Aibell.Platform.Windows": "[1.5.0, )",
+          "Aibell.Playback.Alsa": "[1.5.0, )",
+          "Aibell.Playback.Core": "[1.5.0, )",
+          "Aibell.Playback.PipeWire": "[1.5.0, )",
+          "Aibell.Playback.Wasapi": "[1.5.0, )",
+          "Aibell.Skins.Classic": "[1.5.0, )",
           "Avalonia": "[12.1.4, )",
           "Avalonia.Desktop": "[12.1.4, )",
           "Avalonia.Themes.Fluent": "[12.1.4, )",
@@ -594,8 +594,8 @@
       "aibell.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Domain": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Domain": "[1.5.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",
           "Ude.NetStandard": "[1.2.0, )",
           "libaibell": "[1.0.0, )",
@@ -605,45 +605,46 @@
       "aibell.platform.linux": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
           "Tmds.DBus.Protocol": "[0.94.1, )"
         }
       },
       "aibell.platform.windows": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )"
+          "Aibell.Application": "[1.5.0, )"
         }
       },
       "aibell.playback.alsa": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Playback.Core": "[1.5.0, )",
           "ManagedAlsa": "[1.0.0, )"
         }
       },
       "aibell.playback.core": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
           "libaibell": "[1.0.0, )"
         }
       },
       "aibell.playback.pipewire": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Domain": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Domain": "[1.5.0, )",
+          "Aibell.Playback.Core": "[1.5.0, )",
           "ManagedPipeWire": "[1.0.0, )"
         }
       },
       "aibell.playback.wasapi": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )"
+          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Playback.Core": "[1.5.0, )",
+          "ManagedWasapi": "[1.0.0, )"
         }
       },
       "aibell.skins.classic": {
@@ -706,6 +707,12 @@
         "requested": "[1.0.0, )",
         "resolved": "1.0.0",
         "contentHash": "2BRMF5A+ff5Ck1oY1TXcQ3K0rBdYO09+P7uvUdsV0iR6PCGG1nPTONlyYbG/aLbix+xKE1AM0VQrK7fsC1S5pA=="
+      },
+      "ManagedWasapi": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "+Ve0FNqUV/9Pld13TqXZZ/z5fx+qs6D4I37+p2qM9w5ashwXGAXoHIgj5zV5zrAw0fHaJMePHhvL/RK6Cs5qsA=="
       },
       "Microsoft.Data.Sqlite": {
         "type": "CentralTransitive",

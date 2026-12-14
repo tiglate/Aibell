@@ -8,7 +8,6 @@
     <InternalsVisibleTo Include="Aibell.Playback.Core.Tests" />
     <InternalsVisibleTo Include="Aibell.Playback.PipeWire" />
     <InternalsVisibleTo Include="Aibell.Playback.Wasapi" />
-    <InternalsVisibleTo Include="Aibell.Playback.Wasapi.Tests" />
     <InternalsVisibleTo Include="Aibell.Desktop.Tests" />
     <InternalsVisibleTo Include="Aibell.Desktop.UiTests" />
     <InternalsVisibleTo Include="Aibell.Desktop.WorkflowUiTests" />

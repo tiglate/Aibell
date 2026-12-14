@@ -255,7 +255,7 @@ internal static class Program
             {
                 PlaybackEngineKind.PipeWire => new PipeWirePlaybackEngine(http, soundFontPath, drives, prompt),
                 PlaybackEngineKind.Alsa => new AlsaPlaybackEngine(http, soundFontPath, drives, passwordPrompt: prompt),
-                _ => WasapiPlaybackEngine.Create(http, soundFontPath, drives, prompt),
+                _ => new WasapiPlaybackEngine(http, soundFontPath, drives, prompt),
             };
             return new MpdPlaybackRouter(local, services.GetRequiredService<MpdPlaybackEngine>());
         });

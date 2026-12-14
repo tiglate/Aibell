@@ -2,10 +2,16 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "ManagedWasapi": {
+        "type": "Direct",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "+Ve0FNqUV/9Pld13TqXZZ/z5fx+qs6D4I37+p2qM9w5ashwXGAXoHIgj5zV5zrAw0fHaJMePHhvL/RK6Cs5qsA=="
+      },
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.4.0, )"
+          "Aibell.Domain": "[1.5.0, )"
         }
       },
       "aibell.domain": {
@@ -14,7 +20,7 @@
       "aibell.playback.core": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
           "libaibell": "[1.0.0, )"
         }
       },

@@ -50,6 +50,7 @@ public sealed class PodcastsSearchTests
         // The subscription list is ordered by the repository; select the big show explicitly.
         model.SelectedSubscription = model.Subscriptions.Single(item => item.Id == first);
         await model.WhenEpisodesLoadedAsync();
+        await model.OpenPodcastAsync(new PodcastCardViewModel(model.SelectedSubscription!));
     }
 
     [TearDown]

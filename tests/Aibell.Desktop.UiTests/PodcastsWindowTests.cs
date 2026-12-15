@@ -47,6 +47,7 @@ public sealed class PodcastsWindowTests
     public async Task SubscribeThenReopenOffline_ShowsCachedFeedAndEpisodesWithoutAnyRequest()
     {
         (PodcastsWindow window, _, SqliteTrackRepository repository) = Open();
+        Click("AddPodcastFeed", window);
         Type("PodcastFeedUrl", window, server.FeedUrl.AbsoluteUri);
         Click("SubscribePodcast", window);
         await WaitAsync(() => Status(window).Contains("Subscribed", StringComparison.Ordinal));
@@ -55,8 +56,10 @@ public sealed class PodcastsWindowTests
         int requests = server.Requests;
         server.Dispose();
 
-        (PodcastsWindow reopened, _, _) = Open();
-        await WaitAsync(() => Rows<PodcastSubscriptionItem>(reopened, "PodcastSubscriptionList").Count == 1);
+        (PodcastsWindow reopened, PodcastsViewModel reopenedModel, _) = Open();
+        await WaitAsync(() => reopenedModel.Subscriptions.Count == 1);
+        Click("MyPodcastsTab", reopened);
+        await reopenedModel.OpenPodcastAsync(reopenedModel.PodcastCards.Single());
         await WaitAsync(() => Rows<PodcastEpisodeItem>(reopened, "PodcastEpisodeList").Count == 2);
         Assert.That(requests, Is.EqualTo(1));
         Assert.That(server.Requests, Is.EqualTo(requests), "reopening is offline");

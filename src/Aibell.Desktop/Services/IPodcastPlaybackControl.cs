@@ -3,7 +3,7 @@ namespace Aibell.Desktop.Services;
 /// <summary>Lets the Podcasts view show and control what the shared player is currently playing.</summary>
 public interface IPodcastPlaybackControl
 {
-    /// <summary>The local file the shared player is actively playing (not paused or stopped), or null.</summary>
+    /// <summary>The local file or streamed enclosure actively playing (not paused or stopped), or null.</summary>
     Uri? PodcastPlayingFile { get; }
 
     /// <summary>Raised on the UI thread whenever the shared player's state changes.</summary>

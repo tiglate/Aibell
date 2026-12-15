@@ -577,7 +577,6 @@ L'épisode, ses étoiles et votre abonnement restent. Sa position d'écoute enre
   <data name="Pod.NoPlayback" xml:space="preserve"><value>La lecture n'est pas connectée à la fenêtre principale.</value></data>
   <data name="Pod.NoProgress" xml:space="preserve"><value>Aucune progression</value></data>
   <data name="Pod.NoSavedPosition" xml:space="preserve"><value>Aucune position enregistrée</value></data>
-  <data name="Pod.NoSubscriptions" xml:space="preserve"><value>Aucun abonnement pour l'instant</value></data>
   <data name="Pod.NoneDownloaded" xml:space="preserve"><value>Aucun épisode de cette émission n'est encore téléchargé.</value></data>
   <data name="Pod.NoneSelected" xml:space="preserve"><value>Aucun podcast sélectionné</value></data>
   <data name="Pod.NotesAutomation" xml:space="preserve"><value>Notes de l'émission pour cet épisode</value></data>
@@ -660,7 +659,6 @@ Les fichiers d'épisodes téléchargés restent sur le disque.
   <data name="Pod.Subscribe" xml:space="preserve"><value>S'abonner</value></data>
   <data name="Pod.SubscribeTip" xml:space="preserve"><value>Récupère ce flux une fois et le conserve dans votre bibliothèque</value></data>
   <data name="Pod.Subscribed" xml:space="preserve"><value>Abonné à {0} : {1} épisodes.{2}</value></data>
-  <data name="Pod.SubscribedList" xml:space="preserve"><value>Podcasts suivis</value></data>
   <data name="Pod.Updated" xml:space="preserve"><value>{0} mis à jour</value></data>
   <data name="Pod.WaitPosition" xml:space="preserve"><value>Attendez la fin de l'action de lecture ou de position en cours.</value></data>
   <data name="Podcasts.ProgressSaveFailed" xml:space="preserve"><value>Impossible d'enregistrer la progression du podcast : {0}</value></data>
@@ -1249,4 +1247,39 @@ Modification temporaire : {1}</value></data>
   <data name="Equalizer.BalanceLeft" xml:space="preserve"><value>{0} % à gauche</value></data>
   <data name="Equalizer.BalanceRight" xml:space="preserve"><value>{0} % à droite</value></data>
   <data name="Classic.SeparateWindows" xml:space="preserve"><value>Fenêtres séparées</value></data>
+  <data name="Pod.Category.Technology" xml:space="preserve"><value>Technologie</value></data>
+  <data name="Pod.Category.Games" xml:space="preserve"><value>Jeux vidéo</value></data>
+  <data name="Pod.Category.History" xml:space="preserve"><value>Histoire</value></data>
+  <data name="Pod.Category.Science" xml:space="preserve"><value>Sciences</value></data>
+  <data name="Pod.Category.Investments" xml:space="preserve"><value>Investissements</value></data>
+  <data name="Pod.Category.News" xml:space="preserve"><value>Actualités</value></data>
+  <data name="Pod.Category.Interviews" xml:space="preserve"><value>Entretiens</value></data>
+  <data name="Pod.Category.Miscellaneous" xml:space="preserve"><value>Autres</value></data>
+  <data name="Pod.LanguageUnknown" xml:space="preserve"><value>Non précisée</value></data>
+  <data name="Pod.SubscriptionDetails" xml:space="preserve"><value>Ouvrir le podcast suivi</value></data>
+  <data name="Pod.CardNew" xml:space="preserve"><value>{0} nouveaux</value></data>
+  <data name="Pod.AllLanguages" xml:space="preserve"><value>Toutes les langues</value></data>
+  <data name="Pod.AllPodcasts" xml:space="preserve"><value>Tous les podcasts</value></data>
+  <data name="Pod.Catalog" xml:space="preserve"><value>Catalogue</value></data>
+  <data name="Pod.MyPodcasts" xml:space="preserve"><value>Mes podcasts</value></data>
+  <data name="Pod.AddFeed" xml:space="preserve"><value>+ Ajouter un flux</value></data>
+  <data name="Pod.Categories" xml:space="preserve"><value>Catégories</value></data>
+  <data name="Pod.SearchCategories" xml:space="preserve"><value>Rechercher des catégories…</value></data>
+  <data name="Pod.SearchPodcasts" xml:space="preserve"><value>Rechercher des podcasts…</value></data>
+  <data name="Pod.SortCurated" xml:space="preserve"><value>Recommandés</value></data>
+  <data name="Pod.NoPodcasts" xml:space="preserve"><value>Aucun podcast. Effacez les filtres ou ajoutez un flux à Mes podcasts.</value></data>
+  <data name="Pod.BackToPodcasts" xml:space="preserve"><value>← Retour aux podcasts</value></data>
+  <data name="Pod.SubscribedLabel" xml:space="preserve"><value>✓ Abonné</value></data>
+  <data name="Pod.PlayLatest" xml:space="preserve"><value>Lire le dernier</value></data>
+  <data name="Pod.PreviewHint" xml:space="preserve"><value>Écoutez immédiatement. Abonnez-vous pour conserver ce podcast et télécharger des épisodes.</value></data>
+  <data name="Pod.UnplayedOnly" xml:space="preserve"><value>Non lus uniquement</value></data>
+  <data name="Pod.NewestFirst" xml:space="preserve"><value>Plus récents en premier</value></data>
+  <data name="Pod.OldestFirst" xml:space="preserve"><value>Plus anciens en premier</value></data>
+  <data name="Pod.EpisodeActions" xml:space="preserve"><value>Actions de l’épisode</value></data>
+  <data name="Pod.PreviewFailed" xml:space="preserve"><value>Impossible de prévisualiser ce flux : {0}</value></data>
+  <data name="Pod.NoneUnplayed" xml:space="preserve"><value>Aucun épisode non lu. Effacez les filtres pour tout afficher.</value></data>
+  <data name="Pod.Downloads" xml:space="preserve"><value>Téléchargements</value></data>
+  <data name="Pod.DownloadsDescription" xml:space="preserve"><value>Les épisodes téléchargés de tous vos podcasts, prêts pour l’écoute hors ligne.</value></data>
+  <data name="Pod.SearchDownloads" xml:space="preserve"><value>Rechercher des épisodes téléchargés ou des podcasts…</value></data>
+  <data name="Pod.NoDownloads" xml:space="preserve"><value>Aucun épisode téléchargé. Téléchargez un épisode de podcast pour l’écouter hors ligne.</value></data>
 </root>

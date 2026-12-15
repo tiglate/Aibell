@@ -237,7 +237,9 @@ public sealed class NativePodcastPositionWorkflowTests
         {
             Click(Window, "OpenPodcastsButton");
             await UntilAsync(() => Model.IsPodcastsView && CatalogModel is { IsBusy: false, Episodes.Count: 1 });
+            await CatalogModel!.OpenPodcastAsync(new PodcastCardViewModel(CatalogModel.SelectedSubscription!));
             CatalogModel!.SelectedEpisode = CatalogModel.Episodes.Single();
+            CatalogModel.SelectedEpisode.ActionsExpanded = true;
         }
 
         public async ValueTask DisposeAsync()

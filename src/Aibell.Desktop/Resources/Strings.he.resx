@@ -586,7 +586,6 @@
   <data name="Pod.NoPlayback" xml:space="preserve"><value>הניגון אינו מחובר לחלון הראשי.</value></data>
   <data name="Pod.NoProgress" xml:space="preserve"><value>אין התקדמות</value></data>
   <data name="Pod.NoSavedPosition" xml:space="preserve"><value>אין מיקום שמור</value></data>
-  <data name="Pod.NoSubscriptions" xml:space="preserve"><value>אין עדיין מינויים</value></data>
   <data name="Pod.NoneDownloaded" xml:space="preserve"><value>עדיין לא הורד אף פרק מהתוכנית הזו.</value></data>
   <data name="Pod.NoneSelected" xml:space="preserve"><value>לא נבחר פודקאסט</value></data>
   <data name="Pod.NotesAutomation" xml:space="preserve"><value>הערות התוכנית לפרק הזה</value></data>
@@ -671,7 +670,6 @@
   <data name="Pod.Subscribe" xml:space="preserve"><value>הרשמה</value></data>
   <data name="Pod.SubscribeTip" xml:space="preserve"><value>מביא את העדכון הזה פעם אחת ושומר אותו בספרייה שלכם</value></data>
   <data name="Pod.Subscribed" xml:space="preserve"><value>נרשמתם ל-{0}: {1} פרקים.{2}</value></data>
-  <data name="Pod.SubscribedList" xml:space="preserve"><value>פודקאסטים שנרשמתם אליהם</value></data>
   <data name="Pod.Updated" xml:space="preserve"><value>{0} עודכן</value></data>
   <data name="Pod.WaitPosition" xml:space="preserve"><value>המתינו לסיום פעולת הניגון או המיקום הנוכחית.</value></data>
   <data name="Podcasts.ProgressSaveFailed" xml:space="preserve"><value>לא ניתן היה לשמור את התקדמות הפודקאסט: {0}</value></data>
@@ -1271,4 +1269,39 @@
   <data name="Equalizer.BalanceLeft" xml:space="preserve"><value>{0}% שמאלה</value></data>
   <data name="Equalizer.BalanceRight" xml:space="preserve"><value>{0}% ימינה</value></data>
   <data name="Classic.SeparateWindows" xml:space="preserve"><value>חלונות נפרדים</value></data>
+  <data name="Pod.Category.Technology" xml:space="preserve"><value>טכנולוגיה</value></data>
+  <data name="Pod.Category.Games" xml:space="preserve"><value>משחקים</value></data>
+  <data name="Pod.Category.History" xml:space="preserve"><value>היסטוריה</value></data>
+  <data name="Pod.Category.Science" xml:space="preserve"><value>מדע</value></data>
+  <data name="Pod.Category.Investments" xml:space="preserve"><value>השקעות</value></data>
+  <data name="Pod.Category.News" xml:space="preserve"><value>חדשות</value></data>
+  <data name="Pod.Category.Interviews" xml:space="preserve"><value>ראיונות</value></data>
+  <data name="Pod.Category.Miscellaneous" xml:space="preserve"><value>אחר</value></data>
+  <data name="Pod.LanguageUnknown" xml:space="preserve"><value>לא צוינה</value></data>
+  <data name="Pod.SubscriptionDetails" xml:space="preserve"><value>פתיחת פודקאסט במינוי</value></data>
+  <data name="Pod.CardNew" xml:space="preserve"><value>{0} חדשים</value></data>
+  <data name="Pod.AllLanguages" xml:space="preserve"><value>כל השפות</value></data>
+  <data name="Pod.AllPodcasts" xml:space="preserve"><value>כל הפודקאסטים</value></data>
+  <data name="Pod.Catalog" xml:space="preserve"><value>קטלוג</value></data>
+  <data name="Pod.MyPodcasts" xml:space="preserve"><value>הפודקאסטים שלי</value></data>
+  <data name="Pod.AddFeed" xml:space="preserve"><value>+ הוספת פיד</value></data>
+  <data name="Pod.Categories" xml:space="preserve"><value>קטגוריות</value></data>
+  <data name="Pod.SearchCategories" xml:space="preserve"><value>חיפוש קטגוריות…</value></data>
+  <data name="Pod.SearchPodcasts" xml:space="preserve"><value>חיפוש פודקאסטים…</value></data>
+  <data name="Pod.SortCurated" xml:space="preserve"><value>מומלצים</value></data>
+  <data name="Pod.NoPodcasts" xml:space="preserve"><value>אין פודקאסטים. יש לנקות מסננים או להוסיף פיד לפודקאסטים שלי.</value></data>
+  <data name="Pod.BackToPodcasts" xml:space="preserve"><value>חזרה לפודקאסטים</value></data>
+  <data name="Pod.SubscribedLabel" xml:space="preserve"><value>✓ נרשמת</value></data>
+  <data name="Pod.PlayLatest" xml:space="preserve"><value>ניגון הפרק האחרון</value></data>
+  <data name="Pod.PreviewHint" xml:space="preserve"><value>אפשר לנגן מיד. יש להירשם כדי לשמור את הפודקאסט באוסף ולהוריד פרקים.</value></data>
+  <data name="Pod.UnplayedOnly" xml:space="preserve"><value>רק פרקים שלא נוגנו</value></data>
+  <data name="Pod.NewestFirst" xml:space="preserve"><value>מהחדש לישן</value></data>
+  <data name="Pod.OldestFirst" xml:space="preserve"><value>מהישן לחדש</value></data>
+  <data name="Pod.EpisodeActions" xml:space="preserve"><value>פעולות לפרק</value></data>
+  <data name="Pod.PreviewFailed" xml:space="preserve"><value>לא ניתן להציג תצוגה מקדימה של הפיד: {0}</value></data>
+  <data name="Pod.NoneUnplayed" xml:space="preserve"><value>אין פרקים שלא נוגנו. יש לנקות מסננים להצגת הכול.</value></data>
+  <data name="Pod.Downloads" xml:space="preserve"><value>הורדות</value></data>
+  <data name="Pod.DownloadsDescription" xml:space="preserve"><value>פרקים שהורדו מכל הפודקאסטים שלך, מוכנים להאזנה ללא חיבור לרשת.</value></data>
+  <data name="Pod.SearchDownloads" xml:space="preserve"><value>חיפוש פרקים שהורדו או פודקאסטים…</value></data>
+  <data name="Pod.NoDownloads" xml:space="preserve"><value>אין עדיין פרקים שהורדו. יש להוריד פרק מפודקאסט כדי להאזין ללא חיבור לרשת.</value></data>
 </root>

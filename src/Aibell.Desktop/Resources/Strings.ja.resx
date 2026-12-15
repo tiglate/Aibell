@@ -568,7 +568,6 @@
   <data name="Pod.NoPlayback" xml:space="preserve"><value>再生がメインウィンドウに接続されていません。</value></data>
   <data name="Pod.NoProgress" xml:space="preserve"><value>進行状況なし</value></data>
   <data name="Pod.NoSavedPosition" xml:space="preserve"><value>保存された位置なし</value></data>
-  <data name="Pod.NoSubscriptions" xml:space="preserve"><value>購読はまだありません</value></data>
   <data name="Pod.NoneDownloaded" xml:space="preserve"><value>この番組のエピソードはまだダウンロードされていません。</value></data>
   <data name="Pod.NoneSelected" xml:space="preserve"><value>ポッドキャストが選ばれていません</value></data>
   <data name="Pod.NotesAutomation" xml:space="preserve"><value>このエピソードの番組ノート</value></data>
@@ -649,7 +648,6 @@
   <data name="Pod.Subscribe" xml:space="preserve"><value>購読</value></data>
   <data name="Pod.SubscribeTip" xml:space="preserve"><value>このフィードを一度取得し、ライブラリに保持します</value></data>
   <data name="Pod.Subscribed" xml:space="preserve"><value>{0} を購読しました: {1} エピソード。{2}</value></data>
-  <data name="Pod.SubscribedList" xml:space="preserve"><value>購読中のポッドキャスト</value></data>
   <data name="Pod.Updated" xml:space="preserve"><value>{0} を更新しました</value></data>
   <data name="Pod.WaitPosition" xml:space="preserve"><value>現在の再生または位置の操作が終わるまでお待ちください。</value></data>
   <data name="Podcasts.ProgressSaveFailed" xml:space="preserve"><value>ポッドキャストの進行状況を保存できませんでした: {0}</value></data>
@@ -1227,4 +1225,39 @@
   <data name="Equalizer.BalanceLeft" xml:space="preserve"><value>左 {0}%</value></data>
   <data name="Equalizer.BalanceRight" xml:space="preserve"><value>右 {0}%</value></data>
   <data name="Classic.SeparateWindows" xml:space="preserve"><value>ウィンドウを分ける</value></data>
+  <data name="Pod.Category.Technology" xml:space="preserve"><value>テクノロジー</value></data>
+  <data name="Pod.Category.Games" xml:space="preserve"><value>ゲーム</value></data>
+  <data name="Pod.Category.History" xml:space="preserve"><value>歴史</value></data>
+  <data name="Pod.Category.Science" xml:space="preserve"><value>科学</value></data>
+  <data name="Pod.Category.Investments" xml:space="preserve"><value>投資</value></data>
+  <data name="Pod.Category.News" xml:space="preserve"><value>ニュース</value></data>
+  <data name="Pod.Category.Interviews" xml:space="preserve"><value>インタビュー</value></data>
+  <data name="Pod.Category.Miscellaneous" xml:space="preserve"><value>その他</value></data>
+  <data name="Pod.LanguageUnknown" xml:space="preserve"><value>未指定</value></data>
+  <data name="Pod.SubscriptionDetails" xml:space="preserve"><value>購読中のポッドキャストを開く</value></data>
+  <data name="Pod.CardNew" xml:space="preserve"><value>新着 {0} 件</value></data>
+  <data name="Pod.AllLanguages" xml:space="preserve"><value>すべての言語</value></data>
+  <data name="Pod.AllPodcasts" xml:space="preserve"><value>すべてのポッドキャスト</value></data>
+  <data name="Pod.Catalog" xml:space="preserve"><value>カタログ</value></data>
+  <data name="Pod.MyPodcasts" xml:space="preserve"><value>マイポッドキャスト</value></data>
+  <data name="Pod.AddFeed" xml:space="preserve"><value>＋ フィードを追加</value></data>
+  <data name="Pod.Categories" xml:space="preserve"><value>カテゴリ</value></data>
+  <data name="Pod.SearchCategories" xml:space="preserve"><value>カテゴリを検索…</value></data>
+  <data name="Pod.SearchPodcasts" xml:space="preserve"><value>ポッドキャストを検索…</value></data>
+  <data name="Pod.SortCurated" xml:space="preserve"><value>おすすめ</value></data>
+  <data name="Pod.NoPodcasts" xml:space="preserve"><value>ポッドキャストがありません。フィルターを解除するか、フィードを追加してください。</value></data>
+  <data name="Pod.BackToPodcasts" xml:space="preserve"><value>← 一覧に戻る</value></data>
+  <data name="Pod.SubscribedLabel" xml:space="preserve"><value>✓ 購読中</value></data>
+  <data name="Pod.PlayLatest" xml:space="preserve"><value>最新を再生</value></data>
+  <data name="Pod.PreviewHint" xml:space="preserve"><value>すぐに再生できます。購読するとマイポッドキャストに保存し、エピソードをダウンロードできます。</value></data>
+  <data name="Pod.UnplayedOnly" xml:space="preserve"><value>未再生のみ</value></data>
+  <data name="Pod.NewestFirst" xml:space="preserve"><value>新しい順</value></data>
+  <data name="Pod.OldestFirst" xml:space="preserve"><value>古い順</value></data>
+  <data name="Pod.EpisodeActions" xml:space="preserve"><value>エピソードの操作</value></data>
+  <data name="Pod.PreviewFailed" xml:space="preserve"><value>フィードをプレビューできませんでした: {0}</value></data>
+  <data name="Pod.NoneUnplayed" xml:space="preserve"><value>未再生のエピソードはありません。フィルターを解除するとすべて表示されます。</value></data>
+  <data name="Pod.Downloads" xml:space="preserve"><value>ダウンロード</value></data>
+  <data name="Pod.DownloadsDescription" xml:space="preserve"><value>すべてのポッドキャストのダウンロード済みエピソードをオフラインで再生できます。</value></data>
+  <data name="Pod.SearchDownloads" xml:space="preserve"><value>ダウンロード済みエピソードやポッドキャストを検索…</value></data>
+  <data name="Pod.NoDownloads" xml:space="preserve"><value>ダウンロード済みエピソードはありません。エピソードをダウンロードするとオフラインで再生できます。</value></data>
 </root>

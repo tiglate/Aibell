@@ -39,8 +39,10 @@ public sealed class PodcastsRatingInteractionTests
             {
                 window.Show();
                 await UntilAsync(() => model.Episodes.Count == 2);
+                await model.OpenPodcastAsync(new PodcastCardViewModel(model.SelectedSubscription!));
                 PodcastEpisodeItem first = model.Episodes.Single(item => item.EpisodeId == "first");
                 PodcastEpisodeItem second = model.Episodes.Single(item => item.EpisodeId == "second");
+                second.ActionsExpanded = true;
                 model.SelectedEpisode = first;
                 Dispatcher.UIThread.RunJobs();
                 Button rating = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "RateEpisode" && ReferenceEquals(button.DataContext, second));

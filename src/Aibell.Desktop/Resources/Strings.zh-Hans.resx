@@ -568,7 +568,6 @@
   <data name="Pod.NoPlayback" xml:space="preserve"><value>播放功能未连接到主窗口。</value></data>
   <data name="Pod.NoProgress" xml:space="preserve"><value>无进度</value></data>
   <data name="Pod.NoSavedPosition" xml:space="preserve"><value>没有保存的位置</value></data>
-  <data name="Pod.NoSubscriptions" xml:space="preserve"><value>尚无订阅</value></data>
   <data name="Pod.NoneDownloaded" xml:space="preserve"><value>此节目尚无已下载的剧集。</value></data>
   <data name="Pod.NoneSelected" xml:space="preserve"><value>未选择播客</value></data>
   <data name="Pod.NotesAutomation" xml:space="preserve"><value>此剧集的节目备注</value></data>
@@ -649,7 +648,6 @@
   <data name="Pod.Subscribe" xml:space="preserve"><value>订阅</value></data>
   <data name="Pod.SubscribeTip" xml:space="preserve"><value>获取一次此订阅源并保存在您的媒体库中</value></data>
   <data name="Pod.Subscribed" xml:space="preserve"><value>已订阅 {0}：{1} 集。{2}</value></data>
-  <data name="Pod.SubscribedList" xml:space="preserve"><value>已订阅的播客</value></data>
   <data name="Pod.Updated" xml:space="preserve"><value>已更新 {0}</value></data>
   <data name="Pod.WaitPosition" xml:space="preserve"><value>请等待当前的播放或位置操作完成。</value></data>
   <data name="Podcasts.ProgressSaveFailed" xml:space="preserve"><value>无法保存播客进度：{0}</value></data>
@@ -1227,4 +1225,39 @@
   <data name="Equalizer.BalanceLeft" xml:space="preserve"><value>偏左 {0}%</value></data>
   <data name="Equalizer.BalanceRight" xml:space="preserve"><value>偏右 {0}%</value></data>
   <data name="Classic.SeparateWindows" xml:space="preserve"><value>分离窗口</value></data>
+  <data name="Pod.Category.Technology" xml:space="preserve"><value>科技</value></data>
+  <data name="Pod.Category.Games" xml:space="preserve"><value>游戏</value></data>
+  <data name="Pod.Category.History" xml:space="preserve"><value>历史</value></data>
+  <data name="Pod.Category.Science" xml:space="preserve"><value>科学</value></data>
+  <data name="Pod.Category.Investments" xml:space="preserve"><value>投资</value></data>
+  <data name="Pod.Category.News" xml:space="preserve"><value>新闻</value></data>
+  <data name="Pod.Category.Interviews" xml:space="preserve"><value>访谈</value></data>
+  <data name="Pod.Category.Miscellaneous" xml:space="preserve"><value>其他</value></data>
+  <data name="Pod.LanguageUnknown" xml:space="preserve"><value>未指定</value></data>
+  <data name="Pod.SubscriptionDetails" xml:space="preserve"><value>打开已订阅播客</value></data>
+  <data name="Pod.CardNew" xml:space="preserve"><value>{0} 条新内容</value></data>
+  <data name="Pod.AllLanguages" xml:space="preserve"><value>所有语言</value></data>
+  <data name="Pod.AllPodcasts" xml:space="preserve"><value>所有播客</value></data>
+  <data name="Pod.Catalog" xml:space="preserve"><value>目录</value></data>
+  <data name="Pod.MyPodcasts" xml:space="preserve"><value>我的播客</value></data>
+  <data name="Pod.AddFeed" xml:space="preserve"><value>＋ 添加订阅源</value></data>
+  <data name="Pod.Categories" xml:space="preserve"><value>分类</value></data>
+  <data name="Pod.SearchCategories" xml:space="preserve"><value>搜索分类…</value></data>
+  <data name="Pod.SearchPodcasts" xml:space="preserve"><value>搜索播客…</value></data>
+  <data name="Pod.SortCurated" xml:space="preserve"><value>推荐</value></data>
+  <data name="Pod.NoPodcasts" xml:space="preserve"><value>没有播客。请清除筛选或将订阅源添加到我的播客。</value></data>
+  <data name="Pod.BackToPodcasts" xml:space="preserve"><value>← 返回播客</value></data>
+  <data name="Pod.SubscribedLabel" xml:space="preserve"><value>✓ 已订阅</value></data>
+  <data name="Pod.PlayLatest" xml:space="preserve"><value>播放最新一期</value></data>
+  <data name="Pod.PreviewHint" xml:space="preserve"><value>立即播放。订阅后可将节目保存在我的播客中并下载单集。</value></data>
+  <data name="Pod.UnplayedOnly" xml:space="preserve"><value>仅未播放</value></data>
+  <data name="Pod.NewestFirst" xml:space="preserve"><value>最新优先</value></data>
+  <data name="Pod.OldestFirst" xml:space="preserve"><value>最早优先</value></data>
+  <data name="Pod.EpisodeActions" xml:space="preserve"><value>单集操作</value></data>
+  <data name="Pod.PreviewFailed" xml:space="preserve"><value>无法预览此订阅源：{0}</value></data>
+  <data name="Pod.NoneUnplayed" xml:space="preserve"><value>没有未播放的单集。清除筛选以查看全部。</value></data>
+  <data name="Pod.Downloads" xml:space="preserve"><value>下载</value></data>
+  <data name="Pod.DownloadsDescription" xml:space="preserve"><value>所有播客中已下载的单集，可离线收听。</value></data>
+  <data name="Pod.SearchDownloads" xml:space="preserve"><value>搜索已下载的单集或播客…</value></data>
+  <data name="Pod.NoDownloads" xml:space="preserve"><value>尚未下载任何单集。下载播客单集即可离线收听。</value></data>
 </root>

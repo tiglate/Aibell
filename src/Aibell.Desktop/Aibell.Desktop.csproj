@@ -33,6 +33,7 @@
     <InternalsVisibleTo Include="Aibell.Desktop.UiTests" />
     <InternalsVisibleTo Include="Aibell.Desktop.WorkflowUiTests" />
     <AvaloniaResource Include="Assets/**" />
+    <EmbeddedResource Include="Podcasts/catalog.json" />
   </ItemGroup>
   <Target Name="IncludePluginAssemblies" BeforeTargets="AssignTargetPaths">
     <ItemGroup>

@@ -30,5 +30,6 @@ public interface IPodcastPlaybackHandoff
     Task PlayAsync(PodcastPlaybackRequest request, CancellationToken cancellationToken = default);
 }
 
+/// <summary>A local download or an HTTP(S) audio enclosure sent to the shared player.</summary>
 public sealed record PodcastPlaybackRequest(Uri File, string Title, string Show, TimeSpan? Duration, TimeSpan StartPosition = default,
-    StoredPodcastEpisode? Episode = null);
+    StoredPodcastEpisode? Episode = null, bool Resume = true);

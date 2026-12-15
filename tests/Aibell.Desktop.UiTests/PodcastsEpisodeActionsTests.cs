@@ -51,6 +51,7 @@ public sealed class PodcastsEpisodeActionsTests
         window = new(model);
         window.Show();
         await UntilAsync(() => model.Episodes.Count == 3);
+        await model.OpenPodcastAsync(new PodcastCardViewModel(model.SelectedSubscription!));
     }
 
     [TearDown]
@@ -201,6 +202,7 @@ public sealed class PodcastsEpisodeActionsTests
     [AvaloniaTest]
     public void RowActions_AreReachableAtMinimumWidth()
     {
+        Row("kept").ActionsExpanded = true;
         Dispatcher.UIThread.RunJobs();
         window.Width = 360; Dispatcher.UIThread.RunJobs();
         Button[] names = window.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext == Row("kept") && b.IsVisible).ToArray();
@@ -318,7 +320,7 @@ public sealed class PodcastsEpisodeActionsTests
         using PodcastsViewModel covered = new(service, player, covers);
         window.Close();
         window = new(covered);
-        window.Show();
+        await covered.LoadAsync();
         await UntilAsync(() => covered.Episodes.Count == 3);
         PodcastEpisodeItem kept = covered.Episodes.First(item => item.EpisodeId == "kept");
         PodcastEpisodeItem plain = covered.Episodes.First(item => item.EpisodeId == "plain");

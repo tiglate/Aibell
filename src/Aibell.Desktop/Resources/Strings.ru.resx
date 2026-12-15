@@ -595,7 +595,6 @@
   <data name="Pod.NoPlayback" xml:space="preserve"><value>Воспроизведение не подключено к главному окну.</value></data>
   <data name="Pod.NoProgress" xml:space="preserve"><value>Нет прогресса</value></data>
   <data name="Pod.NoSavedPosition" xml:space="preserve"><value>Нет сохранённой позиции</value></data>
-  <data name="Pod.NoSubscriptions" xml:space="preserve"><value>Подписок пока нет</value></data>
   <data name="Pod.NoneDownloaded" xml:space="preserve"><value>Ни один выпуск этой передачи ещё не загружен.</value></data>
   <data name="Pod.NoneSelected" xml:space="preserve"><value>Подкаст не выбран</value></data>
   <data name="Pod.NotesAutomation" xml:space="preserve"><value>Заметки о передаче для этого выпуска</value></data>
@@ -682,7 +681,6 @@
   <data name="Pod.Subscribe" xml:space="preserve"><value>Подписаться</value></data>
   <data name="Pod.SubscribeTip" xml:space="preserve"><value>Однократно получает эту ленту и сохраняет её в вашей медиатеке</value></data>
   <data name="Pod.Subscribed" xml:space="preserve"><value>Подписка на {0}: выпусков — {1}.{2}</value></data>
-  <data name="Pod.SubscribedList" xml:space="preserve"><value>Подписки на подкасты</value></data>
   <data name="Pod.Updated" xml:space="preserve"><value>{0} обновлён</value></data>
   <data name="Pod.WaitPosition" xml:space="preserve"><value>Дождитесь завершения текущего действия воспроизведения или позиции.</value></data>
   <data name="Podcasts.ProgressSaveFailed" xml:space="preserve"><value>Не удалось сохранить прогресс подкаста: {0}</value></data>
@@ -1293,4 +1291,39 @@
   <data name="Equalizer.BalanceLeft" xml:space="preserve"><value>{0}% влево</value></data>
   <data name="Equalizer.BalanceRight" xml:space="preserve"><value>{0}% вправо</value></data>
   <data name="Classic.SeparateWindows" xml:space="preserve"><value>Отдельные окна</value></data>
+  <data name="Pod.Category.Technology" xml:space="preserve"><value>Технологии</value></data>
+  <data name="Pod.Category.Games" xml:space="preserve"><value>Игры</value></data>
+  <data name="Pod.Category.History" xml:space="preserve"><value>История</value></data>
+  <data name="Pod.Category.Science" xml:space="preserve"><value>Наука</value></data>
+  <data name="Pod.Category.Investments" xml:space="preserve"><value>Инвестиции</value></data>
+  <data name="Pod.Category.News" xml:space="preserve"><value>Новости</value></data>
+  <data name="Pod.Category.Interviews" xml:space="preserve"><value>Интервью</value></data>
+  <data name="Pod.Category.Miscellaneous" xml:space="preserve"><value>Другое</value></data>
+  <data name="Pod.LanguageUnknown" xml:space="preserve"><value>Не указан</value></data>
+  <data name="Pod.SubscriptionDetails" xml:space="preserve"><value>Открыть подкаст из подписок</value></data>
+  <data name="Pod.CardNew" xml:space="preserve"><value>Новых: {0}</value></data>
+  <data name="Pod.AllLanguages" xml:space="preserve"><value>Все языки</value></data>
+  <data name="Pod.AllPodcasts" xml:space="preserve"><value>Все подкасты</value></data>
+  <data name="Pod.Catalog" xml:space="preserve"><value>Каталог</value></data>
+  <data name="Pod.MyPodcasts" xml:space="preserve"><value>Мои подкасты</value></data>
+  <data name="Pod.AddFeed" xml:space="preserve"><value>+ Добавить ленту</value></data>
+  <data name="Pod.Categories" xml:space="preserve"><value>Категории</value></data>
+  <data name="Pod.SearchCategories" xml:space="preserve"><value>Поиск категорий…</value></data>
+  <data name="Pod.SearchPodcasts" xml:space="preserve"><value>Поиск подкастов…</value></data>
+  <data name="Pod.SortCurated" xml:space="preserve"><value>Рекомендуемые</value></data>
+  <data name="Pod.NoPodcasts" xml:space="preserve"><value>Нет подкастов. Сбросьте фильтры или добавьте ленту в Мои подкасты.</value></data>
+  <data name="Pod.BackToPodcasts" xml:space="preserve"><value>← Назад к подкастам</value></data>
+  <data name="Pod.SubscribedLabel" xml:space="preserve"><value>✓ Подписка оформлена</value></data>
+  <data name="Pod.PlayLatest" xml:space="preserve"><value>Последний выпуск</value></data>
+  <data name="Pod.PreviewHint" xml:space="preserve"><value>Слушайте сразу. Подпишитесь, чтобы добавить подкаст в свою коллекцию и скачивать выпуски.</value></data>
+  <data name="Pod.UnplayedOnly" xml:space="preserve"><value>Только непрослушанные</value></data>
+  <data name="Pod.NewestFirst" xml:space="preserve"><value>Сначала новые</value></data>
+  <data name="Pod.OldestFirst" xml:space="preserve"><value>Сначала старые</value></data>
+  <data name="Pod.EpisodeActions" xml:space="preserve"><value>Действия с выпуском</value></data>
+  <data name="Pod.PreviewFailed" xml:space="preserve"><value>Не удалось открыть ленту: {0}</value></data>
+  <data name="Pod.NoneUnplayed" xml:space="preserve"><value>Нет непрослушанных выпусков. Сбросьте фильтры для просмотра всех.</value></data>
+  <data name="Pod.Downloads" xml:space="preserve"><value>Загрузки</value></data>
+  <data name="Pod.DownloadsDescription" xml:space="preserve"><value>Загруженные выпуски всех ваших подкастов для прослушивания офлайн.</value></data>
+  <data name="Pod.SearchDownloads" xml:space="preserve"><value>Поиск загруженных выпусков или подкастов…</value></data>
+  <data name="Pod.NoDownloads" xml:space="preserve"><value>Загруженных выпусков пока нет. Скачайте выпуск подкаста для прослушивания офлайн.</value></data>
 </root>

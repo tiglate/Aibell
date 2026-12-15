@@ -72,6 +72,14 @@ public sealed partial class PodcastService
     public bool SupportsPositions => positions is not null && metadata is not null;
     public bool IsDownloading(Guid subscriptionId, string episodeId) => activeDownloads.ContainsKey((subscriptionId, episodeId));
 
+    /// <summary>Reads a show for the discovery details screen without creating a subscription or writing episodes.</summary>
+    public async Task<PodcastFeed> PreviewAsync(Uri feedUrl, CancellationToken cancellationToken = default)
+    {
+        if (!PodcastLocation.IsSupported(feedUrl)) throw new ArgumentException("Use a complete HTTP or HTTPS feed URL.", nameof(feedUrl));
+        PodcastFeedResult result = await reader.ReadAsync(new PodcastFeedRequest(feedUrl), cancellationToken).ConfigureAwait(false);
+        return result.Feed ?? throw new InvalidOperationException("The server did not return a feed.");
+    }
+
     public async Task<PodcastSubscribeResult> SubscribeAsync(string? feedUrl, CancellationToken cancellationToken = default)
     {
         Uri url = PodcastSubscription.NormalizeFeedUrl(feedUrl)

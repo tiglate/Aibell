@@ -29,6 +29,65 @@ namespace Aibell.Desktop.UiTests;
 public sealed class NativePodcastWorkflowTests
 {
     [AvaloniaTest]
+    public async Task PreviewPlay_StreamsThroughNativePlayerWithoutSubscriptionOrDownload()
+    {
+        if (Environment.GetEnvironmentVariable("AIBELL_NATIVE_PLAYBACK_TESTS") != "1")
+            Assert.Ignore("Set AIBELL_NATIVE_PLAYBACK_TESTS=1 to validate podcast streaming.");
+        string directory = Path.Combine(Path.GetTempPath(), "aibell-podcast-stream-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            byte[] audio = await File.ReadAllBytesAsync(Path.Combine(TestContext.CurrentContext.TestDirectory, "fixtures", "fixture.mp3"));
+            await using LocalAudioHttpServer server = new(audio, servePodcastFeed: true);
+            using HttpClient http = new();
+            await using SqliteTrackRepository repository = new(Path.Combine(directory, "library.db"));
+            string downloads = Path.Combine(directory, "downloads");
+            PodcastService service = new(repository, new HttpPodcastFeedReader(http), new HttpPodcastEpisodeDownloader(http), new PodcastDownloadStore(downloads));
+            using JsonApplicationSettingsStore settings = new(Path.Combine(directory, "settings.json"));
+            LibraryImportService importer = new(new FileSystemMediaDiscovery(), new AtlMediaMetadataReader(), repository);
+            using LibraryMonitoringService monitoring = new(repository, importer, NullLogger<LibraryMonitoringService>.Instance);
+            using PcmPlaybackEngine engine = PcmPlaybackEngine.CreateSilent(http);
+            using MainWindowViewModel model = new(importer, repository, repository, repository, repository, settings, monitoring, engine);
+            PodcastsViewModel? podcasts = null;
+            MainWindow window = new(model, podcastViewModelFactory: handoff => podcasts = new(service, handoff));
+            TaskCompletionSource playing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            engine.StateChanged += (_, snapshot) =>
+            {
+                if (snapshot.Status == PlaybackStatus.Playing) playing.TrySetResult();
+                if (snapshot.Status == PlaybackStatus.Ended) ended.TrySetResult();
+                if (snapshot.Status == PlaybackStatus.Faulted)
+                { playing.TrySetException(new InvalidOperationException(snapshot.Error)); ended.TrySetException(new InvalidOperationException(snapshot.Error)); }
+            };
+            window.Show();
+            try
+            {
+                await UntilAsync(() => !model.IsBusy && model.Playlists.Count > 0);
+                await model.SavePreferencesAsync(model.GetPreferences() with { Muted = true, Repeat = RepeatMode.Off });
+                Click(window, "OpenPodcastsButton");
+                await UntilAsync(() => podcasts is not null && model.IsPodcastsView);
+                PodcastRecommendation recommendation = new("test", "Streamed show", "Publisher", "Description", "News", "en", server.FeedAddress,
+                    new Uri("https://example.invalid/cover.jpg"), server.FeedAddress);
+                await podcasts!.OpenPodcastAsync(new PodcastCardViewModel(recommendation));
+                Assert.That(podcasts.IsPreview, Is.True);
+                Assert.That(server.AudioRequests, Is.Zero);
+                Click(window, "PlayEpisode", podcasts.Episodes.Single());
+                await playing.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                await ended.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                await model.WaitForPlaybackOperationsAsync();
+                Assert.That(engine.Snapshot.Track!.Location, Is.EqualTo(server.Address));
+                Assert.That(engine.Snapshot.Track.Source, Is.EqualTo("Podcast"));
+                Assert.That(server.AudioRequests, Is.GreaterThan(0));
+                Assert.That(await repository.ListSubscriptionsAsync(), Is.Empty);
+                Assert.That(await repository.ListAsync(), Is.Empty, "Streaming must not import the episode into Music.");
+                Assert.That(Directory.Exists(downloads), Is.False, "Streaming must not create a saved download.");
+            }
+            finally { window.Close(); await UntilAsync(() => !window.IsVisible); }
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [AvaloniaTest]
     public async Task SubscribeDownloadRefreshPlayAndReopenOffline_UsesCachedLocalEpisodeAndSharedNativePlayer()
     {
         if (Environment.GetEnvironmentVariable("AIBELL_NATIVE_PLAYBACK_TESTS") != "1")

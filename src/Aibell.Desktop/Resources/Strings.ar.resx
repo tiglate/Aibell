@@ -613,7 +613,6 @@
   <data name="Pod.NoPlayback" xml:space="preserve"><value>التشغيل غير متصل بالنافذة الرئيسية.</value></data>
   <data name="Pod.NoProgress" xml:space="preserve"><value>لا تقدّم</value></data>
   <data name="Pod.NoSavedPosition" xml:space="preserve"><value>لا يوجد موضع محفوظ</value></data>
-  <data name="Pod.NoSubscriptions" xml:space="preserve"><value>لا اشتراكات بعد</value></data>
   <data name="Pod.NoneDownloaded" xml:space="preserve"><value>لم تُنزَّل أي حلقة من هذا البرنامج بعد.</value></data>
   <data name="Pod.NoneSelected" xml:space="preserve"><value>لم يتم اختيار بودكاست</value></data>
   <data name="Pod.NotesAutomation" xml:space="preserve"><value>ملاحظات البرنامج لهذه الحلقة</value></data>
@@ -704,7 +703,6 @@
   <data name="Pod.Subscribe" xml:space="preserve"><value>اشتراك</value></data>
   <data name="Pod.SubscribeTip" xml:space="preserve"><value>يجلب هذه الخلاصة مرة واحدة ويحتفظ بها في مكتبتك</value></data>
   <data name="Pod.Subscribed" xml:space="preserve"><value>تم الاشتراك في {0}: {1} حلقات.{2}</value></data>
-  <data name="Pod.SubscribedList" xml:space="preserve"><value>البودكاست المشترك فيها</value></data>
   <data name="Pod.Updated" xml:space="preserve"><value>تم تحديث {0}</value></data>
   <data name="Pod.WaitPosition" xml:space="preserve"><value>انتظر حتى ينتهي إجراء التشغيل أو الموضع الحالي.</value></data>
   <data name="Podcasts.ProgressSaveFailed" xml:space="preserve"><value>تعذّر حفظ تقدّم البودكاست: {0}</value></data>
@@ -1337,4 +1335,39 @@
   <data name="Equalizer.BalanceLeft" xml:space="preserve"><value>{0}% يسار</value></data>
   <data name="Equalizer.BalanceRight" xml:space="preserve"><value>{0}% يمين</value></data>
   <data name="Classic.SeparateWindows" xml:space="preserve"><value>نوافذ منفصلة</value></data>
+  <data name="Pod.Category.Technology" xml:space="preserve"><value>التكنولوجيا</value></data>
+  <data name="Pod.Category.Games" xml:space="preserve"><value>الألعاب</value></data>
+  <data name="Pod.Category.History" xml:space="preserve"><value>التاريخ</value></data>
+  <data name="Pod.Category.Science" xml:space="preserve"><value>العلوم</value></data>
+  <data name="Pod.Category.Investments" xml:space="preserve"><value>الاستثمارات</value></data>
+  <data name="Pod.Category.News" xml:space="preserve"><value>الأخبار</value></data>
+  <data name="Pod.Category.Interviews" xml:space="preserve"><value>المقابلات</value></data>
+  <data name="Pod.Category.Miscellaneous" xml:space="preserve"><value>أخرى</value></data>
+  <data name="Pod.LanguageUnknown" xml:space="preserve"><value>غير محددة</value></data>
+  <data name="Pod.SubscriptionDetails" xml:space="preserve"><value>فتح البودكاست المشترك به</value></data>
+  <data name="Pod.CardNew" xml:space="preserve"><value>{0} جديد</value></data>
+  <data name="Pod.AllLanguages" xml:space="preserve"><value>كل اللغات</value></data>
+  <data name="Pod.AllPodcasts" xml:space="preserve"><value>كل البودكاست</value></data>
+  <data name="Pod.Catalog" xml:space="preserve"><value>الكتالوج</value></data>
+  <data name="Pod.MyPodcasts" xml:space="preserve"><value>البودكاست الخاص بي</value></data>
+  <data name="Pod.AddFeed" xml:space="preserve"><value>+ إضافة موجز</value></data>
+  <data name="Pod.Categories" xml:space="preserve"><value>الفئات</value></data>
+  <data name="Pod.SearchCategories" xml:space="preserve"><value>البحث في الفئات…</value></data>
+  <data name="Pod.SearchPodcasts" xml:space="preserve"><value>البحث عن بودكاست…</value></data>
+  <data name="Pod.SortCurated" xml:space="preserve"><value>موصى بها</value></data>
+  <data name="Pod.NoPodcasts" xml:space="preserve"><value>لا توجد برامج. امسح المرشحات أو أضف موجزًا إلى البودكاست الخاص بك.</value></data>
+  <data name="Pod.BackToPodcasts" xml:space="preserve"><value>العودة إلى البودكاست</value></data>
+  <data name="Pod.SubscribedLabel" xml:space="preserve"><value>✓ تم الاشتراك</value></data>
+  <data name="Pod.PlayLatest" xml:space="preserve"><value>تشغيل الأحدث</value></data>
+  <data name="Pod.PreviewHint" xml:space="preserve"><value>استمع فورًا. اشترك لحفظ البودكاست في مجموعتك وتنزيل الحلقات.</value></data>
+  <data name="Pod.UnplayedOnly" xml:space="preserve"><value>غير المشغلة فقط</value></data>
+  <data name="Pod.NewestFirst" xml:space="preserve"><value>الأحدث أولًا</value></data>
+  <data name="Pod.OldestFirst" xml:space="preserve"><value>الأقدم أولًا</value></data>
+  <data name="Pod.EpisodeActions" xml:space="preserve"><value>إجراءات الحلقة</value></data>
+  <data name="Pod.PreviewFailed" xml:space="preserve"><value>تعذرت معاينة هذا الموجز: {0}</value></data>
+  <data name="Pod.NoneUnplayed" xml:space="preserve"><value>لا توجد حلقات غير مشغلة. امسح المرشحات لعرض الكل.</value></data>
+  <data name="Pod.Downloads" xml:space="preserve"><value>التنزيلات</value></data>
+  <data name="Pod.DownloadsDescription" xml:space="preserve"><value>الحلقات المنزلة من كل برامج البودكاست، جاهزة للاستماع دون اتصال.</value></data>
+  <data name="Pod.SearchDownloads" xml:space="preserve"><value>البحث في الحلقات المنزلة أو البودكاست…</value></data>
+  <data name="Pod.NoDownloads" xml:space="preserve"><value>لا توجد حلقات منزلة بعد. نزّل حلقة بودكاست للاستماع دون اتصال.</value></data>
 </root>

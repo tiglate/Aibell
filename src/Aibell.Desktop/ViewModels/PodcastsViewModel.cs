@@ -55,9 +55,16 @@ public sealed partial class PodcastSubscriptionItem(PodcastSubscription subscrip
 
 public sealed partial class PodcastEpisodeItem : ObservableObject
 {
+    [ObservableProperty] private bool actionsExpanded;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasShowTitle))]
+    private string showTitle = "";
+    public bool HasShowTitle => ShowTitle.Length > 0;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateText), nameof(CanDownload), nameof(CanCancel), nameof(CanPlay), nameof(DownloadText), nameof(CanResume),
-        nameof(PlayText), nameof(CanStartOver), nameof(CanDeleteDownload), nameof(ShowPlay), nameof(ShowStartOver), nameof(IsDownloading))]
+        nameof(PlayText), nameof(CanStartOver), nameof(CanDeleteDownload), nameof(ShowPlay), nameof(ShowStartOver), nameof(IsDownloading), nameof(IsDownloaded), nameof(CanListen))]
     private PodcastEpisodeState state;
 
     /// <summary>True while the shared player is actively playing this episode's file.</summary>
@@ -106,7 +113,12 @@ public sealed partial class PodcastEpisodeItem : ObservableObject
     public string NotesToggleText => NotesExpanded ? Loc.Get("Pod.HideNotes") : Loc.Get("Pod.ShowNotes");
 
     public bool CanPause => IsPlaying;
-    public bool ShowPlay => CanPlay && !IsPlaying;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPlay))]
+    private bool isOpening;
+
+    public bool CanListen => State != PodcastEpisodeState.Deleting && PodcastLocation.IsSupported(Episode.Enclosure);
+    public bool ShowPlay => CanListen && !IsPlaying && !IsOpening;
     public bool ShowStartOver => CanStartOver && !IsPlaying;
 
     [ObservableProperty]
@@ -156,6 +168,7 @@ public sealed partial class PodcastEpisodeItem : ObservableObject
     public bool CanDownload => State is PodcastEpisodeState.NotDownloaded or PodcastEpisodeState.Failed or PodcastEpisodeState.Cancelled or PodcastEpisodeState.Missing;
     public bool CanCancel => State is PodcastEpisodeState.Downloading or PodcastEpisodeState.Queued;
     public bool CanPlay => State == PodcastEpisodeState.Downloaded;
+    public bool IsDownloaded => State == PodcastEpisodeState.Downloaded;
 
     internal void Update(StoredPodcastEpisode episode)
     {
@@ -191,8 +204,8 @@ public sealed partial class PodcastEpisodeItem : ObservableObject
 }
 
 /// <summary>
-/// Drives the standalone Podcasts window. Opening it only reads the local catalog; the network is touched solely by
-/// <see cref="SubscribeAsync"/>, <see cref="RefreshSelectedAsync"/> and <see cref="DownloadAsync"/>, each started by the user.
+/// Drives the Podcasts workspace. Discovery metadata is local; a selected show's preview, streaming playback,
+/// subscription, refresh and download are explicit user actions.
 /// </summary>
 public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
 {
@@ -260,15 +273,16 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
         ApplyEpisodeFilter();
     }
 
-    public bool IsFiltered => HasSearch || DownloadedOnly;
+    public bool IsFiltered => HasSearch || DownloadedOnly || UnplayedOnly || (IsDownloadsView && SelectedDownloadedPodcast?.Id is not null);
     public bool HasSearch => SearchText.Trim().Length > 0;
-    public bool HasNoMatches => cachedEpisodes.Count > 0 && Episodes.Count == 0;
-    public string EpisodeCountText => cachedEpisodes.Count == 0 ? ""
-        : IsFiltered ? Loc.Format("Pod.EpisodeCountFiltered", Episodes.Count, cachedEpisodes.Count)
-        : Loc.Plural("Pod.EpisodeCount", cachedEpisodes.Count);
+    public bool HasNoMatches => HasEpisodes && Episodes.Count == 0;
+    public string EpisodeCountText => !HasEpisodes ? ""
+        : IsFiltered ? Loc.Format("Pod.EpisodeCountFiltered", Episodes.Count, AvailableEpisodes.Count())
+        : Loc.Plural("Pod.EpisodeCount", AvailableEpisodes.Count());
     public string NoMatchesText => DownloadedOnly
         ? (HasSearch ? Loc.Format("Pod.NoDownloadedMatch", SearchText.Trim()) : Loc.Get("Pod.NoneDownloaded"))
-        : Loc.Format("Pod.NoMatch", SearchText.Trim(), cachedEpisodes.Count);
+        : UnplayedOnly && !HasSearch ? Loc.Get("Pod.NoneUnplayed")
+        : Loc.Format("Pod.NoMatch", SearchText.Trim(), AvailableEpisodes.Count());
 
     partial void OnSearchTextChanged(string value)
     {
@@ -280,7 +294,11 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
     public void ClearSearch() => SearchText = "";
 
     /// <summary>Clears the title search and the downloaded-only filter.</summary>
-    public void ClearFilters() { SearchText = ""; DownloadedOnly = false; }
+    public void ClearFilters()
+    {
+        SearchText = ""; DownloadedOnly = false; UnplayedOnly = false;
+        if (IsDownloadsView) SelectedDownloadedPodcast = DownloadedPodcasts.FirstOrDefault(choice => choice.Id is null);
+    }
 
     // Filtering is an in-memory view change: it never reaches the network, and it must not cancel a Play/Resume or
     // Save that is already underway, so selection changes made here skip the position invalidation.
@@ -292,9 +310,13 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
         try
         {
             bool downloaded = DownloadedOnly;
-            Episodes.ReplaceAll(query.Length == 0 && !downloaded ? cachedEpisodes
-                : cachedEpisodes.Where(item => (!downloaded || item.State == PodcastEpisodeState.Downloaded) &&
-                    (query.Length == 0 || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase))));
+            IEnumerable<PodcastEpisodeItem> shown = AvailableEpisodes.Where(item => (!downloaded || item.State == PodcastEpisodeState.Downloaded) &&
+                (!IsDownloadsView || SelectedDownloadedPodcast?.Id is not { } show || item.Episode.SubscriptionId == show) &&
+                (!UnplayedOnly || item.Episode.SavedProgress is null) &&
+                (query.Length == 0 || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    (IsDownloadsView && item.ShowTitle.Contains(query, StringComparison.OrdinalIgnoreCase))));
+            shown = EpisodeSortIndex == 1 ? shown.OrderBy(item => item.Episode.Published) : shown.OrderByDescending(item => item.Episode.Published);
+            Episodes.ReplaceAll(shown);
             SelectedEpisode = keep is not null && Episodes.Contains(keep) ? keep : null;
         }
         finally { applyingFilter = false; }
@@ -323,13 +345,14 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
     public bool CanRefresh => !IsBusy && !shutdown && SelectedSubscription is not null;
     public bool CanRemove => CanRefresh;
     public bool HasSubscriptions => Subscriptions.Count > 0;
-    public bool HasEpisodes => cachedEpisodes.Count > 0;
+    public bool HasEpisodes => AvailableEpisodes.Any();
 
     public PodcastsViewModel(PodcastService service, IPodcastPlaybackHandoff? handoff = null, ICoverImageLoader? covers = null)
     {
         this.covers = covers;
         ArgumentNullException.ThrowIfNull(service);
         this.service = service; this.handoff = handoff;
+        InitializePodcastCatalog();
         // Automatic progress is saved with the pane hidden or filtered, so listen for the app's lifetime rather than the view's.
         if (handoff is IPodcastCatalogNotifications catalog) { catalogNotifications = catalog; catalog.PodcastCatalogRefreshed += OnCatalogRefreshed; }
         if (handoff is IPodcastPlaybackControl playback) { control = playback; playback.PodcastPlayingChanged += OnPlayingChanged; }
@@ -391,10 +414,12 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
     private void RefreshPlaying()
     {
         if (shutdown) return;
-        string? playing = control?.PodcastPlayingFile?.LocalPath;
+        Uri? playing = control?.PodcastPlayingFile;
         foreach (PodcastEpisodeItem item in cachedEpisodes)
-            item.IsPlaying = playing is not null && item.Episode.LocalPath is { } path && string.Equals(path, playing,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            item.IsPlaying = playing is not null && (playing.IsFile
+                ? item.Episode.LocalPath is { } path && string.Equals(path, playing.LocalPath,
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+                : item.Episode.Enclosure == playing);
     }
 
     /// <summary>Pauses the shared player when it is playing this row's episode.</summary>
@@ -427,6 +452,7 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedSubscriptionChanged(PodcastSubscriptionItem? value)
     {
+        SyncPodcastDetails(value);
         InvalidatePositionSelection();
         SelectedEpisode = null;
         episodeLoad = RunTracked(() => LoadSelectedEpisodesAsync(value));
@@ -462,8 +488,11 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
         PodcastSubscribeResult result = await service.SubscribeAsync(text, token);
         if (shutdown) return;
         FeedUrl = "";
+        if (IsDownloadsView) BackToPodcasts();
         await ReloadSubscriptionsAsync(result.Subscription.Id, lifetime.Token);
         if (shutdown) return;
+        IsDetailsOpen = true;
+        ShowAddFeed = false;
         StatusMessage = result.Added
             ? Loc.Format("Pod.Subscribed", result.Subscription.Title, result.EpisodeCount, IssueSuffix(result.Issues))
             : Loc.Format("Pod.AlreadySubscribed", result.Subscription.Title);
@@ -569,7 +598,8 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
         int before = selected?.NewCount ?? 0;
         foreach (PodcastSubscriptionItem item in Subscriptions) item.NewCount = counts.GetValueOrDefault(item.Id);
         // Re-read only the visible show's episodes, keeping the selection by identity.
-        if (selected is not null && selected.NewCount != before) episodeLoad = RunTracked(() => LoadSelectedEpisodesAsync(selected));
+        if (IsDownloadsView) episodeLoad = RunTracked(LoadDownloadedEpisodesAsync);
+        else if (selected is not null && selected.NewCount != before) episodeLoad = RunTracked(() => LoadSelectedEpisodesAsync(selected));
     }
 
     public Task RemoveSelectedAsync() => RunFeedOperationAsync(async token =>
@@ -598,7 +628,7 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
 
     public async Task DownloadAsync(PodcastEpisodeItem? item)
     {
-        if (item is null || shutdown || !item.CanDownload || SelectedSubscription is not { } owner || item.Episode.SubscriptionId != owner.Id) return;
+        if (item is null || shutdown || !item.CanDownload || !IsEpisodeInWorkspace(item) || EpisodeOwner(item) is null) return;
         _ = MarkSeenAsync(item);
         await EnqueueDownloadAsync(item);
     }
@@ -656,6 +686,7 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
             if (shutdown) return;
             item.Update(stored); item.State = PodcastEpisodeState.Downloaded;
             StatusMessage = Loc.Format("Pod.DownloadedDone", item.Title);
+            if (IsDownloadsView) { episodeLoad = RunTracked(LoadDownloadedEpisodesAsync); await episodeLoad; }
         }
         catch (OperationCanceledException)
         {
@@ -698,8 +729,14 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
 
     private async Task PlayCoreAsync(PodcastEpisodeItem? item, bool resume)
     {
+        if (item is null || !IsEpisodeInWorkspace(item)) return;
+        if (item is { CanListen: true, State: not PodcastEpisodeState.Downloaded })
+        {
+            await PlayStreamAsync(item, resume);
+            return;
+        }
         if (item is null || shutdown || IsPositionBusy || item.State != PodcastEpisodeState.Downloaded ||
-            SelectedSubscription is not { } owner || item.Episode.SubscriptionId != owner.Id) return;
+            EpisodeOwner(item) is not { } owner) return;
         if (handoff is null) { StatusMessage = Loc.Get("Pod.NoPlayback"); return; }
         _ = MarkSeenAsync(item);
         IsPositionBusy = true;
@@ -723,6 +760,34 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) { if (CanPublishPositionResult(version)) StatusMessage = Loc.Get("Pod.PlaybackCancelled"); }
         catch (Exception exception) { if (CanPublishPositionResult(version)) StatusMessage = Loc.Format("Pod.PlayFailed", exception.Message); }
         finally { positionOperation = null; if (!shutdown) IsPositionBusy = false; }
+    }
+
+    private async Task PlayStreamAsync(PodcastEpisodeItem item, bool resume)
+    {
+        if (shutdown || IsPositionBusy || !cachedEpisodes.Contains(item)) return;
+        if (handoff is null) { StatusMessage = Loc.Get("Pod.NoPlayback"); return; }
+        string show = DetailsTitle;
+        _ = MarkSeenAsync(item);
+        IsPositionBusy = true;
+        item.IsOpening = true;
+        using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        positionOperation = operation;
+        int version = positionSelectionVersion;
+        try
+        {
+            StatusMessage = Loc.Format("Pod.Opening", item.Title);
+            await handoff.PlayAsync(new PodcastPlaybackRequest(item.Episode.Enclosure, item.Title, show, item.Episode.Duration,
+                Resume: resume), operation.Token);
+            operation.Token.ThrowIfCancellationRequested();
+            if (CanPublishPositionResult(version)) StatusMessage = Loc.Get("Playback.Playing") + ": " + item.Title;
+        }
+        catch (OperationCanceledException) { if (CanPublishPositionResult(version)) StatusMessage = Loc.Get("Pod.PlaybackCancelled"); }
+        catch (Exception exception) { if (CanPublishPositionResult(version)) StatusMessage = Loc.Format("Pod.PlayFailed", exception.Message); }
+        finally
+        {
+            positionOperation = null;
+            if (!shutdown) { item.IsOpening = false; IsPositionBusy = false; RefreshPlaying(); }
+        }
     }
 
     public Task SaveSelectedPositionAsync() => RunTracked(async () =>
@@ -769,7 +834,7 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
     /// <summary>Sets 0–5 stars (0 clears). Writes are serialized so the last accepted choice wins; the row keeps its latest progress.</summary>
     public Task SetRatingAsync(PodcastEpisodeItem? item, int rating) => RunTracked(async () =>
     {
-        if (item is null || shutdown || rating is < 0 or > 5) return;
+        if (item is null || shutdown || item.Episode.SubscriptionId == Guid.Empty || rating is < 0 or > 5) return;
         if (!service.SupportsRatings) { StatusMessage = Loc.Get("Pod.RatingsUnavailable"); return; }
         try
         {
@@ -921,10 +986,19 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
         if (shutdown || cancellationToken.IsCancellationRequested || version != catalogVersion) return;
         IReadOnlyDictionary<Guid, int> newCounts = await service.CountNewEpisodesAsync(cancellationToken);
         if (shutdown || cancellationToken.IsCancellationRequested || version != catalogVersion) return;
+        foreach (PodcastSubscriptionItem old in Subscriptions) old.PropertyChanged -= OnSubscriptionNewCountChanged;
         Subscriptions.Clear();
         foreach (PodcastSubscription subscription in subscriptions)
             Subscriptions.Add(new(subscription) { NewCount = newCounts.GetValueOrDefault(subscription.Id) });
         OnPropertyChanged(nameof(HasSubscriptions)); OnPropertyChanged(nameof(CanRefreshAll));
+        RefreshPodcastCards();
+        if (IsDownloadsView)
+        {
+            SelectedSubscription = null;
+            episodeLoad = RunTracked(LoadDownloadedEpisodesAsync);
+            await episodeLoad;
+            return;
+        }
         PodcastSubscriptionItem? match = Subscriptions.FirstOrDefault(item => item.Id == select);
         if (match is not null && SelectedSubscription?.Id == match.Id)
         {
@@ -967,13 +1041,19 @@ public sealed partial class PodcastsViewModel : ObservableObject, IDisposable
         if (shutdown) return;
         if (args.PropertyName is nameof(PodcastEpisodeItem.IsNew) or nameof(PodcastEpisodeItem.State))
         { OnPropertyChanged(nameof(HasNewEpisodes)); OnPropertyChanged(nameof(CanDownloadNew)); }
-        if (DownloadedOnly && args.PropertyName == nameof(PodcastEpisodeItem.State)) ApplyEpisodeFilter();
+        if ((DownloadedOnly || IsDownloadsView) && args.PropertyName == nameof(PodcastEpisodeItem.State))
+        {
+            if (IsDownloadsView) RebuildDownloadedPodcasts();
+            ApplyEpisodeFilter();
+        }
     }
 
     private void PublishEpisodes(List<PodcastEpisodeItem> items)
     {
+        foreach (PodcastEpisodeItem item in cachedEpisodes) item.PropertyChanged -= OnEpisodeStateChanged;
         foreach (PodcastEpisodeItem item in items) item.PropertyChanged += OnEpisodeStateChanged;
         cachedEpisodes = items;
+        if (IsDownloadsView) RebuildDownloadedPodcasts();
         OnPropertyChanged(nameof(HasNewEpisodes)); OnPropertyChanged(nameof(CanDownloadNew));
         RefreshPlaying();
         ApplyEpisodeFilter();

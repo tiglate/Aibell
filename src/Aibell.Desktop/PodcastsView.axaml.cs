@@ -18,6 +18,64 @@ public sealed partial class PodcastsView : UserControl
 
     private static PodcastEpisodeItem? EpisodeFrom(object? sender) => (sender as Control)?.DataContext as PodcastEpisodeItem;
 
+    private void ShowCatalog(object? sender, RoutedEventArgs args) { if (Model is { } m) { m.MyPodcastsOnly = false; m.BackToPodcasts(); } }
+    private void ShowMyPodcasts(object? sender, RoutedEventArgs args) { if (Model is { } m) { m.MyPodcastsOnly = true; m.BackToPodcasts(); } }
+    private async void ShowDownloads(object? sender, RoutedEventArgs args) { if (Model is { } m) await m.ShowDownloadsAsync(); }
+    private async void OpenEpisodePodcast(object? sender, RoutedEventArgs args)
+    { if (Model is { } m && EpisodeFrom(sender) is { } item) await m.OpenEpisodePodcastAsync(item); }
+    private void BackToCatalog(object? sender, RoutedEventArgs args) => Model?.BackToPodcasts();
+    private void ToggleAddFeed(object? sender, RoutedEventArgs args)
+    {
+        if (Model is not { } m) return;
+        m.ShowAddFeed = !m.ShowAddFeed;
+        if (m.ShowAddFeed) PodcastFeedUrl.Focus();
+    }
+    private void ClearCatalogFilters(object? sender, RoutedEventArgs args)
+    {
+        if (Model is not { } m) return;
+        m.CatalogSearch = ""; m.CategorySearch = ""; m.SelectedLanguage = m.Languages[0];
+        m.SelectedCategory = m.Categories.FirstOrDefault(category => category.Key is null);
+    }
+    private async void OpenPodcast(object? sender, RoutedEventArgs args)
+    { if (Model is { } m && (sender as Control)?.DataContext is PodcastCardViewModel card) await m.OpenPodcastAsync(card); }
+    private async void SubscribeCard(object? sender, RoutedEventArgs args)
+    { if (Model is { } m && (sender as Control)?.DataContext is PodcastCardViewModel card) await m.SubscribeToPodcastAsync(card); }
+    private async void SubscribeDetail(object? sender, RoutedEventArgs args)
+    { if (Model is { } m) await m.SubscribeToPodcastAsync(m.SelectedPodcast); }
+    private async void PlayLatest(object? sender, RoutedEventArgs args) { if (Model is { } m) await m.PlayLatestAsync(); }
+    private void ToggleEpisodeActions(object? sender, RoutedEventArgs args)
+    { if (EpisodeFrom(sender) is { } episode) episode.ActionsExpanded = !episode.ActionsExpanded; }
+    private async void PodcastCardViewportChanged(object? sender, Avalonia.Layout.EffectiveViewportChangedEventArgs args)
+    {
+        if (args.EffectiveViewport.Width > 0 && args.EffectiveViewport.Height > 0 && Model is { } m &&
+            sender is Control { DataContext: PodcastCardViewModel card }) await m.EnsurePodcastCoverAsync(card);
+    }
+    private void BrowserSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        PodcastCategoryPane.IsVisible = args.NewSize.Width >= 580;
+        PodcastCategoryPane.Width = args.NewSize.Width < 850 ? 175 : 215;
+        DownloadedPodcastPane.IsVisible = args.NewSize.Width >= 580;
+        DownloadedPodcastPane.Width = args.NewSize.Width < 850 ? 175 : 215;
+        DownloadedPodcastChoice.IsVisible = args.NewSize.Width < 580;
+        PodcastDetailCover.IsVisible = args.NewSize.Width >= 650;
+    }
+    private void CatalogFiltersSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        bool narrow = args.NewSize.Width < 650;
+        Grid.SetRow(PodcastCatalogChoices, narrow ? 1 : 0);
+        Grid.SetColumn(PodcastCatalogChoices, narrow ? 0 : 1);
+        Grid.SetColumnSpan(PodcastCatalogSearch, narrow ? 2 : 1);
+    }
+    private void EpisodeFiltersSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        bool narrow = args.NewSize.Width < 650;
+        Grid.SetColumnSpan(PodcastEpisodeSearch, narrow ? 3 : 1);
+        Grid.SetRow(DownloadedOnlyFilter, narrow ? 1 : 0);
+        Grid.SetColumn(DownloadedOnlyFilter, narrow ? 0 : 1);
+        Grid.SetRow(PodcastEpisodeCount, narrow ? 1 : 0);
+        Grid.SetRow(PodcastEpisodeChoices, narrow ? 2 : 1);
+    }
+
     private async void Subscribe(object? sender, RoutedEventArgs args) { if (Model is { } m) await m.SubscribeAsync(); }
     private async void Refresh(object? sender, RoutedEventArgs args) { if (Model is { } m) await m.RefreshSelectedAsync(); }
     private void CancelOperation(object? sender, RoutedEventArgs args) => Model?.CancelFeedOperation();
@@ -43,7 +101,7 @@ public sealed partial class PodcastsView : UserControl
 
     private async void EpisodeDoubleTapped(object? sender, TappedEventArgs args)
     {
-        if (Model is { SelectedEpisode: { CanPlay: true } episode } m) await m.PlayAsync(episode);
+        if (Model is { SelectedEpisode: { CanListen: true } episode } m) await m.PlayAsync(episode);
     }
 
     private async void FeedUrlKeyDown(object? sender, KeyEventArgs args)

@@ -48,6 +48,8 @@
       <SolidColorBrush x:Key="PillTextBrush" Color="#4A5056" />
       <SolidColorBrush x:Key="NoticeBrush" Color="#FFF0D1" />
       <SolidColorBrush x:Key="NoticeTextBrush" Color="#7A4B00" />
+      <SolidColorBrush x:Key="SuccessTintBrush" Color="#E2F3E6" />
+      <SolidColorBrush x:Key="SuccessTextBrush" Color="#24683A" />
       <SolidColorBrush x:Key="SelectedRowBrush" Color="#DCEAFC" />
       <SolidColorBrush x:Key="FieldBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="FieldBorderBrush" Color="#D3D8DE" />
@@ -101,6 +103,8 @@
       <SolidColorBrush x:Key="PillTextBrush" Color="#C9CED3" />
       <SolidColorBrush x:Key="NoticeBrush" Color="#4D3B17" />
       <SolidColorBrush x:Key="NoticeTextBrush" Color="#F6D9A0" />
+      <SolidColorBrush x:Key="SuccessTintBrush" Color="#243F30" />
+      <SolidColorBrush x:Key="SuccessTextBrush" Color="#A4DFB3" />
       <SolidColorBrush x:Key="SelectedRowBrush" Color="#2B4A70" />
       <SolidColorBrush x:Key="FieldBrush" Color="#2B3035" />
       <SolidColorBrush x:Key="FieldBorderBrush" Color="#4A5159" />

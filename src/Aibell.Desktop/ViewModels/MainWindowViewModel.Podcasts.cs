@@ -12,7 +12,8 @@ public sealed partial class MainWindowViewModel : IPodcastPlaybackHandoff, IPodc
 {
     public event EventHandler? PodcastPlayingChanged;
 
-    public Uri? PodcastPlayingFile => !IsRadioPlayback && playbackEngine.Snapshot is { Status: PlaybackStatus.Playing, Track.Location.IsFile: true } playing
+    public Uri? PodcastPlayingFile => !IsRadioPlayback && playbackEngine.Snapshot is { Status: PlaybackStatus.Playing, Track: { } track } playing
+        && (track.Location.IsFile || track.Source == "Podcast")
         ? playing.Track.Location : null;
 
     public Task PausePodcastAsync(Uri file, CancellationToken cancellationToken = default) => RunPlaybackOperation(async () =>
@@ -61,7 +62,7 @@ public sealed partial class MainWindowViewModel : IPodcastPlaybackHandoff, IPodc
         await PersistPreferencesAsync(cancellationToken);
     }
 
-    // Only owned podcast episodes use the chosen speed; every other input starts at normal speed.
+    // Downloaded and streamed podcasts use the chosen speed; other inputs start at normal speed.
     private Task ApplyInputRateAsync(bool podcast, CancellationToken cancellationToken)
     {
         podcastInputActive = podcast;
@@ -89,6 +90,12 @@ public sealed partial class MainWindowViewModel : IPodcastPlaybackHandoff, IPodc
 
     public async Task PreparePodcastInputAsync(Track track, CancellationToken cancellationToken = default)
     {
+        if (!track.Location.IsFile && track.Source == "Podcast")
+        {
+            await FlushPodcastProgressAsync(cancellationToken);
+            await ApplyInputRateAsync(true, cancellationToken);
+            return;
+        }
         if (podcastProgressService is null || podcastProgress is null) { await ApplyInputRateAsync(false, cancellationToken); return; }
         cancellationToken.ThrowIfCancellationRequested();
         long stopGeneration = playbackStopGeneration;
@@ -115,14 +122,23 @@ public sealed partial class MainWindowViewModel : IPodcastPlaybackHandoff, IPodc
     public async Task PlayAsync(PodcastPlaybackRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!request.File.IsAbsoluteUri || !request.File.IsFile)
-            throw new ArgumentException("Only downloaded local podcast episodes can be played.", nameof(request));
+        if (!request.File.IsAbsoluteUri || (!request.File.IsFile && !PodcastLocation.IsSupported(request.File)))
+            throw new ArgumentException("Use a local download or an HTTP(S) podcast audio enclosure.", nameof(request));
         await Dispatcher.UIThread.InvokeAsync(() => RunPlaybackOperation(async () =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (playbackShutdown) return;
             long stopGeneration = playbackStopGeneration;
-            Track read = await importService.ReadTrackAsync(request.File, cancellationToken);
+            if (!request.File.IsFile && playbackEngine.Snapshot is { Track: { Source: "Podcast" } current, Status: PlaybackStatus.Playing or PlaybackStatus.Paused }
+                && current.Location == request.File)
+            {
+                if (!request.Resume) await playbackEngine.SeekAsync(TimeSpan.Zero, cancellationToken);
+                await StartEngineAsync(cancellationToken);
+                return;
+            }
+            Track read = request.File.IsFile
+                ? await importService.ReadTrackAsync(request.File, cancellationToken)
+                : new Track(Guid.NewGuid(), request.File, request.Title, "", request.Show, request.Duration ?? TimeSpan.Zero, Source: "Podcast");
             cancellationToken.ThrowIfCancellationRequested();
             if (playbackShutdown) return;
             ThrowIfPlaybackAbandoned(cancellationToken, stopGeneration);

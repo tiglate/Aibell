@@ -127,6 +127,7 @@ public sealed partial class MainWindowWorkflowTests
             Assert.That(viewModel.ClassicPlayer.IsEnabled, Is.False);
         });
 
+        await viewModel.FlushPreferencesAsync();
         await CloseAsync();
         Assert.That(classic.IsVisible, Is.False);
         await ReleaseServicesAsync();
@@ -169,6 +170,8 @@ public sealed partial class MainWindowWorkflowTests
         eq.Close();
         await UntilAsync(() => !eq.IsVisible);
 
+        // A control change saves preferences in the background; let that write finish before the folder goes.
+        await viewModel.FlushPreferencesAsync();
         await CloseAsync();
         await ReleaseServicesAsync();
         Directory.Delete(directory, recursive: true);

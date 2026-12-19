@@ -66,6 +66,9 @@ jobs:
       - name: Install packaging tools (Snap)
         if: matrix.format == 'snap'
         run: |
+          # snapcraft fetches stage-packages (libicu74) through the runner's apt; the image's package lists go stale when
+          # Ubuntu replaces a version, and the fetch then fails.
+          sudo apt-get update
           sudo snap install snapcraft --classic
           # snapcraft runs as this user and cannot install the extension's content snaps itself.
           sudo snap install gnome-46-2404 gnome-46-2404-sdk gtk-common-themes mesa-2404

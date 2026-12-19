@@ -6,3 +6,6 @@ Copied from https://github.com/tiglate/libaibell at commit
 These fixtures, regeneration scripts, and test builders support Aibell integration tests.
 The decoder implementation comes exclusively from NuGet. See LICENSE and the fixture
 README files for provenance and licensing.
+
+`fixtures/generate-rar3-aes.py` is left out: it writes the known test passwords into encrypted RAR fixtures, which code scanning
+reports as clear-text password storage. The archives it made are here; the script stays in libaibell.

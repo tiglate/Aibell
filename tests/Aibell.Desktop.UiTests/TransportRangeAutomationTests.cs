@@ -345,7 +345,7 @@ public sealed partial class TransportRangeAutomationTests
         Assert.That(volumePeer.GetName(), Is.EqualTo("Volume, 35% (muted)"));
 
         volumeRange.SetValue(0.60d);
-        await UntilAsync(() => Math.Abs(engine.Snapshot.Volume - 0.60d) < 0.0001);
+        await UntilAsync(() => Math.Abs(engine.Snapshot.Volume - 0.60d) < 0.0001 && Math.Abs(volumeRange.Value - 0.60d) < 0.0001);
         await model.FlushPreferencesAsync();
 
         Assert.Multiple(() =>
@@ -367,7 +367,9 @@ public sealed partial class TransportRangeAutomationTests
         await UntilAsync(() => model.IsRadioPlayback);
 
         volumeRange.SetValue(0.25d);
-        await UntilAsync(() => Math.Abs(engine.Snapshot.Volume - 0.25d) < 0.0001);
+        // The engine updates before asynchronous settings persistence completes, and the range
+        // publishes its committed value only after that, so wait for the UI as well.
+        await UntilAsync(() => Math.Abs(engine.Snapshot.Volume - 0.25d) < 0.0001 && Math.Abs(volumeRange.Value - 0.25d) < 0.0001);
         await PumpAsync();
 
         Assert.Multiple(() =>

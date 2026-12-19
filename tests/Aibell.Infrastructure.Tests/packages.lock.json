@@ -165,7 +165,7 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.4.0, )"
+          "Aibell.Domain": "[1.5.0, )"
         }
       },
       "aibell.domain": {
@@ -174,19 +174,19 @@
       "aibell.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Domain": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Domain": "[1.5.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",
           "Ude.NetStandard": "[1.2.0, )",
-          "libaibell": "[1.0.0, )",
+          "libaibell": "[1.1.0, )",
           "z440.atl.core": "[7.17.0, )"
         }
       },
       "libaibell": {
         "type": "CentralTransitive",
-        "requested": "[1.0.0, )",
-        "resolved": "1.0.0",
-        "contentHash": "6V5pJaUmBaAezijvfPE8Pdvy14IlRRQSDpTQTrNEXmRVb0zJzvxgg115owqZMA5qPRtCaMhIgAY33vFkwOWidA=="
+        "requested": "[1.1.0, )",
+        "resolved": "1.1.0",
+        "contentHash": "E51nOiE4rt0kjaCwiM6wUuWTWGm2ZqTn5gIB5rsNVTBA+uiDAFzK6QKzzmxNKu4NjacAbmPFMxo/OBN0eg5Uhw=="
       },
       "z440.atl.core": {
         "type": "CentralTransitive",

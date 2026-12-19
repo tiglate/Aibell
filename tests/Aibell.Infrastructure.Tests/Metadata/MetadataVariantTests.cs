@@ -132,8 +132,9 @@ public sealed class MetadataVariantTests
             LibraryImportResult result = await importer.ImportAsync([media]);
 
             Assert.That(result.Issues, Is.Empty);
-            // .m4b audiobooks belong to the audiobook shelf, not the music library, so everything else is imported.
-            Assert.That(result.Imported, Is.EqualTo(Directory.GetFiles(media).Count(file => !file.EndsWith(".m4b", StringComparison.Ordinal))));
+            // .m4b audiobooks belong to the audiobook shelf and .mp4 is left to video players, not the music library, so everything else is imported.
+            Assert.That(result.Imported, Is.EqualTo(Directory.GetFiles(media).Count(file =>
+                !file.EndsWith(".m4b", StringComparison.Ordinal) && !file.EndsWith(".mp4", StringComparison.Ordinal))));
             IReadOnlyList<Track> tracks = await repository.ListAsync();
             Assert.That(tracks.Select(track => track.Title), Does.Contain("Zażółć gęślą jaźń — 日本語 — Привет"));
             Assert.That(tracks.Single(track => track.Title.StartsWith("Zażółć", StringComparison.Ordinal)).Artist, Is.EqualTo("Björk & Sigur Rós"));

@@ -42,4 +42,14 @@ ffmpeg -hide_banner -loglevel error -y -i "$here/generated/variants/pcm-s24-ster
 ffmpeg -hide_banner -loglevel error -y -i "$here/xiph-containers/vorbis_stereo.mka" -map 0:a -c copy \
     -attach "$here/artwork/cover.jpg" -metadata:s:t:0 mimetype=image/jpeg -metadata:s:t:0 filename=cover.jpg \
     -attach "$here/artwork/back.png" -metadata:s:t:1 mimetype=image/png -metadata:s:t:1 filename=back.png "$out/cover_vorbis.mka"
+# Three audio tracks for track selection: AC-3 (not decoded here) first, Opus (English, the default) and FLAC (a French commentary).
+ffmpeg -hide_banner -loglevel error -y -i "$here/generated/fixture.wav" -i "$here/generated/fixture.opus" -i "$here/generated/fixture.flac" \
+    -map 0:a -map 1:a -map 2:a -c:a:0 ac3 -c:a:1 copy -c:a:2 copy -metadata:s:a:0 language=eng -metadata:s:a:1 language=eng \
+    -metadata:s:a:2 language=fre -metadata:s:a:2 title=Commentary -disposition:a:0 0 -disposition:a:1 default -disposition:a:2 0 \
+    "$out/multitrack.mka"
+# Two chapters (FFmpeg's metadata format; it writes them as one ordinary edition with an English ChapterDisplay each).
+chapters="$(mktemp)"
+trap 'rm -f "$chapters"' EXIT
+printf ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=150\ntitle=Opening\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=150\nEND=400\ntitle=Second part\n' > "$chapters"
+ffmpeg -hide_banner -loglevel error -y -i "$out/flac_stereo.mka" -i "$chapters" -map 0:a -map_metadata 1 -map_chapters 1 -c copy "$out/chapters.mka"
 ls -l "$out"

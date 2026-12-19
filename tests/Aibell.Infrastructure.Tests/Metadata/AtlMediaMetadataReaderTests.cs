@@ -138,6 +138,34 @@ public sealed class AtlMediaMetadataReaderTests
         }
     }
 
+    // ATL 7.17 reads none of these; the decoders measure them instead.
+    [TestCase("au", "s16_stereo_22k.au", 22050, 2)]
+    [TestCase("au", "g721_mono_8k.au", 8000, 1)]
+    [TestCase("qcelp", "fixed.qcp", 8000, 1)]
+    [TestCase("latm", "ms_22k_stereo.latm", 22050, 2)]
+    public async Task ReadAsync_FormatAtlCannotRead_IsMeasuredByTheDecoder(string folder, string fileName, int sampleRate, int channels)
+    {
+        Domain.Media.MediaMetadata metadata = await new AtlMediaMetadataReader().ReadAsync(FixtureUri(folder, fileName));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.Title, Is.EqualTo(Path.GetFileNameWithoutExtension(fileName)));
+            Assert.That(metadata.Duration, Is.GreaterThan(TimeSpan.Zero));
+            Assert.That(metadata.SampleRate, Is.EqualTo(sampleRate));
+            Assert.That(metadata.Channels, Is.EqualTo(channels));
+            Assert.That(metadata.BitRate, Is.GreaterThan(0));
+            Assert.That(metadata.FileSize, Is.GreaterThan(0));
+        });
+    }
+
+    [Test]
+    public async Task ReadAsync_CafFile_IsReadByAtl()
+    {
+        Domain.Media.MediaMetadata metadata = await new AtlMediaMetadataReader().ReadAsync(FixtureUri("caf", "s16le_stereo_44k.caf"));
+
+        Assert.That(metadata.Duration, Is.EqualTo(TimeSpan.FromSeconds(0.4)).Within(TimeSpan.FromMilliseconds(5)));
+    }
+
     private static Uri FixtureUri(params string[] segments)
     {
         string path = segments.Aggregate(

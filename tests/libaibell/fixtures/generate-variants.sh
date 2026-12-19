@@ -54,6 +54,19 @@ ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:sample_ra
   -metadata title="Two Pictures" -metadata artist="Cover Band" -metadata:s:v:0 title="Front" -metadata:s:v:1 title="Back" \
   "$out/two-pictures.flac" || echo "two-pictures.flac could not be created" >&2
 
+# iTunes-style MP4 tags (ilst) with a PNG cover (covr), in AAC and ALAC.
+for codec in aac alac; do
+  ffmpeg "${tone[@]}" -i "$root/artwork/cover.png" -map 0:a -map 1:v -c:a "$codec" -c:v copy -disposition:v:0 attached_pic \
+    -metadata title="MP4 Tags" -metadata artist="Atom Artist" -metadata album="Box Album" -metadata album_artist="Box Band" \
+    -metadata composer="Box Writer" -metadata genre="Ambient" -metadata comment="In a box" -metadata date="2003" \
+    -metadata track="7/11" -metadata disc="1/2" -metadata copyright="2003 Nobody" \
+    "$out/tags-cover-$codec.m4a"
+done
+
+# Opus in MP4 with tags (a stream copy of the generated Ogg Opus fixture).
+ffmpeg -hide_banner -loglevel error -y -i "$root/generated/fixture.opus" -map 0:a -c:a copy -map_metadata -1 \
+  -metadata title="Boxed Opus" -metadata artist="Opus Artist" "$out/tags-opus.mp4"
+
 # WAV profiles beyond 16-bit stereo.
 ffmpeg "${tone[@]}" -ac 1 -ar 8000 -c:a pcm_u8 -metadata title="Eight Bit Mono" "$out/pcm-u8-mono-8k.wav"
 ffmpeg "${tone[@]}" -t 0.2 -ac 2 -ar 48000 -c:a pcm_s24le -metadata title="Twenty Four Bit" -metadata artist="Hi Res" "$out/pcm-s24-stereo-48k.wav"

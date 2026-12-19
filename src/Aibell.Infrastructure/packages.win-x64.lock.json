@@ -4,9 +4,9 @@
     "net10.0": {
       "libaibell": {
         "type": "Direct",
-        "requested": "[1.0.0, )",
-        "resolved": "1.0.0",
-        "contentHash": "6V5pJaUmBaAezijvfPE8Pdvy14IlRRQSDpTQTrNEXmRVb0zJzvxgg115owqZMA5qPRtCaMhIgAY33vFkwOWidA=="
+        "requested": "[1.1.0, )",
+        "resolved": "1.1.0",
+        "contentHash": "E51nOiE4rt0kjaCwiM6wUuWTWGm2ZqTn5gIB5rsNVTBA+uiDAFzK6QKzzmxNKu4NjacAbmPFMxo/OBN0eg5Uhw=="
       },
       "Microsoft.Data.Sqlite": {
         "type": "Direct",

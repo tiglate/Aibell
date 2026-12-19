@@ -65,10 +65,11 @@ public sealed class LocalArtworkCache(string cacheDirectory) : IArtworkProvider,
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        // SPC and RSN files hold no pictures (and ATL cannot read RSN archives): only a cover file beside them counts. Matroska pictures are
-        // attachments, which Aibell's own reader finds.
+        // SPC and RSN files hold no pictures (and ATL cannot read RSN archives, Sun audio, QCP or LOAS files): only a cover file beside them
+        // counts. Matroska pictures are attachments, which Aibell's own reader finds.
         string extension = Path.GetExtension(location.LocalPath);
         byte[]? image = extension.Equals(".spc", StringComparison.OrdinalIgnoreCase) || extension.Equals(".rsn", StringComparison.OrdinalIgnoreCase)
+            || AtlMediaMetadataReader.IsUnreadableByAtl(extension)
             ? null
             : TrackFileEdit.IsMatroska(extension) ? MatroskaCover(location.LocalPath)
             : new ATL.Track(location.LocalPath).EmbeddedPictures

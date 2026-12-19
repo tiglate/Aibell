@@ -563,22 +563,22 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.5.0, )"
+          "Aibell.Domain": "[1.6.0, )"
         }
       },
       "aibell.desktop": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
-          "Aibell.Domain": "[1.5.0, )",
-          "Aibell.Infrastructure": "[1.5.0, )",
-          "Aibell.Platform.Linux": "[1.5.0, )",
-          "Aibell.Platform.Windows": "[1.5.0, )",
-          "Aibell.Playback.Alsa": "[1.5.0, )",
-          "Aibell.Playback.Core": "[1.5.0, )",
-          "Aibell.Playback.PipeWire": "[1.5.0, )",
-          "Aibell.Playback.Wasapi": "[1.5.0, )",
-          "Aibell.Skins.Classic": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
+          "Aibell.Domain": "[1.6.0, )",
+          "Aibell.Infrastructure": "[1.6.0, )",
+          "Aibell.Platform.Linux": "[1.6.0, )",
+          "Aibell.Platform.Windows": "[1.6.0, )",
+          "Aibell.Playback.Alsa": "[1.6.0, )",
+          "Aibell.Playback.Core": "[1.6.0, )",
+          "Aibell.Playback.PipeWire": "[1.6.0, )",
+          "Aibell.Playback.Wasapi": "[1.6.0, )",
+          "Aibell.Skins.Classic": "[1.6.0, )",
           "Avalonia": "[12.1.4, )",
           "Avalonia.Desktop": "[12.1.4, )",
           "Avalonia.Themes.Fluent": "[12.1.4, )",
@@ -594,8 +594,8 @@
       "aibell.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
-          "Aibell.Domain": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
+          "Aibell.Domain": "[1.6.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",
           "Ude.NetStandard": "[1.2.0, )",
           "libaibell": "[1.1.0, )",
@@ -605,45 +605,45 @@
       "aibell.platform.linux": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
           "Tmds.DBus.Protocol": "[0.94.1, )"
         }
       },
       "aibell.platform.windows": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )"
+          "Aibell.Application": "[1.6.0, )"
         }
       },
       "aibell.playback.alsa": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
-          "Aibell.Playback.Core": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
+          "Aibell.Playback.Core": "[1.6.0, )",
           "ManagedAlsa": "[1.0.0, )"
         }
       },
       "aibell.playback.core": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
           "libaibell": "[1.1.0, )"
         }
       },
       "aibell.playback.pipewire": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
-          "Aibell.Domain": "[1.5.0, )",
-          "Aibell.Playback.Core": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
+          "Aibell.Domain": "[1.6.0, )",
+          "Aibell.Playback.Core": "[1.6.0, )",
           "ManagedPipeWire": "[1.0.0, )"
         }
       },
       "aibell.playback.wasapi": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
-          "Aibell.Playback.Core": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
+          "Aibell.Playback.Core": "[1.6.0, )",
           "ManagedWasapi": "[1.0.0, )"
         }
       },

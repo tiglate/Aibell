@@ -113,7 +113,7 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.5.0, )"
+          "Aibell.Domain": "[1.6.0, )"
         }
       },
       "aibell.domain": {
@@ -122,15 +122,15 @@
       "aibell.playback.core": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
           "libaibell": "[1.1.0, )"
         }
       },
       "aibell.playback.wasapi": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
-          "Aibell.Playback.Core": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
+          "Aibell.Playback.Core": "[1.6.0, )",
           "ManagedWasapi": "[1.0.0, )"
         }
       },

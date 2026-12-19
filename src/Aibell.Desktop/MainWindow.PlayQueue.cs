@@ -284,7 +284,7 @@ public sealed partial class MainWindow
                 [
                     new FilePickerFileType(Loc.Get("Picker.MusicFiles"))
                     {
-                        Patterns = ["*.aac", "*.aif", "*.aifc", "*.aiff", "*.alac", "*.dff", "*.dsf", "*.flac", "*.gsm", "*.m4a", "*.m4b", "*.mka", "*.mid", "*.midi", "*.mp3", "*.ogg", "*.oga", "*.opus", "*.rmi", "*.rsn", "*.spc", "*.tta", "*.wav", "*.webm", "*.wma"]
+                        Patterns = ["*.3g2", "*.aac", "*.aif", "*.aifc", "*.aiff", "*.alac", "*.au", "*.bwf", "*.caf", "*.dff", "*.dsf", "*.flac", "*.gsm", "*.latm", "*.loas", "*.m4a", "*.m4b", "*.mid", "*.midi", "*.mka", "*.mp1", "*.mp2", "*.mp3", "*.oga", "*.ogg", "*.opus", "*.qcp", "*.rf64", "*.rmi", "*.rsn", "*.snd", "*.spc", "*.tta", "*.wav", "*.webm", "*.wma"]
                     },
                     FilePickerFileTypes.All
                 ]

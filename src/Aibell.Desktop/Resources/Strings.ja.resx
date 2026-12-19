@@ -145,6 +145,12 @@
   <data name="AudioPassword.Wrong" xml:space="preserve"><value>このパスワードではファイルを再生できません。もう一度お試しください。</value></data>
   <data name="AudioPassword.Note" xml:space="preserve"><value>パスワードは Aibell を閉じるまで保持され、保存されることはありません。</value></data>
   <data name="AudioPassword.Play" xml:space="preserve"><value>再生</value></data>
+  <data name="AudioKey.Title" xml:space="preserve"><value>暗号化されたファイル</value></data>
+  <data name="AudioKey.Prompt" xml:space="preserve"><value>「{0}」は暗号化されています。再生するには鍵を入力してください。</value></data>
+  <data name="AudioKey.PromptKeyId" xml:space="preserve"><value>「{0}」は暗号化されています。再生するには鍵 ID {1} の鍵を入力してください。</value></data>
+  <data name="AudioKey.Label" xml:space="preserve"><value>鍵（16 進数 32 桁）</value></data>
+  <data name="AudioKey.Invalid" xml:space="preserve"><value>鍵は 16 進数 32 桁（0–9 と a–f）です。</value></data>
+  <data name="AudioKey.Note" xml:space="preserve"><value>鍵は Aibell を終了するまで保持され、保存されることはありません。Aibell は鍵の正誤を判別できないため、誤った鍵ではノイズや無音として再生されます。コピー保護（DRM）されたファイルは再生できません。</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>キャンセル</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>{0} を閉じる</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>作成</value></data>
@@ -983,6 +989,11 @@
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>選択したエピソードのダウンロード済みファイルを削除</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>MIDI 用 SoundFont（任意）</value></data>
   <data name="Prefs.SoundFontNote" xml:space="preserve"><value>SoundFont がない場合、MIDI ファイルは Aibell 内蔵の楽器で再生されます。よりリアルな音にするには SoundFont（.sf2 または .sf3）ファイルを選んでください。ライセンスの確認はご自身で行ってください。変更は次回 Aibell を起動したときに反映されます。</value></data>
+  <data name="Prefs.ReplayGain" xml:space="preserve"><value>ReplayGain</value></data>
+  <data name="Prefs.ReplayGainOff" xml:space="preserve"><value>オフ</value></data>
+  <data name="Prefs.ReplayGainTrack" xml:space="preserve"><value>トラックゲイン（すべての曲を同じ音量に）</value></data>
+  <data name="Prefs.ReplayGainAlbum" xml:space="preserve"><value>アルバムゲイン（各アルバムのダイナミクスを保持）</value></data>
+  <data name="Prefs.ReplayGainNote" xml:space="preserve"><value>ファイルのタグにある ReplayGain の値（LAME、iTunes サウンドチェック、Opus のゲインも含む）で音量をそろえます。ファイルのピークを超えて大きくはしません。値のないファイルはそのまま再生されます。MPD には独自の設定があります。</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>内蔵の楽器</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>内蔵を使う</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>SoundFont は次回 Aibell を起動したときに変更されます。</value></data>

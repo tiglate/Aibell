@@ -113,7 +113,7 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.4.0, )"
+          "Aibell.Domain": "[1.5.0, )"
         }
       },
       "aibell.domain": {
@@ -122,23 +122,23 @@
       "aibell.playback.alsa": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "Aibell.Playback.Core": "[1.4.0, )",
+          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Playback.Core": "[1.5.0, )",
           "ManagedAlsa": "[1.0.0, )"
         }
       },
       "aibell.playback.core": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.4.0, )",
-          "libaibell": "[1.0.0, )"
+          "Aibell.Application": "[1.5.0, )",
+          "libaibell": "[1.1.0, )"
         }
       },
       "libaibell": {
         "type": "CentralTransitive",
-        "requested": "[1.0.0, )",
-        "resolved": "1.0.0",
-        "contentHash": "6V5pJaUmBaAezijvfPE8Pdvy14IlRRQSDpTQTrNEXmRVb0zJzvxgg115owqZMA5qPRtCaMhIgAY33vFkwOWidA=="
+        "requested": "[1.1.0, )",
+        "resolved": "1.1.0",
+        "contentHash": "SSVl3dqkABsekM5+dV844sBV5tlR7B7V1Yc3ZyO56W0EgtX88xGhEpn+lJMn411RQMOX1XiT0443pNFLk/vAtg=="
       },
       "ManagedAlsa": {
         "type": "CentralTransitive",

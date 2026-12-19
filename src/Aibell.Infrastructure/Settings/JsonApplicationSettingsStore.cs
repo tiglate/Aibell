@@ -163,6 +163,7 @@ public sealed class JsonApplicationSettingsStore(string settingsPath) :
             SoundFontPath = NormalizeFolder(preferences.SoundFontPath),
             ClassicPlayer = preferences.ClassicPlayer?.Normalized(),
             Balance = double.IsFinite(preferences.Balance) ? Math.Clamp(preferences.Balance, -1, 1) : 0,
+            ReplayGain = Enum.IsDefined(preferences.ReplayGain) ? preferences.ReplayGain : ReplayGainMode.Off,
             EqualizerTrackCurves = NormalizeCurves(preferences.EqualizerTrackCurves),
             Volume = volume,
             RepeatMode = repeatMode,

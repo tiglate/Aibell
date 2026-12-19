@@ -147,6 +147,12 @@ Die Audiodatei bleibt auf dem Datenträger.
   <data name="AudioPassword.Wrong" xml:space="preserve"><value>Mit diesem Passwort lässt sich die Datei nicht abspielen. Versuche es erneut.</value></data>
   <data name="AudioPassword.Note" xml:space="preserve"><value>Das Passwort bleibt bis zum Schließen von Aibell erhalten und wird nie gespeichert.</value></data>
   <data name="AudioPassword.Play" xml:space="preserve"><value>Abspielen</value></data>
+  <data name="AudioKey.Title" xml:space="preserve"><value>Verschlüsselte Datei</value></data>
+  <data name="AudioKey.Prompt" xml:space="preserve"><value>„{0}“ ist verschlüsselt. Geben Sie den Schlüssel ein, um sie abzuspielen.</value></data>
+  <data name="AudioKey.PromptKeyId" xml:space="preserve"><value>„{0}“ ist verschlüsselt. Geben Sie den Schlüssel für die Schlüssel-ID {1} ein, um sie abzuspielen.</value></data>
+  <data name="AudioKey.Label" xml:space="preserve"><value>Schlüssel (32 Hexadezimalziffern)</value></data>
+  <data name="AudioKey.Invalid" xml:space="preserve"><value>Ein Schlüssel besteht aus 32 Hexadezimalziffern (0–9 und a–f).</value></data>
+  <data name="AudioKey.Note" xml:space="preserve"><value>Der Schlüssel bleibt bis zum Beenden von Aibell erhalten und wird nie gespeichert. Aibell kann einen falschen Schlüssel nicht von einem richtigen unterscheiden: Mit einem falschen Schlüssel ist nur Rauschen oder Stille zu hören. Kopiergeschützte (DRM-)Dateien können nicht abgespielt werden.</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>Abbrechen</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>{0} schließen</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>Erstellen</value></data>
@@ -1005,6 +1011,11 @@ Temporäre Änderung: {1}</value></data>
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>Heruntergeladene Datei der ausgewählten Folge löschen</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont für MIDI (optional)</value></data>
   <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Ohne SoundFont spielen MIDI-Dateien mit den integrierten Instrumenten von Aibell. Wählen Sie eine SoundFont-Datei (.sf2 oder .sf3) für realistischere Klänge; ihre Lizenz liegt in Ihrer Verantwortung. Die Änderung gilt beim nächsten Start von Aibell.</value></data>
+  <data name="Prefs.ReplayGain" xml:space="preserve"><value>ReplayGain</value></data>
+  <data name="Prefs.ReplayGainOff" xml:space="preserve"><value>Aus</value></data>
+  <data name="Prefs.ReplayGainTrack" xml:space="preserve"><value>Titelverstärkung (gleiche Lautheit für jeden Titel)</value></data>
+  <data name="Prefs.ReplayGainAlbum" xml:space="preserve"><value>Albumverstärkung (erhält die Dynamik jedes Albums)</value></data>
+  <data name="Prefs.ReplayGainNote" xml:space="preserve"><value>Gleicht die Lautheit mit den ReplayGain-Werten in den Tags Ihrer Dateien an (auch LAME, iTunes Sound Check und Opus-Verstärkung), nie lauter, als der Spitzenpegel der Datei erlaubt. Dateien ohne diese Werte spielen unverändert. MPD hat eine eigene Einstellung.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>Integrierte Instrumente</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>Integrierte verwenden</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>Der SoundFont ändert sich beim nächsten Start von Aibell.</value></data>

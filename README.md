@@ -10,7 +10,7 @@ like synced lyrics, internet radio, podcasts, a live visualizer and a built-in e
 nineties, [**Classic Player Mode**](#classic-player-mode) turns it into a compact, skinnable player in the style of Winamp,
 with thousands of classic skins a click away.
 
-Under the hood, Aibell ships its own audio decoders for the most common formats (MP3, FLAC, Ogg Vorbis, Opus, WAV, AIFF,
+Under the hood, Aibell ships its own audio decoders for the most common formats (MP3, FLAC, Ogg Vorbis, Opus, WAV, AIFF, CAF,
 AAC, Apple Lossless and WMA), written in C#, so it plays your music without extra codecs, media players or system decoders.
 Only the sound output is the operating system's: PipeWire or ALSA on Linux (chosen under **Preferences → Playback**) and
 WASAPI on Windows.
@@ -84,14 +84,18 @@ skins; modern `.wal` skins and Winamp plug-ins are not supported.
 - **Equalizer:** ten bands with presets, plus pitch-preserving speed control for podcasts. **Auto** gives each track the curve
   you last set while it played, or else the preset that suits its genre. A **balance** control pans between the left and right
   speakers (with the built-in player; MPD plays centred).
+- **ReplayGain:** evens out loudness by track or by album from the values in your files' tags (LAME, iTunes Sound Check and
+  Opus gains count too), never pushing a track past its peak. Off by default; choose it in **Preferences → Playback**.
 - **Lyrics:** a tab beside the queue shows the lyrics of the playing track, highlighting the current line when they are
   time-synced. You can search, edit and save them into the file. (Lyrics lookups are on by default and can be switched
   off in **Preferences → Online**.)
-- Formats: MP3, FLAC (also in Ogg), Ogg Vorbis, Opus, WAV (PCM, ADPCM and GSM 6.10), AIFF (also AIFF-C ima4 and GSM), GSM 6.10 (raw `.gsm`, and QuickTime `agsm`), AAC, Apple Lossless (M4A), TTA (True Audio, password-protected files too: the player asks for the password), DSD (`.dsf` and `.dff`, DST-compressed `.dff` included, played as PCM at 1/32 of the DSD rate) and Windows Media Audio (WMA 1 to 9 Standard),
+- Formats: MP3 (and MP1/MP2), FLAC (also in Ogg), Ogg Vorbis, Opus, WAV and RF64 (PCM, ADPCM, G.721/G.723, TrueSpeech and GSM 6.10), AIFF (also AIFF-C ima4, MACE and GSM), Apple CAF, Sun audio (`.au`), GSM 6.10 (raw `.gsm`, and QuickTime `agsm`), AAC (also LOAS/LATM `.latm`), Apple Lossless (M4A), QCELP (`.qcp`, `.3g2`), TTA (True Audio, password-protected files too: the player asks for the password), DSD (`.dsf` and `.dff`, DST-compressed `.dff` included, played as PCM at 1/32 of the DSD rate) and Windows Media Audio (WMA 1 to 9 Standard),
   Opus and Vorbis also in WebM, Opus in MP4, and Opus, Vorbis, AAC, FLAC, ALAC, TTA, MP3 (and MP1/MP2), PCM and ADPCM in Matroska audio (`.mka`),
   plus **MIDI** (with the built-in synthesizer or a SoundFont you provide, `.sf2` or `.sf3`) and **Super Nintendo music** (`.spc`
-  files and `.rsn` archives). WMA Professional, Lossless and Voice, a few rarer encodings and copy-protected (DRM) files cannot
-  be played.
+  files and `.rsn` archives). Encrypted MP4 and WebM files (Common Encryption, WebM encryption) play when you type in
+  their key; Aibell keeps it only until it closes. Internet radio streams that change format part way (chained Ogg, LOAS
+  broadcasts) keep each part's own format. WMA Professional, Lossless and Voice, a few rarer encodings and copy-protected
+  (DRM) files cannot be played.
 - **Audio CDs** play straight from the drive, with an optional online lookup for track names.
 
 **Radio, podcasts and audiobooks**

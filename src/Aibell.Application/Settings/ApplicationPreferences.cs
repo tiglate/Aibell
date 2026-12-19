@@ -45,7 +45,8 @@ public sealed record ApplicationPreferences(
     ClassicPlayerPreferences? ClassicPlayer = null,
     double Balance = 0,
     bool EqualizerAuto = false,
-    IReadOnlyDictionary<string, EqualizerSettings>? EqualizerTrackCurves = null)
+    IReadOnlyDictionary<string, EqualizerSettings>? EqualizerTrackCurves = null,
+    ReplayGainMode ReplayGain = ReplayGainMode.Off)
 {
     /// <summary>How many tracks remember their own equalizer curve (see <see cref="EqualizerAuto"/>); the oldest are forgotten first.</summary>
     public const int MaximumEqualizerTrackCurves = 5000;

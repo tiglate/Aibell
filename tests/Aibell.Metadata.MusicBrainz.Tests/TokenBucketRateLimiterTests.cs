@@ -38,11 +38,12 @@ public sealed class TokenBucketRateLimiterTests
     [Test]
     public async Task WaitAsync_CancelledWait_ReleasesGateWithoutConsumingAnotherInterval()
     {
-        using TokenBucketRateLimiter limiter = new(TimeSpan.FromMilliseconds(100));
+        // The interval is long enough that a stalled CI machine cannot let the second wait through before its cancellation fires.
+        using TokenBucketRateLimiter limiter = new(TimeSpan.FromSeconds(1));
         await limiter.WaitAsync(CancellationToken.None);
         using CancellationTokenSource cancellation = new(TimeSpan.FromMilliseconds(20));
         await Assert.CatchAsync<OperationCanceledException>(async () => await limiter.WaitAsync(cancellation.Token));
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(2));
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
         await limiter.WaitAsync(deadline.Token);
     }
 

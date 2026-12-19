@@ -155,6 +155,12 @@
   <data name="AudioPassword.Wrong" xml:space="preserve"><value>كلمة المرور هذه لا تشغّل هذا الملف. حاول مرة أخرى.</value></data>
   <data name="AudioPassword.Note" xml:space="preserve"><value>تُحفظ كلمة المرور حتى يُغلق Aibell ولا تُخزَّن أبدًا.</value></data>
   <data name="AudioPassword.Play" xml:space="preserve"><value>تشغيل</value></data>
+  <data name="AudioKey.Title" xml:space="preserve"><value>ملف مشفّر</value></data>
+  <data name="AudioKey.Prompt" xml:space="preserve"><value>الملف ‏«{0}» مشفّر. أدخل مفتاحه لتشغيله.</value></data>
+  <data name="AudioKey.PromptKeyId" xml:space="preserve"><value>الملف ‏«{0}» مشفّر. أدخل مفتاح معرّف المفتاح {1} لتشغيله.</value></data>
+  <data name="AudioKey.Label" xml:space="preserve"><value>المفتاح (32 رقمًا ست عشريًا)</value></data>
+  <data name="AudioKey.Invalid" xml:space="preserve"><value>المفتاح 32 رقمًا ست عشريًا (0–9 وa–f).</value></data>
+  <data name="AudioKey.Note" xml:space="preserve"><value>يُحتفظ بالمفتاح حتى إغلاق Aibell ولا يُحفظ أبدًا. لا يستطيع Aibell التمييز بين المفتاح الخاطئ والصحيح: مع المفتاح الخاطئ يُشغَّل الملف ضجيجًا أو صمتًا. لا يمكن تشغيل الملفات المحمية من النسخ (DRM).</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>إلغاء</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>إغلاق {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>إنشاء</value></data>
@@ -1093,6 +1099,11 @@
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>حذف الملف الذي نُزّل للحلقة المحددة</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont لملفات MIDI (اختياري)</value></data>
   <data name="Prefs.SoundFontNote" xml:space="preserve"><value>بدون SoundFont تُشغَّل ملفات MIDI بآلات Aibell المدمجة. اختر ملف SoundFont ‏(.sf2 أو .sf3) لأصوات أكثر واقعية؛ ترخيصه مسؤوليتك. يسري التغيير عند تشغيل Aibell في المرة التالية.</value></data>
+  <data name="Prefs.ReplayGain" xml:space="preserve"><value>ReplayGain</value></data>
+  <data name="Prefs.ReplayGainOff" xml:space="preserve"><value>إيقاف</value></data>
+  <data name="Prefs.ReplayGainTrack" xml:space="preserve"><value>كسب المقطع (نفس الجهارة لكل مقطع)</value></data>
+  <data name="Prefs.ReplayGainAlbum" xml:space="preserve"><value>كسب الألبوم (يحافظ على ديناميكية كل ألبوم)</value></data>
+  <data name="Prefs.ReplayGainNote" xml:space="preserve"><value>يوحّد الجهارة باستخدام قيم ReplayGain في وسوم ملفاتك (ومنها LAME وSound Check من iTunes وكسب Opus) دون تجاوز ذروة الملف. الملفات التي لا تحملها تُشغَّل دون تغيير. ولـ MPD إعداده الخاص.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>الآلات المدمجة</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>استخدام المدمجة</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>سيتغيّر SoundFont عند تشغيل Aibell في المرة التالية.</value></data>

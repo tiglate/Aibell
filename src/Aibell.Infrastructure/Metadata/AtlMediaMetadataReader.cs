@@ -6,10 +6,16 @@ namespace Aibell.Infrastructure.Metadata;
 
 public sealed class AtlMediaMetadataReader : IMediaMetadataReader
 {
+    // Formats ATL 7.17 does not read (it finds no audio in Sun audio and LOAS files, and fails on QCP): the decoders measure them instead.
+    private static readonly HashSet<string> DecoderOnlyExtensions = new(StringComparer.OrdinalIgnoreCase) { ".au", ".snd", ".qcp", ".latm", ".loas" };
+
     static AtlMediaMetadataReader()
     {
         ATL.Settings.OutputStacktracesToConsole = false;
     }
+
+    /// <summary>True for the extensions of formats ATL cannot open, which only the decoders read.</summary>
+    internal static bool IsUnreadableByAtl(string extension) => DecoderOnlyExtensions.Contains(extension);
 
     public Task<MediaMetadata> ReadAsync(
         Uri location,
@@ -38,6 +44,7 @@ public sealed class AtlMediaMetadataReader : IMediaMetadataReader
         if (Aibell.Audio.Spc.RsnArchive.IsRsnPath(path)) return ReadRsn(location, path, cancellationToken);
         if (Path.GetExtension(path) is { } extension && (extension.Equals(".mka", StringComparison.OrdinalIgnoreCase) || extension.Equals(".webm", StringComparison.OrdinalIgnoreCase)))
             return ReadMatroska(path, cancellationToken);
+        if (IsUnreadableByAtl(Path.GetExtension(path))) return ReadWithDecoder(path, cancellationToken);
         ATL.Track track = new(path);
         MpegAudioData? mpeg = null;
         if (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase))
@@ -48,10 +55,8 @@ public sealed class AtlMediaMetadataReader : IMediaMetadataReader
         FileInfo file = new(path);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (track.DurationMs <= 0)
-        {
-            throw new InvalidDataException($"ATL could not read audio data from '{path}'.");
-        }
+        // A file ATL cannot measure may still be one the decoders play.
+        if (track.DurationMs <= 0) return ReadWithDecoder(path, cancellationToken);
 
         return new MediaMetadata(
             EmptyToNull(track.Title),
@@ -105,6 +110,45 @@ public sealed class AtlMediaMetadataReader : IMediaMetadataReader
             DiscNumber: tags.DiscNumber,
             SampleRate: tags.SampleRate,
             FileSize: file.Length);
+    }
+
+    // The decoder libaibell picks for the file gives the exact length, and its tags when it reads any (Sun audio and QCELP files have none).
+    private static MediaMetadata ReadWithDecoder(string path, CancellationToken cancellationToken)
+    {
+        FileInfo file = new(path);
+        Aibell.Audio.IAudioDecoder decoder;
+        try
+        {
+            decoder = Aibell.Audio.AudioDecoders.Open(path);
+        }
+        catch (Exception exception) when (exception is NotSupportedException or Aibell.Audio.AudioPasswordException or Aibell.Audio.AudioKeyException)
+        {
+            throw new InvalidDataException($"No decoder could read audio data from '{path}'.", exception);
+        }
+        using (decoder)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (decoder.TotalFrames <= 0 || decoder.SampleRate <= 0) throw new InvalidDataException($"The file '{path}' has no audio this player can measure.");
+            TimeSpan duration = TimeSpan.FromSeconds((double)decoder.TotalFrames / decoder.SampleRate);
+            Aibell.Audio.AudioTags tags = decoder is Aibell.Audio.IAudioTagSource source ? source.Tags : Aibell.Audio.AudioTags.Empty;
+            return new MediaMetadata(
+                EmptyToNull(tags.Title) ?? Path.GetFileNameWithoutExtension(path),
+                EmptyToNull(tags.Artist),
+                EmptyToNull(tags.Album),
+                duration,
+                Genre: EmptyToNull(tags.Genre),
+                AlbumArtist: EmptyToNull(tags.AlbumArtist),
+                TrackNumber: tags.TrackNumber,
+                Year: tags.Year,
+                BitRate: (int)Math.Round(file.Length * 8 / duration.TotalSeconds / 1000),
+                Channels: decoder.Channels,
+                Comment: EmptyToNull(tags.Comment),
+                Composer: EmptyToNull(tags.Composer),
+                DateModified: file.LastWriteTimeUtc,
+                DiscNumber: tags.DiscNumber,
+                SampleRate: decoder.SampleRate,
+                FileSize: file.Length);
+        }
     }
 
     // ATL does not know SPC files; the emulator's own parser reads the ID666 and xid6 tags.

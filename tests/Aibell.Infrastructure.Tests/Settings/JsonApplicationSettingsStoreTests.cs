@@ -26,6 +26,20 @@ public sealed class JsonApplicationSettingsStoreTests
     }
 
     [Test]
+    public async Task SaveAndLoadAsync_ReplayGain_RoundTrips_AndOlderOrDamagedFilesHaveItOff()
+    {
+        using (JsonApplicationSettingsStore store = new(settingsPath))
+        {
+            await store.SaveAsync(ApplicationPreferences.Default with { ReplayGain = ReplayGainMode.Album });
+            Assert.That((await store.LoadAsync()).ReplayGain, Is.EqualTo(ReplayGainMode.Album));
+        }
+        await File.WriteAllTextAsync(settingsPath, "{ \"Volume\": 0.5 }");
+        using (JsonApplicationSettingsStore store = new(settingsPath)) Assert.That((await store.LoadAsync()).ReplayGain, Is.EqualTo(ReplayGainMode.Off));
+        await File.WriteAllTextAsync(settingsPath, "{ \"Volume\": 0.5, \"ReplayGain\": 42 }");
+        using (JsonApplicationSettingsStore store = new(settingsPath)) Assert.That((await store.LoadAsync()).ReplayGain, Is.EqualTo(ReplayGainMode.Off));
+    }
+
+    [Test]
     public async Task LoadAsync_OlderFileWithoutRadioCatalog_KeepsTheCatalogOff()
     {
         Directory.CreateDirectory(temporaryDirectory);

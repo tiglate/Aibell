@@ -1,0 +1,12 @@
+one.txt: line 0 of a file that only its password opens.
+one.txt: line 1 of a file that only its password opens.
+one.txt: line 2 of a file that only its password opens.
+one.txt: line 3 of a file that only its password opens.
+one.txt: line 4 of a file that only its password opens.
+one.txt: line 5 of a file that only its password opens.
+one.txt: line 6 of a file that only its password opens.
+one.txt: line 7 of a file that only its password opens.
+one.txt: line 8 of a file that only its password opens.
+one.txt: line 9 of a file that only its password opens.
+one.txt: line 10 of a file that only its password opens.
+one.txt: line 11 of a file that only its password opens.

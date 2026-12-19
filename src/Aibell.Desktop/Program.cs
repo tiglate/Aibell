@@ -251,11 +251,12 @@ internal static class Program
             HttpClient http = services.GetRequiredService<HttpClient>();
             IOpticalDriveService drives = services.GetRequiredService<IOpticalDriveService>();
             AudioPasswordPrompt prompt = AudioPasswordDialog.AskAsync;
-            IPlaybackEngine local = silent ? PcmPlaybackEngine.CreateSilent(http, soundFontPath, drives, prompt) : engineKind switch
+            AudioKeyPrompt keyPrompt = AudioKeyDialog.AskAsync;
+            IPlaybackEngine local = silent ? PcmPlaybackEngine.CreateSilent(http, soundFontPath, drives, prompt, keyPrompt) : engineKind switch
             {
-                PlaybackEngineKind.PipeWire => new PipeWirePlaybackEngine(http, soundFontPath, drives, prompt),
-                PlaybackEngineKind.Alsa => new AlsaPlaybackEngine(http, soundFontPath, drives, passwordPrompt: prompt),
-                _ => new WasapiPlaybackEngine(http, soundFontPath, drives, prompt),
+                PlaybackEngineKind.PipeWire => new PipeWirePlaybackEngine(http, soundFontPath, drives, prompt, keyPrompt),
+                PlaybackEngineKind.Alsa => new AlsaPlaybackEngine(http, soundFontPath, drives, passwordPrompt: prompt, keyPrompt: keyPrompt),
+                _ => new WasapiPlaybackEngine(http, soundFontPath, drives, prompt, keyPrompt),
             };
             return new MpdPlaybackRouter(local, services.GetRequiredService<MpdPlaybackEngine>());
         });

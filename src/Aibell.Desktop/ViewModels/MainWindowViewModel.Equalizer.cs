@@ -25,6 +25,11 @@ public sealed partial class MainWindowViewModel : IEqualizerHost
     /// <summary>The left/right balance, -1 to 1; the built-in player applies it, MPD plays centred.</summary>
     public double Balance => balance;
 
+    private ReplayGainMode replayGain;
+
+    /// <summary>True when the player can apply ReplayGain (the built-in player; MPD has its own setting).</summary>
+    public bool CanUseReplayGain => playbackEngine is IReplayGainControl;
+
     public bool CanUseBalance => playbackEngine is IBalanceControl;
 
     /// <summary>AUTO: each track gets the curve last set while it played, or else the preset suiting its genre.</summary>
@@ -120,5 +125,7 @@ public sealed partial class MainWindowViewModel : IEqualizerHost
             await control.SetEqualizerAsync(equalizer, cancellationToken);
         if (playbackEngine is IBalanceControl balanceControl && balance != 0)
             await balanceControl.SetBalanceAsync(balance, cancellationToken);
+        replayGain = Enum.IsDefined(preferences.ReplayGain) ? preferences.ReplayGain : ReplayGainMode.Off;
+        if (playbackEngine is IReplayGainControl gainControl) await gainControl.SetReplayGainAsync(replayGain, cancellationToken);
     }
 }

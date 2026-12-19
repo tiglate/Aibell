@@ -149,14 +149,14 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.12, )",
-          "libaibell": "[1.0.0, )"
+          "libaibell": "[1.1.0, )"
         }
       },
       "libaibell": {
         "type": "CentralTransitive",
-        "requested": "[1.0.0, )",
-        "resolved": "1.0.0",
-        "contentHash": "6V5pJaUmBaAezijvfPE8Pdvy14IlRRQSDpTQTrNEXmRVb0zJzvxgg115owqZMA5qPRtCaMhIgAY33vFkwOWidA=="
+        "requested": "[1.1.0, )",
+        "resolved": "1.1.0",
+        "contentHash": "SSVl3dqkABsekM5+dV844sBV5tlR7B7V1Yc3ZyO56W0EgtX88xGhEpn+lJMn411RQMOX1XiT0443pNFLk/vAtg=="
       },
       "Microsoft.Data.Sqlite": {
         "type": "CentralTransitive",

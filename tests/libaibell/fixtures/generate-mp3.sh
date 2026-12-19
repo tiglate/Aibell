@@ -59,4 +59,8 @@ encode stereo_44100 44100 2 mpeg1_44k_reservoir_off_128k -b:a 128k -reservoir 0
 # A longer file for the seeking tests (no reference: they compare the decoder with itself).
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=14" -f lavfi -i "anoisesrc=color=pink:amplitude=0.1:sample_rate=44100:duration=14" \
     -filter_complex "[0][1]amix=inputs=2:normalize=0,pan=stereo|c0=c0|c1=0.7*c0" -c:a libmp3lame -b:a 128k "$out/long_44k.mp3"
+# Two chapters, which FFmpeg's MP3 muxer writes as ID3v2 CHAP frames under a CTOC ("Opening" 0–200 ms, "Second part" 200–500 ms).
+printf ';FFMETADATA1\ntitle=Chaptered\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=200\ntitle=Opening\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=200\nEND=500\ntitle=Second part\n' > "$work/chapters.txt"
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=0.5" -i "$work/chapters.txt" -map 0:a \
+    -map_metadata 1 -map_chapters 1 -c:a libmp3lame -b:a 64k "$out/chapters.mp3"
 echo "Generated MP3 fixtures in $out"

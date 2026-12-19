@@ -1,5 +1,6 @@
 using Aibell.Desktop.Localization;
 using Avalonia.Styling;
+using Aibell.Application.Playback;
 using Aibell.Application.Settings;
 using Aibell.Domain.Playback;
 using Aibell.Infrastructure.Podcasts;
@@ -9,7 +10,8 @@ namespace Aibell.Desktop.ViewModels;
 public sealed record PreferencesData(ApplicationTheme Theme, bool ShowPlayQueue, double Volume, bool Muted,
     bool Shuffle, RepeatMode Repeat, bool ShowNotifications = false, string? PodcastFolder = null,
     bool PodcastAutoRefresh = true, bool OnlineLookup = false, PlaybackEngineKind PlaybackEngine = PlaybackEngineKind.PipeWire,
-    string? Language = null, bool RadioCatalog = false, string? SoundFont = null, bool Lyrics = true, bool Visualizer = true);
+    string? Language = null, bool RadioCatalog = false, string? SoundFont = null, bool Lyrics = true, bool Visualizer = true,
+    ReplayGainMode ReplayGain = ReplayGainMode.Off);
 
 public sealed partial class MainWindowViewModel
 {
@@ -27,7 +29,7 @@ public sealed partial class MainWindowViewModel
     /// <summary>The player this run started with (the About window shows it); it can differ from the saved choice after a fallback.</summary>
     public PlaybackEngineKind ActivePlaybackEngine => activePlaybackEngine;
     public PreferencesData GetPreferences() => new(AppearanceTheme, IsPlayQueueVisible, ServerVolumeActive ? localVolume : Volume, ServerVolumeActive ? localMuted : preferredMuted,
-        playbackQueue.ShuffleEnabled, playbackQueue.RepeatMode, ShowDesktopNotifications, PodcastAutoRefresh: podcastAutoRefresh, OnlineLookup: onlineLookup, PlaybackEngine: playbackEngineKind, Language: language, RadioCatalog: radioCatalogEnabled, SoundFont: soundFontPath, Lyrics: lyricsEnabled, Visualizer: visualizerEnabled);
+        playbackQueue.ShuffleEnabled, playbackQueue.RepeatMode, ShowDesktopNotifications, PodcastAutoRefresh: podcastAutoRefresh, OnlineLookup: onlineLookup, PlaybackEngine: playbackEngineKind, Language: language, RadioCatalog: radioCatalogEnabled, SoundFont: soundFontPath, Lyrics: lyricsEnabled, Visualizer: visualizerEnabled, ReplayGain: replayGain);
 
     public Task SavePreferencesAsync(PreferencesData preferences, CancellationToken cancellationToken = default) =>
         RunPlaybackOperation(() => SavePreferencesCoreAsync(preferences, cancellationToken));
@@ -35,7 +37,7 @@ public sealed partial class MainWindowViewModel
     private async Task SavePreferencesCoreAsync(PreferencesData preferences, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(preferences.Theme) || !Enum.IsDefined(preferences.Repeat) ||
-            !Enum.IsDefined(preferences.PlaybackEngine) || !AppLanguages.IsValid(preferences.Language) || !double.IsFinite(preferences.Volume) || preferences.Volume is < 0 or > 1)
+            !Enum.IsDefined(preferences.PlaybackEngine) || !Enum.IsDefined(preferences.ReplayGain) || !AppLanguages.IsValid(preferences.Language) || !double.IsFinite(preferences.Volume) || preferences.Volume is < 0 or > 1)
             throw new ArgumentException("Choose valid appearance and playback preferences.");
         // Validate the new download folder before anything else changes, so a bad path leaves every setting as it was.
         PodcastDownloadConfiguration? preparedFolder = await PreparePodcastFolderAsync(preferences.PodcastFolder, cancellationToken);
@@ -53,6 +55,8 @@ public sealed partial class MainWindowViewModel
         playbackEngineKind = preferences.PlaybackEngine;
         language = preferences.Language;
         soundFontPath = string.IsNullOrWhiteSpace(preferences.SoundFont) ? null : preferences.SoundFont.Trim();
+        replayGain = preferences.ReplayGain;
+        if (playbackEngine is IReplayGainControl gainControl) await gainControl.SetReplayGainAsync(replayGain, cancellationToken);
         ApplyRadioCatalogEnabled(preferences.RadioCatalog);
         ApplyLyricsEnabled(preferences.Lyrics);
         ApplyVisualizerEnabled(preferences.Visualizer);

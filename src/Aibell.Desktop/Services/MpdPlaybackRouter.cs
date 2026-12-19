@@ -15,7 +15,7 @@ namespace Aibell.Desktop.Services;
 /// is never passed to the server, nor, right after MPD, to the local engine (which keeps the level it had).
 /// </para>
 /// </summary>
-public sealed class MpdPlaybackRouter : IPlaybackEngine, IEqualizerControl, IBalanceControl, IPlaybackRateControl, ISpectrumSource, IAsyncDisposable
+public sealed class MpdPlaybackRouter : IPlaybackEngine, IEqualizerControl, IBalanceControl, IReplayGainControl, IPlaybackRateControl, ISpectrumSource, IAsyncDisposable
 {
     private readonly IPlaybackEngine local;
     private readonly MpdPlaybackEngine mpd;
@@ -150,6 +150,12 @@ public sealed class MpdPlaybackRouter : IPlaybackEngine, IEqualizerControl, IBal
 
     public Task SetBalanceAsync(double balance, CancellationToken cancellationToken = default) =>
         local is IBalanceControl control ? control.SetBalanceAsync(balance, cancellationToken) : Task.CompletedTask;
+
+    // MPD has its own ReplayGain setting (in its configuration); this one is the built-in player's.
+    public ReplayGainMode ReplayGain => local is IReplayGainControl control ? control.ReplayGain : ReplayGainMode.Off;
+
+    public Task SetReplayGainAsync(ReplayGainMode mode, CancellationToken cancellationToken = default) =>
+        local is IReplayGainControl control ? control.SetReplayGainAsync(mode, cancellationToken) : Task.CompletedTask;
 
     public EqualizerSettings Equalizer => local is IEqualizerControl control ? control.Equalizer : EqualizerSettings.Flat;
 

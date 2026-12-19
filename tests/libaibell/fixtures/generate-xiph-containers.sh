@@ -33,4 +33,6 @@ remux vorbis/surround_48k_q4.ogg vorbis_6ch mka
 remux vorbis/stereo_44k_q3.ogg tagged_vorbis mka -metadata title="Tagged Title" -metadata artist="Tagged Artist" -metadata album="Tagged Album" \
     -metadata album_artist="Tagged Album Artist" -metadata genre="Tagged Genre" -metadata composer="Tagged Composer" -metadata comment="Tagged Comment" \
     -metadata track="3/9" -metadata disc="2/2" -metadata date="2001-05-17"
+# The same file written to a pipe, which FFmpeg cannot seek back in: the Segment has an unknown size, as in a live recording.
+ffmpeg -hide_banner -loglevel error -i "$out/tagged_vorbis.mka" -c copy -f matroska - > "$out/tagged_vorbis_live.mka"
 ls -l "$out"

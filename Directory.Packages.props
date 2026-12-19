@@ -4,7 +4,7 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="libaibell" Version="1.0.0" />
+    <PackageVersion Include="libaibell" Version="1.1.0" />
     <PackageVersion Include="ManagedMpd" Version="1.0.0" />
     <PackageVersion Include="ManagedAlsa" Version="1.0.0" />
     <PackageVersion Include="ManagedPipeWire" Version="1.0.0" />

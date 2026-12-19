@@ -15,9 +15,18 @@ namespace Aibell.Playback.Core;
 /// Asks for the password of a protected file (TTA format 2). Passwords that worked are kept in memory, never saved, for as long as the factory
 /// lives, so playing the file again does not ask again. Null refuses protected files.
 /// </param>
+/// <param name="replayGain">The engine's ReplayGain mode, which every opened source follows; null leaves the level untouched.</param>
+/// <param name="keyPrompt">
+/// Asks for the key of an encrypted MP4 or WebM file. Keys are kept in memory, never saved, for as long as the factory lives, by key ID, so every
+/// file sharing a key plays without asking again. Null refuses encrypted files.
+/// </param>
 internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOptions = null, string? soundFontPath = null,
-    IOpticalDriveService? drives = null, Func<string, ICdAudioReader>? openDisc = null, AudioPasswordPrompt? passwordPrompt = null)
+    IOpticalDriveService? drives = null, Func<string, ICdAudioReader>? openDisc = null, AudioPasswordPrompt? passwordPrompt = null,
+    ReplayGainSetting? replayGain = null, AudioKeyPrompt? keyPrompt = null)
 {
+    // Key ID (lower-case hexadecimal, empty for a file that names none) to key.
+    private readonly ConcurrentDictionary<string, string> keys = new(StringComparer.Ordinal);
+
     private readonly ConcurrentDictionary<string, string> passwords = new(StringComparer.Ordinal);
 
     private readonly Func<string, ICdAudioReader> openDisc = openDisc ?? CdAudioReader.Open;
@@ -31,6 +40,12 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
     private static readonly HashSet<string> GsmExtensions = new(StringComparer.OrdinalIgnoreCase) { ".gsm" };
 
     public async Task<IPcmSource> OpenAsync(Uri location, uint sampleRate, CancellationToken cancellationToken)
+    {
+        IPcmSource source = await OpenSourceAsync(location, sampleRate, cancellationToken).ConfigureAwait(false);
+        return replayGain is null ? source : new ReplayGainSource(source, replayGain);
+    }
+
+    private async Task<IPcmSource> OpenSourceAsync(Uri location, uint sampleRate, CancellationToken cancellationToken)
     {
         if (DiscLocation.TryParse(location, out string driveId, out int trackNumber))
         {
@@ -88,7 +103,9 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
             {
                 // WaitAsync: even a read the closed stream does not interrupt stops holding up the caller. A decoder that still opens after
                 // that is closed when it does.
-                Task<IPcmSource?> work = Task.Run(() => OpenDecoder(stream, extension, sampleRate, password), cancellationToken);
+                bool live = location.Scheme is "http" or "https";
+                AudioDecryptionKeys? known = KnownKeys();
+                Task<IPcmSource?> work = Task.Run(() => OpenDecoder(stream, extension, sampleRate, password, live, known), cancellationToken);
                 IPcmSource? opened;
                 try
                 {
@@ -115,16 +132,44 @@ internal sealed class AudioSourceFactory(HttpClient? http, HlsOptions? hlsOption
                 if (password is null) throw new NotSupportedException("This file is password-protected, and no password was given.", refused);
                 stream.Seek(start, SeekOrigin.Begin);
             }
+            catch (AudioKeyException missing)
+            {
+                if (keyPrompt is null) throw new NotSupportedException("This file is encrypted, and the player has no key for it.", missing);
+                string? given = await keyPrompt(location, missing.KeyId, cancellationToken).ConfigureAwait(false);
+                if (given is null) throw new NotSupportedException("This file is encrypted, and no key was given.", missing);
+                string cleaned = string.Concat(given.Where(character => !char.IsWhiteSpace(character) && character != '-'));
+                // A key that is not 16 bytes of hexadecimal is asked for again.
+                if (IsKey(cleaned)) keys[missing.KeyId] = cleaned;
+                stream.Seek(start, SeekOrigin.Begin);
+            }
         }
+    }
+
+    private static bool IsKey(string hex) =>
+        hex.Length == AudioDecryptionKeys.Length * 2 && hex.All(char.IsAsciiHexDigit);
+
+    // The keys given so far, or null when there are none.
+    private AudioDecryptionKeys? KnownKeys()
+    {
+        if (keys.IsEmpty) return null;
+        AudioDecryptionKeys known = new();
+        foreach ((string keyId, string key) in keys)
+        {
+            if (keyId.Length == 0) known.SetDefault(key);
+            else known.Add(keyId, key);
+        }
+        return known;
     }
 
     // Raw GSM (.gsm) by its extension; otherwise the sniffing managed decoders first, then the managed AAC reader for ADTS and MPEG-TS, which
     // have no header to sniff reliably. The stream stays open when nothing recognizes it.
-    private IPcmSource? OpenDecoder(Stream stream, string extension, uint sampleRate, string? password)
+    // A live stream (http or https) follows format changes: a chained Ogg station or a LOAS broadcast keeps each part's own format.
+    private IPcmSource? OpenDecoder(Stream stream, string extension, uint sampleRate, string? password, bool live, AudioDecryptionKeys? known)
     {
         if (GsmExtensions.Contains(extension)) return ManagedPcmSource.TryOpenRawGsm(stream, sampleRate);
         bool midi = MidiExtensions.Contains(extension);
-        return (IPcmSource?)ManagedPcmSource.TryOpen(stream, sampleRate, midi ? soundFont.Value : null, password) ?? TryOpenAac(stream, sampleRate);
+        return (IPcmSource?)ManagedPcmSource.TryOpen(stream, sampleRate, midi ? soundFont.Value : null, password, followFormatChanges: live, keys: known)
+            ?? TryOpenAac(stream, sampleRate);
     }
 
     private async Task<IPcmSource> OpenDiscTrackAsync(IOpticalDriveService drives, string driveId, int trackNumber, uint sampleRate, CancellationToken cancellationToken)

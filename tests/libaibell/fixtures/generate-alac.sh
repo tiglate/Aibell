@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates tests/fixtures/alac: Apple Lossless files in MP4 (.m4a) encoded by FFmpeg (a development tool only; nothing of it is linked or shipped) from
+# Regenerates tests/fixtures/alac: Apple Lossless files in MP4 (.m4a), some also remuxed into CAF (.caf), encoded by FFmpeg (a development tool only; nothing of it is linked or shipped) from
 # synthetic signals made here. The signal itself is the reference: ALAC is lossless, so the decoder must reproduce it bit for bit (<name>.pcm.gz, interleaved
 # little-endian 32-bit integers holding the samples shifted up to 32 bits, channels in WAVE order).
 set -euo pipefail
@@ -78,4 +78,9 @@ for ch in 3 4 5 6 7 8; do enc "s16_${ch}ch_48k" 48000 "$ch" 16; done
 # The stereo packets remuxed into a fragmented MP4 (samples in moof/trun boxes after an empty movie box): the same source.
 ffmpeg -hide_banner -loglevel error -y -i "$out/s16_stereo_44k.m4a" -c copy -movflags frag_keyframe+empty_moov+default_base_moof -frag_duration 200000 "$out/s16_stereo_44k_frag.m4a"
 cp "$out/s16_stereo_44k.pcm.gz" "$out/s16_stereo_44k_frag.pcm.gz"
+# The same packets remuxed into Core Audio Format files: FFmpeg writes the cookie in its 'frma'/'alac' atoms and a packet table that counts the
+# last, partial packet as whole.
+for n in s16_stereo_44k_deep s16_mono_8k s24_stereo_96k s16_6ch_48k; do
+    ffmpeg -hide_banner -loglevel error -y -i "$out/$n.m4a" -c copy -map_metadata -1 -fflags +bitexact "$out/$n.caf"
+done
 ls -l "$out"

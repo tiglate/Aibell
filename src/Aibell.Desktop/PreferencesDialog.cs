@@ -25,6 +25,9 @@ public sealed class PreferencesDialog : Window
         PreferencesData initial = model.GetPreferences();
         ComboBox theme = Choice("AppearanceTheme", [Loc.Get("Prefs.ThemeSystem"), Loc.Get("Prefs.ThemeLight"), Loc.Get("Prefs.ThemeDark")], (int)initial.Theme);
         ComboBox repeat = Choice("PlaybackRepeat", [Loc.Get("Prefs.RepeatOff"), Loc.Get("Prefs.RepeatAll"), Loc.Get("Prefs.RepeatOne")], (int)initial.Repeat);
+        ComboBox replayGain = Choice("PlaybackReplayGain", [Loc.Get("Prefs.ReplayGainOff"), Loc.Get("Prefs.ReplayGainTrack"), Loc.Get("Prefs.ReplayGainAlbum")],
+            (int)initial.ReplayGain);
+        replayGain.IsEnabled = model.CanUseReplayGain;
         (PlaybackEngineKind Kind, string Label)[] engineChoices = [.. PlaybackEngineChooser.Offered.Select(kind => (kind, kind switch
         {
             PlaybackEngineKind.PipeWire => Loc.Get("Prefs.EnginePipeWire"),
@@ -67,6 +70,8 @@ public sealed class PreferencesDialog : Window
         StackPanel playback = new() { Spacing = 14, Margin = new Thickness(16) };
         playback.Children.Add(Field(Loc.Get("Prefs.Volume"), volume)); playback.Children.Add(mute); playback.Children.Add(shuffle);
         playback.Children.Add(Field(Loc.Get("Prefs.Repeat"), repeat));
+        playback.Children.Add(Field(Loc.Get("Prefs.ReplayGain"), replayGain));
+        playback.Children.Add(new TextBlock { Text = Loc.Get("Prefs.ReplayGainNote"), FontSize = 11, TextWrapping = TextWrapping.Wrap });
         playback.Children.Add(Field(Loc.Get("Prefs.Engine"), engine));
         playback.Children.Add(new TextBlock { Text = Loc.Get("Prefs.EngineNote"), FontSize = 11, TextWrapping = TextWrapping.Wrap });
         TextBox soundFont = new() { Name = "PreferencesSoundFont", Text = initial.SoundFont ?? "", Height = 30, VerticalContentAlignment = VerticalAlignment.Center, PlaceholderText = Loc.Get("Prefs.SoundFontNone") };
@@ -210,7 +215,8 @@ public sealed class PreferencesDialog : Window
             RequestedPodcastFolder(), autoRefresh.IsChecked == true, onlineLookup.IsChecked == true,
             engine.SelectedIndex >= 0 && engine.SelectedIndex < engineChoices.Length ? engineChoices[engine.SelectedIndex].Kind : engineChoices[0].Kind,
             languageChoice.SelectedIndex <= 0 ? null : AppLanguages.All[languageChoice.SelectedIndex - 1].Code, radioCatalog.IsChecked == true,
-            string.IsNullOrWhiteSpace(soundFont.Text) ? null : soundFont.Text.Trim(), lyrics.IsChecked == true, visualizer.IsChecked == true)), close: true);
+            string.IsNullOrWhiteSpace(soundFont.Text) ? null : soundFont.Text.Trim(), lyrics.IsChecked == true, visualizer.IsChecked == true,
+            replayGain.SelectedIndex is >= 0 and <= 2 ? (ReplayGainMode)replayGain.SelectedIndex : ReplayGainMode.Off)), close: true);
         string? RequestedPodcastFolder()
         {
             if (!model.CanChoosePodcastFolder) return null;

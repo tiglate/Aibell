@@ -8,4 +8,7 @@ internal interface IPcmSource : IDisposable
 
     /// <summary>Moves to a frame position; false when the source cannot seek there.</summary>
     bool Seek(long frame);
+
+    /// <summary>The ReplayGain values in the file's tags; <see cref="Aibell.Audio.ReplayGain.None"/> when it has none.</summary>
+    Aibell.Audio.ReplayGain ReplayGain => Aibell.Audio.ReplayGain.None;
 }

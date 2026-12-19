@@ -149,6 +149,12 @@
   <data name="AudioPassword.Wrong" xml:space="preserve"><value>הסיסמה הזו לא מנגנת את הקובץ. נסה שוב.</value></data>
   <data name="AudioPassword.Note" xml:space="preserve"><value>הסיסמה נשמרת עד לסגירת Aibell ולעולם אינה נשמרת בדיסק.</value></data>
   <data name="AudioPassword.Play" xml:space="preserve"><value>נגן</value></data>
+  <data name="AudioKey.Title" xml:space="preserve"><value>קובץ מוצפן</value></data>
+  <data name="AudioKey.Prompt" xml:space="preserve"><value>‏"{0}" מוצפן. הזינו את המפתח שלו כדי לנגן אותו.</value></data>
+  <data name="AudioKey.PromptKeyId" xml:space="preserve"><value>‏"{0}" מוצפן. הזינו את המפתח של מזהה המפתח {1} כדי לנגן אותו.</value></data>
+  <data name="AudioKey.Label" xml:space="preserve"><value>מפתח (32 ספרות הקסדצימליות)</value></data>
+  <data name="AudioKey.Invalid" xml:space="preserve"><value>מפתח הוא 32 ספרות הקסדצימליות (0–9 ו-a–f).</value></data>
+  <data name="AudioKey.Note" xml:space="preserve"><value>המפתח נשמר עד לסגירת Aibell ולעולם אינו נשמר בדיסק. Aibell אינו יכול להבחין בין מפתח שגוי לנכון: עם מפתח שגוי הקובץ יתנגן כרעש או שקט. קבצים מוגני העתקה (DRM) אינם ניתנים לניגון.</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>ביטול</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>סגירת {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>יצירה</value></data>
@@ -1027,6 +1033,11 @@
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>מחיקת הקובץ שהורד של הפרק שנבחר</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont ל-MIDI (לא חובה)</value></data>
   <data name="Prefs.SoundFontNote" xml:space="preserve"><value>ללא SoundFont, קובצי MIDI מנוגנים בכלי הנגינה המובנים של Aibell. בחרו קובץ SoundFont ‏(.sf2 או .sf3) לצלילים ריאליסטיים יותר; הרישיון שלו באחריותכם. השינוי ייכנס לתוקף בהפעלה הבאה של Aibell.</value></data>
+  <data name="Prefs.ReplayGain" xml:space="preserve"><value>ReplayGain</value></data>
+  <data name="Prefs.ReplayGainOff" xml:space="preserve"><value>כבוי</value></data>
+  <data name="Prefs.ReplayGainTrack" xml:space="preserve"><value>הגבר רצועה (אותה עוצמה לכל רצועה)</value></data>
+  <data name="Prefs.ReplayGainAlbum" xml:space="preserve"><value>הגבר אלבום (שומר על הדינמיקה של כל אלבום)</value></data>
+  <data name="Prefs.ReplayGainNote" xml:space="preserve"><value>משווה את העוצמה לפי ערכי ReplayGain בתגיות הקבצים (כולל LAME, ‏Sound Check של iTunes והגבר Opus), בלי לחרוג משיא הקובץ. קבצים בלי ערכים אלה מתנגנים ללא שינוי. ל-MPD הגדרה משלו.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>כלי נגינה מובנים</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>השתמש במובנים</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>ה-SoundFont ישתנה בהפעלה הבאה של Aibell.</value></data>

@@ -17,20 +17,28 @@ internal sealed class ManagedPcmSource : IPcmSource
     private readonly IAudioDecoder decoder;
     private readonly int outputRate;
     private ChannelMixer mixer;
-    private readonly StereoResampler resampler;
-    private readonly float[] native;
+    private StereoResampler resampler;
+    private float[] native;
+    // Following format changes (live streams): the decoder announces each new format with one empty read, and the converters are rebuilt for it.
+    private readonly bool following;
+    private int formatVersion;
+    private bool switchPending;
     private readonly float[] stereo = new float[BlockFrames * 2];
     private bool inputEnded;
     private bool disposed;
 
-    private ManagedPcmSource(IAudioDecoder decoder, uint outputRate)
+    private ManagedPcmSource(IAudioDecoder decoder, uint outputRate, bool followFormatChanges = false)
     {
         this.decoder = decoder;
+        following = followFormatChanges && decoder.FollowFormatChanges();
         this.outputRate = (int)outputRate;
         mixer = new ChannelMixer(decoder.Channels, decoder.ChannelMask);
         resampler = new StereoResampler(decoder.SampleRate, this.outputRate, BlockFrames);
         native = new float[BlockFrames * decoder.Channels];
     }
+
+    /// <summary>The ReplayGain values the decoder read from the file's tags (LAME header, iTunes Sound Check and Opus R128 gains included).</summary>
+    public ReplayGain ReplayGain => decoder is IAudioTagSource tagged ? tagged.Tags.ReplayGain : ReplayGain.None;
 
     /// <summary>Plays an already open decoder, which the source then owns.</summary>
     public static ManagedPcmSource FromDecoder(IAudioDecoder decoder, uint outputRate) => new(decoder, outputRate);
@@ -40,9 +48,14 @@ internal sealed class ManagedPcmSource : IPcmSource
     /// stream open, when the decoder refuses the file (the stream rewound to where it was) or no decoder here recognizes the format (the stream
     /// past any ID3v2 tag); the caller then tries another decoder. A password-protected file opens with its <paramref name="password"/>;
     /// without it (or with a wrong one) this throws <see cref="AudioPasswordException"/>, leaving the stream open but moved. An encrypted MP4 or
-    /// WebM file throws <see cref="NotSupportedException"/>: the player holds no keys.
+    /// WebM file plays with <paramref name="keys"/>; without its key this throws <see cref="AudioKeyException"/>, the stream rewound.
     /// </summary>
-    public static ManagedPcmSource? TryOpen(Stream stream, uint outputRate, SoundFont? soundFont = null, string? password = null)
+    /// <param name="followFormatChanges">
+    /// Play a stream whose format changes part way (chained Ogg Vorbis, a LOAS broadcast) in each part's own format instead of converting it to the
+    /// first one. Meant for live streams: in a file it would make positions count each part in its own frames.
+    /// </param>
+    public static ManagedPcmSource? TryOpen(Stream stream, uint outputRate, SoundFont? soundFont = null, string? password = null,
+        bool followFormatChanges = false, AudioDecryptionKeys? keys = null)
     {
         if (!stream.CanSeek) return null;
         long start = stream.Position;
@@ -80,7 +93,7 @@ internal sealed class ManagedPcmSource : IPcmSource
                 AudioContainer.Unknown => OpenUnsigned(stream, audioStart, head[..filled]),
                 // Every other container has a signature, and the library's dispatcher knows which decoder reads it (an MP4 file is offered to
                 // its AAC, ALAC, Opus, GSM, MACE and QCELP decoders in turn).
-                _ => AudioDecoders.Open(stream)
+                _ => AudioDecoders.Open(stream, keys)
             };
         }
         catch (Exception exception) when (exception is InvalidDataException or NotSupportedException)
@@ -88,13 +101,13 @@ internal sealed class ManagedPcmSource : IPcmSource
             stream.Seek(start, SeekOrigin.Begin);
             return null;
         }
-        catch (AudioKeyException exception)
+        catch (AudioKeyException)
         {
             stream.Seek(start, SeekOrigin.Begin);
-            throw new NotSupportedException("This file is encrypted, and the player has no key for it.", exception);
+            throw;
         }
         // Nothing here recognized it: the stream stays past any ID3v2 tag, where the AAC reader looks next.
-        return decoder is null ? null : new ManagedPcmSource(decoder, outputRate);
+        return decoder is null ? null : new ManagedPcmSource(decoder, outputRate, followFormatChanges);
     }
 
     // The MIDI decoder and the Mac sound resource reader take the whole file in and leave the stream to the caller; the source owns it, so it is
@@ -169,17 +182,29 @@ internal sealed class ManagedPcmSource : IPcmSource
     public int Read(Span<float> destination, int frames)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        if (resampler.Passthrough && decoder.Channels == 2) return decoder.Read(destination, frames);
+        if (!following && resampler.Passthrough && decoder.Channels == 2) return decoder.Read(destination, frames);
         int produced = 0;
         while (produced < frames)
         {
             int got = resampler.Pull(destination[(produced * 2)..], frames - produced);
             produced += got;
             if (got > 0) continue;
+            // The old format's converter has given its last frames: the next part plays through new ones.
+            if (switchPending)
+            {
+                SwitchFormat();
+                continue;
+            }
             if (inputEnded) break;
             int decoded = decoder.Read(native, BlockFrames);
             if (decoded <= 0)
             {
+                if (following && decoder.FormatVersion != formatVersion)
+                {
+                    resampler.Finish();
+                    switchPending = true;
+                    continue;
+                }
                 inputEnded = true;
                 break;
             }
@@ -196,10 +221,25 @@ internal sealed class ManagedPcmSource : IPcmSource
         ObjectDisposedException.ThrowIf(disposed, this);
         long target = decoder.SampleRate == outputRate ? frame : (long)(frame * (double)decoder.SampleRate / outputRate);
         if (!decoder.Seek(Math.Max(0, target))) return false;
-        resampler.Reset();
+        // A seek may land in a part of another format.
+        if (following && decoder.FormatVersion != formatVersion) SwitchFormat();
+        else resampler.Reset();
+        switchPending = false;
         inputEnded = false;
         return true;
     }
+
+    private void SwitchFormat()
+    {
+        formatVersion = decoder.FormatVersion;
+        mixer = new ChannelMixer(decoder.Channels, decoder.ChannelMask);
+        resampler = new StereoResampler(decoder.SampleRate, outputRate, BlockFrames);
+        if (native.Length != BlockFrames * decoder.Channels) native = new float[BlockFrames * decoder.Channels];
+        switchPending = false;
+    }
+
+    /// <summary>The format changes followed so far (tests).</summary>
+    internal int FormatChanges => formatVersion;
 
     public void Dispose()
     {

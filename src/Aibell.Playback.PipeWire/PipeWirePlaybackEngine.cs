@@ -9,16 +9,17 @@ using Managed = ManagedPipeWire;
 namespace Aibell.Playback.PipeWire;
 
 /// <summary>Connects Aibell's decoded audio and playback contracts to ManagedPipeWire.</summary>
-public sealed class PipeWirePlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, ISpectrumSource, IDisposable
+public sealed class PipeWirePlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, IReplayGainControl, ISpectrumSource, IDisposable
 {
     private readonly Managed.PipeWirePlaybackEngine engine = new(nodeName: "Aibell");
     private readonly AudioSourceFactory sources;
+    private readonly ReplayGainSetting replayGain = new();
     private readonly ConditionalWeakTable<Managed.PlaybackTrack, Track> tracks = new();
 
     public PipeWirePlaybackEngine(HttpClient? http = null, string? soundFontPath = null, IOpticalDriveService? drives = null,
-        AudioPasswordPrompt? passwordPrompt = null)
+        AudioPasswordPrompt? passwordPrompt = null, AudioKeyPrompt? keyPrompt = null)
     {
-        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives, passwordPrompt: passwordPrompt);
+        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives, passwordPrompt: passwordPrompt, replayGain: replayGain, keyPrompt: keyPrompt);
         engine.StateChanged += OnStateChanged;
     }
 
@@ -53,6 +54,15 @@ public sealed class PipeWirePlaybackEngine : IPlaybackEngine, IPlaybackRateContr
     public Task SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default) => engine.SetMutedAsync(isMuted, cancellationToken);
     public Task SetRateAsync(double rate, CancellationToken cancellationToken = default) => engine.SetRateAsync(rate, cancellationToken);
     public Task SetBalanceAsync(double balance, CancellationToken cancellationToken = default) => engine.SetBalanceAsync(balance, cancellationToken);
+
+    public ReplayGainMode ReplayGain => replayGain.Mode;
+
+    public Task SetReplayGainAsync(ReplayGainMode mode, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        replayGain.Mode = mode;
+        return Task.CompletedTask;
+    }
     public void SetSpectrumEnabled(bool enabled) => engine.SetSpectrumEnabled(enabled);
     public bool TryReadSpectrum(Span<float> bands) => engine.TryReadSpectrum(bands);
 

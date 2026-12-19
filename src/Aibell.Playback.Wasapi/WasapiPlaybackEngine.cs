@@ -9,16 +9,17 @@ using Managed = ManagedWasapi;
 namespace Aibell.Playback.Wasapi;
 
 /// <summary>Connects Aibell's decoded audio and playback contracts to ManagedWasapi.</summary>
-public sealed class WasapiPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, ISpectrumSource, IDisposable
+public sealed class WasapiPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, IReplayGainControl, ISpectrumSource, IDisposable
 {
     private readonly Managed.WasapiPlaybackEngine engine = new();
     private readonly AudioSourceFactory sources;
+    private readonly ReplayGainSetting replayGain = new();
     private readonly ConditionalWeakTable<Managed.PlaybackTrack, Track> tracks = new();
 
     public WasapiPlaybackEngine(HttpClient? http = null, string? soundFontPath = null, IOpticalDriveService? drives = null,
-        AudioPasswordPrompt? passwordPrompt = null)
+        AudioPasswordPrompt? passwordPrompt = null, AudioKeyPrompt? keyPrompt = null)
     {
-        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives, passwordPrompt: passwordPrompt);
+        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives, passwordPrompt: passwordPrompt, replayGain: replayGain, keyPrompt: keyPrompt);
         engine.StateChanged += OnStateChanged;
     }
 
@@ -34,9 +35,7 @@ public sealed class WasapiPlaybackEngine : IPlaybackEngine, IPlaybackRateControl
             Managed.EqualizerSettings settings = engine.Equalizer;
             return new EqualizerSettings
             {
-                IsEnabled = settings.IsEnabled,
-                Preamp = settings.Preamp,
-                Bands = settings.Bands
+                IsEnabled = settings.IsEnabled, Preamp = settings.Preamp, Bands = settings.Bands
             };
         }
     }
@@ -60,6 +59,15 @@ public sealed class WasapiPlaybackEngine : IPlaybackEngine, IPlaybackRateControl
     public Task SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default) => engine.SetMutedAsync(isMuted, cancellationToken);
     public Task SetRateAsync(double rate, CancellationToken cancellationToken = default) => engine.SetRateAsync(rate, cancellationToken);
     public Task SetBalanceAsync(double balance, CancellationToken cancellationToken = default) => engine.SetBalanceAsync(balance, cancellationToken);
+
+    public ReplayGainMode ReplayGain => replayGain.Mode;
+
+    public Task SetReplayGainAsync(ReplayGainMode mode, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        replayGain.Mode = mode;
+        return Task.CompletedTask;
+    }
     public void SetSpectrumEnabled(bool enabled) => engine.SetSpectrumEnabled(enabled);
     public bool TryReadSpectrum(Span<float> bands) => engine.TryReadSpectrum(bands);
 

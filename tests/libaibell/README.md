@@ -7,5 +7,6 @@ These fixtures, regeneration scripts, and test builders support Aibell integrati
 The decoder implementation comes exclusively from NuGet. See LICENSE and the fixture
 README files for provenance and licensing.
 
-`fixtures/generate-rar3-aes.py` is left out: it writes the known test passwords into encrypted RAR fixtures, which code scanning
-reports as clear-text password storage. The archives it made are here; the script stays in libaibell.
+`fixtures/generate-rar3-aes.py` and `fixtures/generate-mp4-encrypted.sh` are left out: they hold the known test passwords and keys of the
+encrypted RAR and MP4 fixtures, which code scanning and the secret gate report as stored credentials. The files they made are here; the
+scripts stay in libaibell, whose fixture README documents the test key.

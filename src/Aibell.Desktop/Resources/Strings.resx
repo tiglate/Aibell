@@ -147,6 +147,12 @@ The audio file stays on disk.
   <data name="AudioPassword.Wrong" xml:space="preserve"><value>That password does not play this file. Try again.</value></data>
   <data name="AudioPassword.Note" xml:space="preserve"><value>The password is kept until Aibell closes and is never saved.</value></data>
   <data name="AudioPassword.Play" xml:space="preserve"><value>Play</value></data>
+  <data name="AudioKey.Title" xml:space="preserve"><value>Encrypted file</value></data>
+  <data name="AudioKey.Prompt" xml:space="preserve"><value>'{0}' is encrypted. Enter its key to play it.</value></data>
+  <data name="AudioKey.PromptKeyId" xml:space="preserve"><value>'{0}' is encrypted. Enter the key for key ID {1} to play it.</value></data>
+  <data name="AudioKey.Label" xml:space="preserve"><value>Key (32 hexadecimal digits)</value></data>
+  <data name="AudioKey.Invalid" xml:space="preserve"><value>A key is 32 hexadecimal digits (0–9 and a–f).</value></data>
+  <data name="AudioKey.Note" xml:space="preserve"><value>The key is kept until Aibell closes and is never saved. Aibell cannot tell a wrong key from a right one: with a wrong key the file plays as noise or silence. Copy-protected (DRM) files cannot be played.</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>Close {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>Create</value></data>
@@ -1005,6 +1011,11 @@ Temporary edit: {1}</value></data>
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>Delete the downloaded file of the selected episode</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>SoundFont for MIDI (optional)</value></data>
   <data name="Prefs.SoundFontNote" xml:space="preserve"><value>Without a SoundFont, MIDI files play with Aibell's built-in instruments. Choose a SoundFont (.sf2 or .sf3) file for more realistic sounds; its license is yours to check. The change applies the next time Aibell starts.</value></data>
+  <data name="Prefs.ReplayGain" xml:space="preserve"><value>ReplayGain</value></data>
+  <data name="Prefs.ReplayGainOff" xml:space="preserve"><value>Off</value></data>
+  <data name="Prefs.ReplayGainTrack" xml:space="preserve"><value>Track gain (same loudness for every track)</value></data>
+  <data name="Prefs.ReplayGainAlbum" xml:space="preserve"><value>Album gain (keeps each album’s dynamics)</value></data>
+  <data name="Prefs.ReplayGainNote" xml:space="preserve"><value>Evens out loudness with the ReplayGain values in your files’ tags (LAME, iTunes Sound Check and Opus gains too), never louder than the file’s peak allows. Files without them play unchanged. MPD has its own setting.</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>Built-in instruments</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>Use built-in</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>The SoundFont changes the next time Aibell starts.</value></data>

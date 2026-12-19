@@ -50,7 +50,9 @@
     <None Include="$(MSBuildThisFileDirectory)../libaibell/fixtures/au/*.au" Link="fixtures/au/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(MSBuildThisFileDirectory)../libaibell/fixtures/qcelp/*.qcp;$(MSBuildThisFileDirectory)../libaibell/fixtures/qcelp/*.3g2" Link="fixtures/qcelp/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(MSBuildThisFileDirectory)../libaibell/fixtures/latm/*.latm" Link="fixtures/latm/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(MSBuildThisFileDirectory)../libaibell/fixtures/mp4-encrypted/aac-cenc-ffmpeg.m4a" Link="fixtures/mp4-encrypted/aac-cenc-ffmpeg.m4a" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)../libaibell/fixtures/vorbis/mono_22k_q4.ogg;$(MSBuildThisFileDirectory)../libaibell/fixtures/vorbis/stereo_44k_q3.ogg" Link="fixtures/vorbis/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)../libaibell/fixtures/wma/tags.wma" Link="fixtures/wma/tags.wma" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)../libaibell/fixtures/mp4-encrypted/aac-cenc-ffmpeg.m4a;$(MSBuildThisFileDirectory)../libaibell/fixtures/mp4-encrypted/aac.m4a" Link="fixtures/mp4-encrypted/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(MSBuildThisFileDirectory)../libaibell/fixtures/wma/v2_stereo_44k_128.wma" Link="fixtures/wma.wma" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

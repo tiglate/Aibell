@@ -1089,7 +1089,8 @@ public sealed partial class MainWindowViewModel(
             classicPlayer,
             balance,
             equalizerAuto,
-            trackCurves.Count == 0 ? null : new Dictionary<string, EqualizerSettings>(trackCurves, StringComparer.Ordinal));
+            trackCurves.Count == 0 ? null : new Dictionary<string, EqualizerSettings>(trackCurves, StringComparer.Ordinal),
+            replayGain);
     }
 
     private Task PersistPreferencesAsync(CancellationToken cancellationToken)

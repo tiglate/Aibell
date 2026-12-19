@@ -8,7 +8,7 @@ namespace Aibell.Playback.Core;
 /// The built-in player for outputs that pull audio from a callback (including the silent output for tests and machines
 /// without sound): the managed decoders, the equalizer, balance, spectrum and the pitch-preserving playback speed, done on the decoded audio.
 /// </summary>
-public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, ISpectrumSource, IDisposable
+public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, IEqualizerControl, IBalanceControl, IReplayGainControl, ISpectrumSource, IDisposable
 {
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(15);
     // Connecting and recognizing the format; a station that answers but sends no audio fails after this instead of waiting forever.
@@ -16,6 +16,7 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
     private readonly object gate = new();
     private readonly object stateLock = new();
     private readonly AudioSourceFactory sources;
+    private readonly ReplayGainSetting replayGain = new();
     private readonly Func<AudioRenderCallback, IAudioOutput> openOutput;
     private readonly Timer positionTimer;
     private PlaybackSnapshot snapshot = new(PlaybackStatus.Stopped, null, TimeSpan.Zero, 0.8, false);
@@ -41,12 +42,13 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
     /// <param name="soundFontPath">A SoundFont 2 file the user chose for MIDI playback, or null for the built-in instruments.</param>
     /// <param name="drives">Where audio CD tables of contents come from; without it the built-in player does not play discs.</param>
     /// <param name="passwordPrompt">Asks for the password of a protected file; without it such files are refused.</param>
+    /// <param name="keyPrompt">Asks for the key of an encrypted file; without it such files are refused.</param>
     internal PcmPlaybackEngine(Func<AudioRenderCallback, IAudioOutput> openOutput, HttpClient? http = null, string? soundFontPath = null, IOpticalDriveService? drives = null,
-        AudioPasswordPrompt? passwordPrompt = null)
+        AudioPasswordPrompt? passwordPrompt = null, AudioKeyPrompt? keyPrompt = null)
     {
         ArgumentNullException.ThrowIfNull(openOutput);
         this.openOutput = openOutput;
-        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives, passwordPrompt: passwordPrompt);
+        sources = new AudioSourceFactory(http, soundFontPath: soundFontPath, drives: drives, passwordPrompt: passwordPrompt, replayGain: replayGain, keyPrompt: keyPrompt);
         positionTimer = new Timer(_ => Guarded(PublishPosition, "updating the playback position"), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -55,8 +57,8 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
     /// (tests, and <c>AIBELL_AUDIO_NULL=1</c>).
     /// </summary>
     public static PcmPlaybackEngine CreateSilent(HttpClient? http = null, string? soundFontPath = null, IOpticalDriveService? drives = null,
-        AudioPasswordPrompt? passwordPrompt = null) =>
-        new(render => new NullAudioOutput(render), http, soundFontPath, drives, passwordPrompt);
+        AudioPasswordPrompt? passwordPrompt = null, AudioKeyPrompt? keyPrompt = null) =>
+        new(render => new NullAudioOutput(render), http, soundFontPath, drives, passwordPrompt, keyPrompt);
 
     public PlaybackSnapshot Snapshot
     {
@@ -294,6 +296,15 @@ public sealed class PcmPlaybackEngine : IPlaybackEngine, IPlaybackRateControl, I
     public bool TryReadSpectrum(Span<float> bands) => spectrum.Read(bands);
 
     public double Balance => balanceProcessor.Balance;
+
+    public ReplayGainMode ReplayGain => replayGain.Mode;
+
+    public Task SetReplayGainAsync(ReplayGainMode mode, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        replayGain.Mode = mode;
+        return Task.CompletedTask;
+    }
 
     public Task SetBalanceAsync(double balance, CancellationToken cancellationToken = default)
     {

@@ -145,6 +145,12 @@
   <data name="AudioPassword.Wrong" xml:space="preserve"><value>此密码无法播放该文件。请重试。</value></data>
   <data name="AudioPassword.Note" xml:space="preserve"><value>密码仅保留到 Aibell 关闭，绝不会被保存。</value></data>
   <data name="AudioPassword.Play" xml:space="preserve"><value>播放</value></data>
+  <data name="AudioKey.Title" xml:space="preserve"><value>加密文件</value></data>
+  <data name="AudioKey.Prompt" xml:space="preserve"><value>“{0}”已加密。请输入其密钥以播放。</value></data>
+  <data name="AudioKey.PromptKeyId" xml:space="preserve"><value>“{0}”已加密。请输入密钥 ID {1} 对应的密钥以播放。</value></data>
+  <data name="AudioKey.Label" xml:space="preserve"><value>密钥（32 位十六进制数字）</value></data>
+  <data name="AudioKey.Invalid" xml:space="preserve"><value>密钥是 32 位十六进制数字（0–9 和 a–f）。</value></data>
+  <data name="AudioKey.Note" xml:space="preserve"><value>密钥会保留到 Aibell 关闭，绝不会被保存。Aibell 无法区分错误的密钥和正确的密钥：使用错误的密钥时，文件会播放为噪音或静音。受复制保护（DRM）的文件无法播放。</value></data>
   <data name="Dialog.Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Dialog.CloseAutomation" xml:space="preserve"><value>关闭 {0}</value></data>
   <data name="Dialog.Create" xml:space="preserve"><value>创建</value></data>
@@ -983,6 +989,11 @@
   <data name="Shortcuts.DeleteDownload" xml:space="preserve"><value>删除所选剧集已下载的文件</value></data>
   <data name="Prefs.SoundFont" xml:space="preserve"><value>MIDI 音色库 SoundFont（可选）</value></data>
   <data name="Prefs.SoundFontNote" xml:space="preserve"><value>没有 SoundFont 时，MIDI 文件使用 Aibell 内置乐器播放。选择 SoundFont（.sf2 或 .sf3）文件可获得更逼真的音色；其许可证需由您自行确认。更改将在下次启动 Aibell 时生效。</value></data>
+  <data name="Prefs.ReplayGain" xml:space="preserve"><value>ReplayGain</value></data>
+  <data name="Prefs.ReplayGainOff" xml:space="preserve"><value>关闭</value></data>
+  <data name="Prefs.ReplayGainTrack" xml:space="preserve"><value>音轨增益（每首曲目响度相同）</value></data>
+  <data name="Prefs.ReplayGainAlbum" xml:space="preserve"><value>专辑增益（保留每张专辑的动态）</value></data>
+  <data name="Prefs.ReplayGainNote" xml:space="preserve"><value>根据文件标签中的 ReplayGain 值（也包括 LAME、iTunes 音量平衡和 Opus 增益）统一响度，绝不超过文件峰值允许的音量。没有这些值的文件按原样播放。MPD 有自己的设置。</value></data>
   <data name="Prefs.SoundFontNone" xml:space="preserve"><value>内置乐器</value></data>
   <data name="Prefs.SoundFontClear" xml:space="preserve"><value>使用内置</value></data>
   <data name="Prefs.SoundFontRestart" xml:space="preserve"><value>SoundFont 将在下次启动 Aibell 时更改。</value></data>

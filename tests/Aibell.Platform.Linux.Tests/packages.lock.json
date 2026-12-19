@@ -119,7 +119,7 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.5.0, )"
+          "Aibell.Domain": "[1.6.0, )"
         }
       },
       "aibell.domain": {
@@ -128,7 +128,7 @@
       "aibell.platform.linux": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
           "Tmds.DBus.Protocol": "[0.94.1, )"
         }
       },

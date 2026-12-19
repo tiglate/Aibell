@@ -165,7 +165,7 @@
       "aibell.application": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Domain": "[1.5.0, )"
+          "Aibell.Domain": "[1.6.0, )"
         }
       },
       "aibell.domain": {
@@ -174,8 +174,8 @@
       "aibell.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Aibell.Application": "[1.5.0, )",
-          "Aibell.Domain": "[1.5.0, )",
+          "Aibell.Application": "[1.6.0, )",
+          "Aibell.Domain": "[1.6.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",
           "Ude.NetStandard": "[1.2.0, )",
           "libaibell": "[1.1.0, )",
